@@ -243,7 +243,7 @@ test('Export shows a live preview beside the options, and updates it after a cha
     onPreview: async (request) => {
       requests.push(request);
       const kind = request.format === 'pdf' ? 'pdf' : request.format === 'docx' ? null : 'html';
-      return { file: `/tmp/${request.format}`, view: kind && view[kind], steps: 3 };
+      return { file: `/tmp/${request.format}`, view: kind && view[kind] };
     },
     onOpenFile: (file) => opened.push(file) });
   const settle = () => new Promise(resolve => setTimeout(resolve, 500));
@@ -252,7 +252,6 @@ test('Export shows a live preview beside the options, and updates it after a cha
   assert.deepEqual(requests.map(r => r.format), ['pdf']);
   assert.equal(frames()[0].src, view.pdf.url);
   assert.equal(frames()[0].sandbox, undefined, 'the PDF viewer cannot run sandboxed');
-  assert.ok(u.all(e.modal).some(n => n.textContent === 'First 3 steps'));
 
   // A changed option exports the preview again; nothing changed, nothing new.
   const toc = u.all(e.modal).find(n => n.tag === 'input' && n.type === 'checkbox');

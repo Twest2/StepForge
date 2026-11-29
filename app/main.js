@@ -2087,13 +2087,11 @@ function setupIpc() {
   });
   h('export:preview', async ({ guideId, format, options, brandProfileId }) => {
     const previewDir = path.join(store.tempDir, `preview-${guideId}-${format}`);
-    const maxSteps = settings.get('exports.previewStepCount') || 3;
     // Wiki.js links to its asset folder; the preview shows the images beside the page.
     if (format === 'wikijs' && options) options = { ...options, assetFolder: '' };
     fs.rmSync(previewDir, { recursive: true, force: true });
     const exportAs = (fmt, opts, outDir) => runPreviewInWorker({ language: uiLanguage(), dataDir: store.root, guideId, format: fmt, outDir, options: opts || {},
       globals: settings.getGlobalPlaceholders(),
-      maxSteps,
       codeStyle: exportCodeStyle(), reviewDays: exportReviewDays(),
       branding: exportBranding(brandProfileId),
     });
@@ -2101,8 +2099,7 @@ function setupIpc() {
     // Folder-style exports (image bundle, Confluence) preview as their folder.
     const target = result.previewFile || result.file;
     producedFiles.add(target);
-    const steps = Math.min(maxSteps, store.listSteps(guideId).size);
-    return { ok: true, file: target, fileUrl: pathToFileURL(target).href, steps,
+    return { ok: true, file: target, fileUrl: pathToFileURL(target).href,
       // Confluence's folder holds the Word file its import reads; that's what the preview draws.
       view: previewView(format === 'confluence' ? result.file : target, { format, site: format === 'wikijs' ? 'wikijs' : markdownTarget(options || {}) }) };
   }, {

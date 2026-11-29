@@ -4816,7 +4816,6 @@ class GuideEditor {
       },
       onOpenFile: async (file) => {
         await api.shell.openProduced({ target: file }); // open in default viewer
-        this.onToast(t('Preview opened (first steps only).'));
       },
       onExport: async ({ format, options, outDir, publish, brandProfileId }) => {
         const result = await api.export.run({ guideId: this.guideId, format, options, outDir, brandProfileId });

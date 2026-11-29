@@ -1319,6 +1319,7 @@
   'StepForge will hide after you continue.': 'StepForge se ocultará cuando continúes.',
   'Before recording starts': 'Antes de empezar a grabar',
   'To stop, use StepForge REC in the GNOME top panel, or restore StepForge from the dock.': 'Para detener, usa StepForge REC en la barra superior de GNOME, o restaura StepForge desde el dock.',
+  'To pause or finish, click the red dot in the menu bar.': 'Para pausar o terminar, haz clic en el punto rojo de la barra de menús.',
   "To pause or finish, use the StepForge tray icon beside the clock, or restore StepForge from the taskbar.": "Para pausar o terminar, usa el icono de StepForge junto al reloj o restaura StepForge desde la barra de tareas.",
   "Use the floating bar to pause or finish. If you use the tray icon, look for the red dot beside the clock.": "Usa la barra flotante para pausar o finalizar. Si usas el icono de la bandeja, busca el punto rojo junto al reloj.",
   '{count} matches, {selected} selected, {blocked} cannot take this replacement.': { one: '{count} coincidencia, {selected} seleccionada, {blocked} no admite este reemplazo.', other: '{count} coincidencias, {selected} seleccionadas, {blocked} no admiten este reemplazo.' },

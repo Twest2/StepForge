@@ -46,7 +46,7 @@ test('the welcome guide: five steps with screenshots, code and a table', (t) => 
   assert.match(steps[2].textBlocks[0].descriptionHtml, /<strong>More → Find private details<\/strong>/);
   assert.equal(steps[3].codeBlocks[0].language, 'bash');
   assert.deepEqual(steps[3].textBlocks.map((b) => [b.level, b.position]), [['info', 'after-description']]);
-  assert.deepEqual(steps[3].tableBlocks[0].rows[1], ['Ctrl+Shift+1', 'Take a step without clicking']);
+  assert.deepEqual(steps[3].tableBlocks[0].rows[1], [process.platform === 'darwin' ? 'Cmd+Shift+1' : 'Ctrl+Shift+1', 'Take a step without clicking']);
 });
 
 test('the welcome guide follows the interface language and this computer’s shortcuts', (t) => {

@@ -63,6 +63,7 @@ const HOTKEY_LABELS = {
 };
 
 function hotkeyLabel(part) {
+  if ((part === 'CommandOrControl' || part === 'CmdOrCtrl') && document.body.classList.contains('platform-mac')) return 'Cmd';
   return HOTKEY_LABELS[part] || part;
 }
 
@@ -2422,6 +2423,8 @@ function showRecordingReminder({
             ? t('To pause or finish, use the StepForge tray icon beside the clock, or restore StepForge from the taskbar.')
             : document.body.classList.contains('platform-linux')
             ? t('To stop, use StepForge REC in the GNOME top panel, or restore StepForge from the dock.')
+            : document.body.classList.contains('platform-mac')
+            ? t('To pause or finish, click the red dot in the menu bar.')
             : t('Use the floating bar to pause or finish. If you use the tray icon, look for the red dot beside the clock.'),
         ),
         el('label', {}, dontShowAgain, ' ', t('Don’t show this again')),

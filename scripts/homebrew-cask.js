@@ -36,7 +36,7 @@ function renderCask({ tag, version, arm64, x64 }) {
   desc "Record step-by-step guides with screenshots"
   homepage "https://stepforge.dev/"
 
-  depends_on macos: ">= :monterey"
+  depends_on macos: :monterey
 
   app "StepForge.app"
 

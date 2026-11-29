@@ -827,7 +827,6 @@ function showSettingsDialog({
     const pauseHotkey = makeHotkeyInput(settings.capture?.hotkeyPauseResume || '');
     const focusedDefault = el('input', { type: 'checkbox', checked: settings.editor?.focusedViewDefaultForNewSteps !== false });
     const returnToSelect = el('input', { type: 'checkbox', checked: settings.editor?.returnToSelect !== false });
-    const previewCount = makeInput(settings.exports?.previewStepCount ?? 3, 'number', { min: 1, step: 1 });
     const openFolder = el('input', { type: 'checkbox', checked: Boolean(settings.exports?.openFolderAfterExport) });
     const codeTheme = makeSelect(CODE_THEME_CHOICES.some((t) => t.value === settings.exports?.codeTheme) ? settings.exports.codeTheme : 'atom-one-dark',
       CODE_THEME_CHOICES);
@@ -1173,7 +1172,6 @@ function showSettingsDialog({
           settingRow(t('Spellcheck'), t('Underline misspelled words while editing.'), makeSwitch(spellcheck, t('Spellcheck')))),
         settingsCard(t('Exports'),
           settingRow(t('Open folder after export'), t('Show the exported file in your file manager.'), makeSwitch(openFolder, t('Open folder after export'))),
-          settingRow(t('Preview step count'), t('How many steps the export preview renders.'), previewCount),
           settingRow(t('Code theme'), t('Syntax colors for code blocks in PDF, Word, HTML and Confluence exports.'), codeTheme)),
         settingsCard(t('Guide storage'),
           el('div.settings-storage', {}, storagePath, storageNote),
@@ -1347,7 +1345,6 @@ function showSettingsDialog({
       [captureOutside, 'capture.captureOutsideClicks', checked],
       [focusedDefault, 'editor.focusedViewDefaultForNewSteps', checked],
       [returnToSelect, 'editor.returnToSelect', checked],
-      [previewCount, 'exports.previewStepCount', number],
       [openFolder, 'exports.openFolderAfterExport', checked],
       [codeTheme, 'exports.codeTheme', value],
       [imageQuality, 'images.webpQuality', (input) => number(input) / 100],
@@ -1885,7 +1882,7 @@ function showExportDialog({
     function showPreview(result) {
       previewFile = result?.file || null;
       openPreviewBtn.disabled = !previewFile;
-      previewStatus.textContent = result?.steps ? tn(result.steps, 'First step', 'First {count} steps') : '';
+      previewStatus.textContent = '';
       const view = result?.view;
       if (!view) {
         previewHost.replaceChildren(el('p.muted.export-preview-none', {}, t('This format can’t be shown here. Open it in its own app to check it.')));

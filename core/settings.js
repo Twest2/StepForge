@@ -138,7 +138,6 @@ const DEFAULT_SETTINGS = {
   // uses unless the Export dialog picks another; '' for no branding.
   branding: { activeProfileId: '' },
   exports: {
-    previewStepCount: 3,
     openFolderAfterExport: true,
     // Code block colors: a theme id from core/code-themes.js, or 'plain'.
     codeTheme: 'atom-one-dark',

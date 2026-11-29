@@ -1535,8 +1535,6 @@
   'Open in its own app': '在对应应用中打开',
   'The preview could not be made.': '无法生成预览。',
   'This format can’t be shown here. Open it in its own app to check it.': '此格式无法在这里显示。请在对应应用中打开查看。',
-  'Shown as a PDF. Word’s own layout differs a little.': '以 PDF 显示。Word 中的版式略有不同。',
-  'Shown as a web page, close to how Confluence shows it.': '以网页显示，接近 Confluence 中的样子。',
   'Preview opened (first steps only).': '已打开预览（仅前几个步骤）。',
   'This guide': '此指南',
   'Linked archive saved.': '已保存链接的存档。',

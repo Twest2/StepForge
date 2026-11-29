@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { previewView, previewFrameAllowed, standIn } = require('../../core/export-preview');
+const { previewView, previewFrameAllowed } = require('../../core/export-preview');
 const { makeTmpDir, rmrf } = require('./helpers');
 
 test('preview frames load only preview files and the built-in PDF viewer', () => {
@@ -20,14 +20,13 @@ test('preview frames load only preview files and the built-in PDF viewer', () =>
   }
 });
 
-test('the preview view: PDF in the PDF viewer, HTML as is, Markdown as a page, Word not in the app', (t) => {
+test('the preview view: PDF in the PDF viewer, HTML as is, Markdown as a page', (t) => {
   const dir = makeTmpDir('exportpreview');
   t.after(() => rmrf(dir));
   const write = (name, text = 'x') => { const file = path.join(dir, name); fs.writeFileSync(file, text); return file; };
   assert.match(previewView(write('a.pdf')).url, /^file:.*a\.pdf\?v=\d+#toolbar=0&navpanes=0&view=FitH$/);
   assert.equal(previewView(write('a.pdf')).kind, 'pdf');
   assert.equal(previewView(write('a.html')).kind, 'html');
-  assert.equal(previewView(write('a.docx')), null);
   assert.equal(previewView(dir), null, 'folder exports');
 
   fs.mkdirSync(path.join(dir, 'steps a'));
@@ -44,12 +43,7 @@ test('the preview view: PDF in the PDF viewer, HTML as is, Markdown as a page, W
   assert.match(page, /Content-Security-Policy" content="default-src 'none'/);
 });
 
-test('Word, PowerPoint and Confluence preview as a PDF or web page with their own options; an image folder as a gallery', (t) => {
-  assert.deepEqual(standIn('docx', { includeToc: false, imageWidthTwips: 5000 }), { format: 'pdf', options: { includeToc: false }, note: 'Shown as a PDF. Word’s own layout differs a little.' });
-  assert.equal(standIn('pptx', {}), null, 'PowerPoint shows its own slides');
-  assert.equal(standIn('confluence', {}).format, 'html-simple');
-  assert.equal(standIn('pdf', {}), null);
-
+test('an image folder previews as a gallery', (t) => {
   const dir = makeTmpDir('exportgallery');
   t.after(() => rmrf(dir));
   const folder = path.join(dir, 'guide images');
@@ -117,4 +111,48 @@ test('the slide reader keeps spaces in text runs and decodes entities', () => {
   const doc = parseXml('<?xml version="1.0"?><a:p><a:r><a:t> </a:t></a:r><a:r><a:t>A &amp; B &lt;C&gt; &#169;</a:t></a:r></a:p>');
   const runs = doc.children[0].children.map((r) => r.children[0].children[0]);
   assert.deepEqual(runs, [' ', 'A & B <C> ©']);
+});
+
+test('the Word preview draws the .docx: styles, callouts, contents fields, pictures and page breaks', (t) => {
+  const root = makeTmpDir('previewdocx');
+  t.after(() => rmrf(root));
+  const { buildFixtureGuide } = require('./fixture-guide');
+  const { buildRenderAst } = require('../../core/renderast');
+  const { exportDocx } = require('../../exporters/docx');
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const { file } = exportDocx(buildRenderAst(store, guide.guideId), path.join(root, 'out'), {});
+  assert.equal(previewView(file).kind, 'html', 'its pages are laid out by a script');
+  const page = fs.readFileSync(path.join(root, 'out', 'preview-document.html'), 'utf8');
+  assert.match(page, /Configure AcmeSync backups/);
+  assert.match(page, /data-field="PAGEREF" data-ref="toc_1"/, 'contents page numbers are filled in per page');
+  assert.match(page, /data-bookmark="toc_1"/);
+  assert.match(page, /data-break-only/, 'the page break after the cover');
+  assert.match(page, /data-keep-next/, 'a step title stays with its text');
+  assert.match(page, /<img alt="Screenshot for step 1[^"]*" src="data:image\/png;base64,/);
+  assert.match(page, /border-left:3\.00pt solid #/, 'the callout bar');
+  assert.match(page, /width: 595\.30pt; height: 841\.90pt/, 'an A4 page');
+  assert.match(page, /script-src 'unsafe-inline'/);
+});
+
+test('the Confluence preview shows what its Word import keeps, in Confluence’s look', (t) => {
+  const root = makeTmpDir('previewconfluence');
+  t.after(() => rmrf(root));
+  const { buildFixtureGuide } = require('./fixture-guide');
+  const { buildRenderAst } = require('../../core/renderast');
+  const { exportConfluence } = require('../../exporters/confluence');
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const { file } = exportConfluence(buildRenderAst(store, guide.guideId), path.join(root, 'out'), {});
+  assert.equal(previewView(file, { format: 'confluence' }).kind, 'plain');
+  const page = fs.readFileSync(path.join(path.dirname(file), 'preview-document.html'), 'utf8');
+  assert.match(page, /<h2>(?:(?!<\/h2>).)*1\. Open AcmeSync settings<\/span><\/h2>/, 'step titles are Confluence headings');
+  assert.match(page, /<td[^>]*background:#/i, 'callouts are shaded table cells');
+  assert.match(page, /color: #172b4d/);
+  assert.doesNotMatch(page, /<script/);
+});
+
+test('Markdown after a callout still renders (an image right after a MkDocs admonition)', () => {
+  const { calloutsBefore } = require('../../core/export-preview');
+  const MarkdownIt = require('markdown-it');
+  const html = new MarkdownIt({ html: true }).render(calloutsBefore('!!! tip "Tip"\n    Done.\n\n![Shot](a.png)\n'));
+  assert.match(html, /<img src="a\.png" alt="Shot">/);
 });

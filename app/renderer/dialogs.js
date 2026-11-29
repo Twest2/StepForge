@@ -1885,7 +1885,7 @@ function showExportDialog({
     function showPreview(result) {
       previewFile = result?.file || null;
       openPreviewBtn.disabled = !previewFile;
-      previewStatus.textContent = [result?.steps ? tn(result.steps, 'First step', 'First {count} steps') : '', result?.note || ''].filter(Boolean).join(' · ');
+      previewStatus.textContent = result?.steps ? tn(result.steps, 'First step', 'First {count} steps') : '';
       const view = result?.view;
       if (!view) {
         previewHost.replaceChildren(el('p.muted.export-preview-none', {}, t('This format can’t be shown here. Open it in its own app to check it.')));

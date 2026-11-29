@@ -6,15 +6,16 @@ const { pathToFileURL, fileURLToPath } = require('node:url');
 const MarkdownIt = require('markdown-it');
 const { escapeHtml } = require('./util');
 const { writeSlidesPage } = require('./pptx-preview');
+const { writeDocumentPage } = require('./docx-preview');
 
 /**
  * What the Export dialog's live preview shows for an export: { kind, url },
- * or null for formats only their own app can show (Word, PowerPoint, folder
- * exports). PDF opens in Chromium's PDF viewer; HTML, GIF and JSON as they
- * are; Markdown as a page rendered beside it, since a .md file has no look of
- * its own.
+ * or null when there's nothing to show. PDF opens in Chromium's PDF viewer;
+ * HTML, GIF and JSON as they are; Word, PowerPoint and Confluence drawn from
+ * their own files; Markdown as a page rendered beside it; an image folder as
+ * a gallery.
  */
-function previewView(file) {
+function previewView(file, { format = '', site = 'standard' } = {}) {
   if (!file || !fs.existsSync(file)) return null;
   // A new URL each time, so the frame shows the new file rather than the last one.
   const url = (p) => `${pathToFileURL(p).href}?v=${Date.now()}`;
@@ -26,28 +27,11 @@ function previewView(file) {
   if (ext === '.pdf') return { kind: 'pdf', url: `${url(file)}#toolbar=0&navpanes=0&view=FitH` };
   if (ext === '.html') return { kind: 'html', url: url(file) };
   if (ext === '.gif' || ext === '.json') return { kind: 'plain', url: url(file) };
-  if (ext === '.md') return { kind: 'plain', url: url(writeMarkdownPage(file)) };
+  if (ext === '.md') return { kind: 'plain', url: url(writeMarkdownPage(file, { site })) };
   if (ext === '.pptx') return { kind: 'plain', url: url(writeSlidesPage(file)) };
+  // Word pages are laid out by a script in the page; Confluence's import is drawn as its page.
+  if (ext === '.docx') return format === 'confluence' ? { kind: 'plain', url: url(writeDocumentPage(file, { mode: 'confluence' })) } : { kind: 'html', url: url(writeDocumentPage(file)) };
   return null;
-}
-
-/**
- * Formats no frame can show, previewed as a close relative instead: Word as
- * a PDF, Confluence as a web page. (PowerPoint draws its own slides.) Their own options that the
- * relative has too carry over; `note` says what is shown.
- */
-const STAND_INS = {
-  docx: { format: 'pdf', options: { includeImages: 'includeImages', includeToc: 'includeToc' }, note: 'Shown as a PDF. Word’s own layout differs a little.' },
-  confluence: { format: 'html-simple', options: { includeImages: 'includeImages' }, note: 'Shown as a web page, close to how Confluence shows it.' },
-};
-
-/** { format, options, note } to preview `format` with, or null when it shows as itself. */
-function standIn(format, options = {}) {
-  const entry = STAND_INS[format];
-  if (!entry) return null;
-  const mapped = {};
-  for (const [from, to] of Object.entries(entry.options)) if (options[from] !== undefined) mapped[to] = options[from];
-  return { format: entry.format, options: mapped, note: entry.note };
 }
 
 /** A page of a folder's images (the image bundle), beside the folder; null when it has none. */
@@ -87,13 +71,75 @@ function writePage(page, html, dir = path.dirname(page)) {
   }));
 }
 
+
+/**
+ * The look of each site a Markdown export is written for (the Export
+ * dialog's "Write for", and Wiki.js): its text, headings and callouts, after
+ * each site's default theme. `base` is GitHub's, which GitLab, Gitea and most
+ * viewers resemble; Standard and Azure DevOps callouts carry their own styles.
+ */
+const SITE_CSS = {
+  base: `body { margin: 0 auto; max-width: 1012px; padding: 32px 40px; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; color: #1f2328; background: #fff; }
+img { max-width: 100%; height: auto; }
+a { color: #0969da; }
+pre { background: #f6f8fa; padding: 16px; border-radius: 6px; overflow: auto; font-size: 85%; line-height: 1.45; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 85%; }
+pre code { font-size: 100%; }
+table { border-collapse: collapse; } th, td { border: 1px solid #d1d9e0; padding: 6px 13px; } th { font-weight: 600; } tr:nth-child(2n) { background: #f6f8fa; }
+blockquote { margin: 0; padding: 0 1em; border-left: .25em solid #d1d9e0; color: #59636e; }
+h1, h2 { border-bottom: 1px solid #d1d9e0; padding-bottom: .3em; font-weight: 600; } h1 { font-size: 2em; } h2 { font-size: 1.5em; } h3 { font-size: 1.25em; font-weight: 600; }
+.callout { margin: 16px 0; padding: 8px 16px; border-left: .25em solid; color: inherit; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout p { margin: 4px 0; } .callout-label { font-weight: 500; }
+.callout.info { border-color: #0969da; } .callout.info .callout-label { color: #0969da; }
+.callout.tip { border-color: #1a7f37; } .callout.tip .callout-label { color: #1a7f37; }
+.callout.warn { border-color: #9a6700; } .callout.warn .callout-label { color: #9a6700; }
+.callout.danger { border-color: #8250df; } .callout.danger .callout-label { color: #8250df; }`,
+  azure: `body { font: 14px/1.6 "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif; color: rgba(0,0,0,.9); max-width: none; }
+h1, h2 { border: 0; } a { color: #0078d4; }`,
+  obsidian: `body { max-width: 700px; font: 16px/1.5 Inter, -apple-system, "Segoe UI", sans-serif; color: #222; }
+h1, h2 { border: 0; padding: 0; } h1 { font-size: 1.802em; font-weight: 700; } h2 { font-size: 1.602em; } a { color: #8a5cf5; }
+.callout { border: 0; border-radius: 4px; padding: 12px 12px 12px 24px; }
+.callout-label { font-weight: 600; }
+.callout.info { background: rgba(8,109,221,.1); } .callout.info .callout-label { color: #086ddd; }
+.callout.tip { background: rgba(0,191,188,.1); } .callout.tip .callout-label { color: #00a8a5; }
+.callout.warn { background: rgba(236,117,0,.1); } .callout.warn .callout-label { color: #ec7500; }
+.callout.danger { background: rgba(233,49,71,.1); } .callout.danger .callout-label { color: #e93147; }`,
+  mkdocs: `body { max-width: 61rem; font: 16px/1.6 Roboto, -apple-system, "Helvetica Neue", Arial, sans-serif; color: rgba(0,0,0,.87); }
+h1, h2 { border: 0; padding: 0; font-weight: 300; color: rgba(0,0,0,.54); } h1 { font-size: 2em; letter-spacing: -.01em; } h2 { font-size: 1.5625em; font-weight: 400; color: inherit; }
+a { color: #4051b5; } pre { background: #f5f5f5; border-radius: .1rem; }
+.callout { border: .075rem solid; border-left-width: .2rem; border-radius: .2rem; padding: 0 .75rem .6rem; font-size: .8em; box-shadow: 0 .2rem .5rem rgba(0,0,0,.05), 0 0 .05rem rgba(0,0,0,.1); }
+.callout-label { margin: 0 -.75rem .6rem !important; padding: .5rem .75rem; font-weight: 700; color: inherit !important; }
+.callout.info { border-color: #448aff; } .callout.info .callout-label { background: rgba(68,138,255,.1); }
+.callout.tip { border-color: #00bfa5; } .callout.tip .callout-label { background: rgba(0,191,165,.1); }
+.callout.warn { border-color: #ff9100; } .callout.warn .callout-label { background: rgba(255,145,0,.1); }
+.callout.danger { border-color: #ff1744; } .callout.danger .callout-label { background: rgba(255,23,68,.1); }`,
+  docusaurus: `body { max-width: 800px; font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", sans-serif; color: #1c1e21; }
+h1, h2 { border: 0; padding: 0; font-weight: 700; } h1 { font-size: 3rem; line-height: 1.25; } h2 { font-size: 2rem; } a { color: #2e8555; }
+.callout { border-left: 5px solid; border-radius: .4rem; padding: 1rem; }
+.callout-label { text-transform: uppercase; font-size: .875rem; font-weight: 700; margin-bottom: .3rem !important; color: inherit !important; }
+.callout.info { border-color: #4cb3d4; background: #eef9fd; color: #193c47; }
+.callout.tip { border-color: #009400; background: #e6f6e6; color: #003100; }
+.callout.warn { border-color: #e6a700; background: #fff8e6; color: #4d3800; }
+.callout.danger { border-color: #e13238; background: #ffebec; color: #4b1113; }`,
+  wikijs: `body { max-width: none; font: 14px/1.6 Roboto, -apple-system, "Segoe UI", sans-serif; color: rgba(0,0,0,.87); }
+h1, h2 { border: 0; color: #1565c0; font-weight: 500; } h1 { font-size: 2em; } h2 { font-size: 1.5em; } h3 { color: #1976d2; font-weight: 500; }
+a { color: #1976d2; }
+.callout { border-left: 55px solid; border-radius: 7px; padding: 1rem; box-shadow: inset 0 0 0 1px rgba(0,0,0,.04); }
+.callout.info { border-color: #2196f3; background: #e3f2fd; color: #0d47a1; }
+.callout.tip { border-color: #4caf50; background: #e8f5e9; color: #1b5e20; }
+.callout.warn { border-color: #ff9800; background: #fff3e0; color: #e65100; }
+.callout.danger { border-color: #f44336; background: #ffebee; color: #b71c1c; }`,
+};
+
 const md = new MarkdownIt({ html: true, linkify: false });
+const mdBreaks = new MarkdownIt({ html: true, linkify: false, breaks: true });
 
 // Callout kinds in each site's own words, as the colors the PDF uses.
 const CALLOUT_KIND = {
   note: 'info', info: 'info', tip: 'tip', success: 'tip', warning: 'warn', caution: 'warn', important: 'danger', danger: 'danger', error: 'danger',
 };
-const calloutDiv = (kind, label, body) => `<div class="callout ${CALLOUT_KIND[kind.toLowerCase()] || 'info'}"><p class="callout-label">${escapeHtml(label)}</p>\n\n${body}\n\n</div>\n`;
+const calloutDiv = (kind, label, body) => `<div class="callout ${CALLOUT_KIND[kind.toLowerCase()] || 'info'}"><p class="callout-label">${escapeHtml(label)}</p>\n\n${body}\n\n</div>\n\n`;
 const capitalize = (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
 
 /**
@@ -106,7 +152,7 @@ function calloutsBefore(text) {
     .replace(/^!!! (\w+)(?: "([^"]*)")?\n((?:(?: {4}.*)?\n)*)/gm, (m, kind, title, body) => calloutDiv(kind, title || capitalize(kind), body.replace(/^ {4}/gm, '').trim()))
     .replace(/^:::(\w+)(?:\[((?:\\.|[^\]])*)\])?\n([\s\S]*?)\n:::[ \t]*$/gm, (m, kind, title, body) => calloutDiv(kind, title ? title.replace(/\\(.)/g, '$1') : capitalize(kind), body.trim()))
     // Wiki.js: a quote, then {.is-warning} on the line after it.
-    .replace(/^((?:>.*\n)+)\{\.is-(info|success|warning|danger)\}[ \t]*$/gm, (m, quote, kind) => `<div class="callout ${CALLOUT_KIND[kind]}">\n\n${quote.replace(/^> ?/gm, '').trim()}\n\n</div>\n`);
+    .replace(/^((?:>.*\n)+)\{\.is-(info|success|warning|danger)\}[ \t]*$/gm, (m, quote, kind) => `<div class="callout ${CALLOUT_KIND[kind]}">\n\n${quote.replace(/^> ?/gm, '').trim()}\n\n</div>\n\n`);
 }
 function calloutsAfter(html) {
   return html
@@ -114,32 +160,21 @@ function calloutsAfter(html) {
 }
 
 /** The Markdown export as a plain web page beside it (preview.html), for the preview only. */
-function writeMarkdownPage(file) {
+function writeMarkdownPage(file, { site = 'standard' } = {}) {
   const text = fs.readFileSync(file, 'utf8')
     // Front matter is for the site, not the page.
     .replace(/^---\n[\s\S]*?\n---\n/, '')
     // ![alt](src =800x), the size Wiki.js and Azure DevOps read.
     .replace(/!\[([^\]]*)\]\(([^)\s]+) =(\d+)x\)/g, (m, alt, src, width) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="${width}">`);
-  const body = calloutsAfter(md.render(calloutsBefore(text)));
+  // Wiki.js and Obsidian keep single line breaks by default; GitHub, MkDocs and Docusaurus join the lines.
+  const body = calloutsAfter((site === 'wikijs' || site === 'obsidian' ? mdBreaks : md).render(calloutsBefore(text)));
   const page = path.join(path.dirname(file), 'preview.html');
   writePage(page, `<!doctype html>
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <style>
-body { margin: 0 auto; max-width: 1100px; padding: 32px 40px; font: 15px/1.6 system-ui, sans-serif; color: #1f2328; background: #fff; }
-img { max-width: 100%; height: auto; }
-pre { background: #f6f8fa; padding: 12px 14px; border-radius: 6px; overflow: auto; }
-code { font-family: ui-monospace, monospace; font-size: 13px; }
-table { border-collapse: collapse; } th, td { border: 1px solid #d0d7de; padding: 6px 12px; }
-blockquote { margin: 0; padding: 0 14px; border-left: 4px solid #d0d7de; color: #57606a; }
-h1, h2 { border-bottom: 1px solid #d8dee4; padding-bottom: .3em; }
-.callout { margin: 16px 0; padding: 10px 14px; border-left: 4px solid; border-radius: 6px; color: #1f2328; }
-.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
-.callout p { margin: 4px 0; } .callout-label { font-weight: 700; }
-.callout.info { border-color: #3b82f6; background: #eff6ff; } .callout.info .callout-label { color: #1d4ed8; }
-.callout.tip { border-color: #10b981; background: #ecfdf5; } .callout.tip .callout-label { color: #047857; }
-.callout.warn { border-color: #f59e0b; background: #fffbeb; } .callout.warn .callout-label { color: #b45309; }
-.callout.danger { border-color: #ef4444; background: #fef2f2; } .callout.danger .callout-label { color: #b91c1c; }
+${SITE_CSS.base}
+${SITE_CSS[site] || ''}
 </style></head><body>
 ${body}
 </body></html>
@@ -167,4 +202,4 @@ function previewFrameAllowed(url, tempDir) {
 // Chromium's built-in PDF viewer extension, the same id in every Electron.
 const PDF_VIEWER_ID = 'mhjfbmdgcfjbbpaeojofohoefgiehjai';
 
-module.exports = { previewView, previewFrameAllowed, writeMarkdownPage, standIn, calloutsBefore, calloutsAfter };
+module.exports = { previewView, previewFrameAllowed, writeMarkdownPage, calloutsBefore, calloutsAfter };

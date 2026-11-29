@@ -1535,8 +1535,6 @@
   'Open in its own app': 'Ouvrir dans son application',
   'The preview could not be made.': 'Impossible de créer l’aperçu.',
   'This format can’t be shown here. Open it in its own app to check it.': 'Ce format ne peut pas s’afficher ici. Ouvrez-le dans son application pour le vérifier.',
-  'Shown as a PDF. Word’s own layout differs a little.': 'Affiché en PDF. La mise en page de Word diffère un peu.',
-  'Shown as a web page, close to how Confluence shows it.': 'Affiché comme une page web, proche de l’affichage de Confluence.',
   'Preview opened (first steps only).': 'Aperçu ouvert (premières étapes uniquement).',
   'This guide': 'Ce guide',
   'Linked archive saved.': 'Archive liée enregistrée.',

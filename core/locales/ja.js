@@ -1535,8 +1535,6 @@
   'Open in its own app': '対応アプリで開く',
   'The preview could not be made.': 'プレビューを作成できませんでした。',
   'This format can’t be shown here. Open it in its own app to check it.': 'この形式はここでは表示できません。対応アプリで開いて確認してください。',
-  'Shown as a PDF. Word’s own layout differs a little.': 'PDF で表示しています。Word のレイアウトとは少し異なります。',
-  'Shown as a web page, close to how Confluence shows it.': 'Web ページで表示しています。Confluence での表示に近い形です。',
   'Preview opened (first steps only).': 'プレビューを開きました（最初のステップのみ）。',
   'This guide': 'このガイド',
   'Linked archive saved.': 'リンクされたアーカイブを保存しました。',

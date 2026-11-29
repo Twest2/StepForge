@@ -266,4 +266,4 @@ ${slides.join('\n')}
   return page;
 }
 
-module.exports = { writeSlidesPage, parseXml };
+module.exports = { writeSlidesPage, parseXml, kids, kid, find, text, NARROWED, NARROWED_FACES };

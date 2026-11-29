@@ -134,8 +134,10 @@ pkill -f "$app/Contents/MacOS/StepForge" 2>/dev/null || true
 selftest() {
   # selftest <name> <env var>
   local data="$tmp/data-$1" log="$ARTIFACTS/$1.log"
-  STEPFORGE_DATA_DIR="$data" env "$2=1" with_timeout 240 "$app/Contents/MacOS/StepForge" \
-    --user-data-dir="$tmp/profile-$1" > "$log" 2>&1 || true
+  (
+    export STEPFORGE_DATA_DIR="$data" "$2=1"
+    with_timeout 240 "$app/Contents/MacOS/StepForge" --user-data-dir="$tmp/profile-$1" > "$log" 2>&1
+  ) || true
   mkdir -p "$ARTIFACTS/$1-images"
   find "$data" -type f \( -name '*.png' -o -name '*.webp' -o -name '*.jpg' \) -exec cp {} "$ARTIFACTS/$1-images/" \; 2>/dev/null || true
   grep -E 'SELFTEST' "$log" || true

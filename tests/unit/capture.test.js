@@ -21,7 +21,7 @@ function makeService({ settings: settingsOverrides, screenApi } = {}) {
       return key in settingsData ? settingsData[key] : null;
     },
   };
-  return new CaptureService({
+  const service = new CaptureService({
     store,
     settings,
     getWindow: () => null,
@@ -31,6 +31,8 @@ function makeService({ settings: settingsOverrides, screenApi } = {}) {
       getAllDisplays: () => [],
     },
   });
+  service._eventPointsAreDip = false; // Windows and Linux hooks, also when the suite runs on a Mac
+  return service;
 }
 
 test('XDG_SESSION_TYPE=x11 wins over a stray WAYLAND_DISPLAY value', () => {

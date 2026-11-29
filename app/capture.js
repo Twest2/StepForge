@@ -275,6 +275,9 @@ class CaptureService {
     // desktopCapturer's window list puts always-on-top windows, such as an
     // input method's toolbar, first (#203). Overridable in tests.
     this._cropsWindows = process.platform === 'win32';
+    // macOS hook events are already in display points, Electron's DIP.
+    // Overridable in tests.
+    this._eventPointsAreDip = process.platform === 'darwin';
     this.frameWaiters = [];
     this.latestFrame = null;
     this.clickWatcherBuf = '';
@@ -2364,8 +2367,7 @@ ${WINDOW_BOUNDS_CS}
    * scaled away from 100% and on secondary monitors.
    */
   osPointToDip(osPoint) {
-    // macOS events are already in display points, Electron's DIP.
-    if (process.platform === 'darwin') return osPoint;
+    if (this._eventPointsAreDip) return osPoint;
     let geometryDip = null;
     try {
       const displays = this.screen && typeof this.screen.getAllDisplays === 'function'

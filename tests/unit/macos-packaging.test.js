@@ -16,7 +16,7 @@ test('the cask points each Mac at its own disk image from the release', () => {
   assert.match(cask, new RegExp(`sha256 arm: +"${A}",\\s+intel: "${B}"`));
   assert.match(cask, /releases\/download\/v1\.8\/StepForge-#\{version\}-mac-#\{arch\}\.dmg"/);
   assert.match(cask, /arch arm: "arm64", intel: "x64"/);
-  assert.match(cask, /"-dr", "com\.apple\.quarantine"/);
+  assert.match(cask, /postflight_steps do\n    run "\/usr\/bin\/xattr",\n +args: +\["-dr", "com\.apple\.quarantine", "\{\{appdir\}\}\/StepForge\.app"\]/);
   assert.doesNotMatch(cask, /~\/StepForge"/, 'zap must never delete the guides');
   assert.throws(() => renderCask({ tag: 'v1.8; rm', version: '1.8.0', arm64: A, x64: B }), /Not a release tag/);
   assert.throws(() => renderCask({ tag: 'v1.8', version: '1.8.0', arm64: 'x', x64: B }), /Not a SHA-256/);

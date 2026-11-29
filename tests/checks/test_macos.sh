@@ -85,17 +85,26 @@ else
 fi
 
 echo '--- Homebrew cask'
-export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
-# The cask as the release writes it, pointed at this build for both Macs.
-for arch in arm64 x64; do cp "$dmg" "$tmp/StepForge-$version-mac-$arch.dmg"; done
+export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
+# People's Homebrew updates itself; the runner's may be months old.
+brew update --quiet
+export HOMEBREW_NO_AUTO_UPDATE=1
+# The cask as the release writes it, with this build for this Mac's
+# architecture and a stand-in for the other one.
+this_arch="$(basename "$dmg" | sed -E 's/.*-mac-(arm64|x64)\.dmg$/\1/')"
+for arch in arm64 x64; do
+  cp "$dmg" "$tmp/StepForge-$version-mac-$arch.dmg"
+  [ "$arch" = "$this_arch" ] || printf 'other architecture' >> "$tmp/StepForge-$version-mac-$arch.dmg"
+done
 node scripts/homebrew-cask.js "v$version" "$tmp/StepForge-$version-mac-arm64.dmg" "$tmp/StepForge-$version-mac-x64.dmg" > "$tmp/stepforge.rb"
-brew style "$tmp/stepforge.rb"
 brew untap stepforge/test >/dev/null 2>&1 || true
 brew tap-new --no-git stepforge/test >/dev/null
 tap="$(brew --repository)/Library/Taps/stepforge/homebrew-test"
 mkdir -p "$tap/Casks"
 sed -E "s|^  url \".*\"$|  url \"file://$tmp/StepForge-#{version}-mac-#{arch}.dmg\"|" "$tmp/stepforge.rb" > "$tap/Casks/stepforge.rb"
 grep -q "file://$tmp" "$tap/Casks/stepforge.rb" || fail 'could not point the cask at the local disk image'
+brew style --cask stepforge/test/stepforge
+brew audit --cask --strict stepforge/test/stepforge || echo 'Note: brew audit found the issues above (a local file:// URL is expected to).'
 brew install --cask stepforge/test/stepforge
 app=/Applications/StepForge.app
 [ -d "$app" ] || fail "the cask didn't install $app"

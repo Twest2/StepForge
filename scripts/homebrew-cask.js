@@ -34,15 +34,18 @@ function renderCask({ tag, version, arm64, x64 }) {
   url "https://github.com/${REPO}/releases/download/${tag}/StepForge-#{version}-mac-#{arch}.dmg"
   name "StepForge"
   desc "Record step-by-step guides with screenshots"
-  homepage "https://stepforge.dev"
+  homepage "https://stepforge.dev/"
 
   depends_on macos: ">= :monterey"
 
   app "StepForge.app"
 
   # StepForge isn't notarized by Apple, so macOS would refuse to open the download.
-  postflight do
-    system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{appdir}/StepForge.app"]
+  postflight_steps do
+    run "/usr/bin/xattr",
+        args:           ["-dr", "com.apple.quarantine", "{{appdir}}/StepForge.app"],
+        writable_paths: ["StepForge.app"],
+        writable_base:  :appdir
   end
 
   # Guides stay in ~/StepForge.

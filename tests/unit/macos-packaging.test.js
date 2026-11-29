@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
 
 const { dmgVersion, renderCask } = require('../../scripts/homebrew-cask');
 const { macArch, dmgName, createMacConfig } = require('../../scripts/package-macos');
@@ -34,7 +35,8 @@ test('the Mac app ships the input hook and is signed by our own step, not electr
   const config = createMacConfig('/out');
   assert.deepEqual(config.extraResources, [{ from: 'build/macos/stepforge-hook', to: 'stepforge-hook' }]);
   assert.equal(config.mac.identity, null);
-  const exists = (file) => file === '/Resources/stepforge-hook';
-  assert.equal(macHookPath({ resourcesPath: '/Resources', exists }), '/Resources/stepforge-hook');
+  const hook = path.join('/Resources', 'stepforge-hook');
+  const exists = (file) => file === hook;
+  assert.equal(macHookPath({ resourcesPath: '/Resources', exists }), hook);
   assert.equal(macHookPath({ resourcesPath: '/Elsewhere', exists }), null);
 });

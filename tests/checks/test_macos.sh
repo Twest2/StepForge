@@ -112,7 +112,7 @@ if xattr -p com.apple.quarantine "$app" >/dev/null 2>&1; then fail 'the app is s
 codesign --verify --deep --strict "$app" || fail 'the installed app is not validly signed'
 codesign -dv "$app" 2>&1 | grep -q '^Identifier=com.stepforge.app$' || fail 'unexpected signing identifier'
 if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
-  codesign -dv "$app" 2>&1 | grep -q '^Authority=StepForge$' || fail 'the app is not signed with the StepForge certificate'
+  codesign -dvv "$app" 2>&1 | grep -q '^Authority=StepForge$' || fail 'the app is not signed with the StepForge certificate'
 fi
 [ -x "$app/Contents/Resources/stepforge-hook" ] || fail 'the input hook is missing from the app'
 lipo -archs "$app/Contents/Resources/stepforge-hook" | grep -q 'arm64' || fail 'the hook is not universal'

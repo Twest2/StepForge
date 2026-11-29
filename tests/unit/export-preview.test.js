@@ -145,7 +145,8 @@ test('the Confluence preview shows what its Word import keeps, in Confluence’s
   assert.equal(previewView(file, { format: 'confluence' }).kind, 'plain');
   const page = fs.readFileSync(path.join(path.dirname(file), 'preview-document.html'), 'utf8');
   assert.match(page, /<h2>(?:(?!<\/h2>).)*1\. Open AcmeSync settings<\/span><\/h2>/, 'step titles are Confluence headings');
-  assert.match(page, /<td[^>]*background:#/i, 'callouts are shaded table cells');
+  assert.match(page, /<div class="panel warning">/, 'callouts are Confluence panels');
+  assert.match(page, /\.panel\.warning::before \{ background-image: url\("data:image\/svg\+xml,/, 'with their icon');
   assert.match(page, /color: #172b4d/);
   assert.doesNotMatch(page, /<script/);
 });

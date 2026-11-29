@@ -19,6 +19,16 @@ const { parseXml, kids, kid, find, text, NARROWED, NARROWED_FACES } = require('.
  * keeps (headings, text styling, tables, pictures) in Confluence's look.
  */
 
+// Confluence panels by their fill (exporters/confluence-word.js), and their icons (Material Design Icons paths).
+const PANEL_KIND = { DEEBFF: 'info', E3FCEF: 'success', FFFAE6: 'warning', FFEBE6: 'error' };
+const PANEL_ICON = {
+  info: ['#0052CC', 'M13,9H11V7H13M13,17H11V11H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z'],
+  success: ['#00875A', 'M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M10 17L5 12L6.41 10.59L10 14.17L17.59 6.58L19 8L10 17Z'],
+  warning: ['#FF8B00', 'M13,14H11V10H13M13,18H11V16H13M1,21H23L12,2L1,21Z'],
+  error: ['#DE350B', 'M12,2C17.53,2 22,6.47 22,12C22,17.53 17.53,22 12,22C6.47,22 2,17.53 2,12C2,6.47 6.47,2 12,2M15.59,7L12,10.59L8.41,7L7,8.41L10.59,12L7,15.59L8.41,17L12,13.41L15.59,17L17,15.59L13.41,12L17,8.41L15.59,7Z'],
+};
+const panelCss = Object.entries(PANEL_ICON).map(([kind, [color, d]]) => `.panel.${kind}::before { background-image: url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='${color}' d='${d}'/></svg>`)}"); }`).join('\n');
+
 const TWIP = 1 / 20; // points
 const EMU = 1 / 12700; // points
 const pts = (v) => `${(Number(v) || 0).toFixed(2)}pt`;
@@ -227,6 +237,10 @@ function writeDocumentPage(file, { mode = 'word' } = {}) {
 
     const table = (tbl) => {
       const tblPr = kid(tbl, 'w:tblPr');
+      // A Confluence callout (a shaded one-cell table) shows as the panel Publish to Confluence makes.
+      const only = kids(tbl, 'w:tr').length === 1 && kids(kid(tbl, 'w:tr'), 'w:tc');
+      const panel = confluence && only?.length === 1 && PANEL_KIND[String(kid(kid(only[0], 'w:tcPr'), 'w:shd')?.attrs['w:fill']).toUpperCase()];
+      if (panel) return `<div class="panel ${panel}">${blocks(kids(only[0]))}</div>`;
       const cols = kids(kid(tbl, 'w:tblGrid'), 'w:gridCol').map((c) => Number(c.attrs['w:w']) * TWIP);
       const bdr = kid(tblPr, 'w:tblBorders');
       const edge = (name) => {
@@ -285,6 +299,11 @@ td, th { border: 1px solid #c1c7d0; padding: 7px 10px; vertical-align: top; text
 th { background: #f4f5f7; font-weight: 600; }
 td > p:first-child, th > p:first-child { margin-top: 0; }
 img { max-width: 100%; }
+.panel { position: relative; margin: 0.75em 0 0; padding: 8px 12px 8px 40px; border-radius: 3px; }
+.panel > :first-child { margin-top: 0; } .panel p { margin-top: 4px; }
+.panel::before { content: ''; position: absolute; left: 12px; top: 10px; width: 20px; height: 20px; background: center / 20px no-repeat; }
+.panel.info { background: #deebff; } .panel.success { background: #e3fcef; } .panel.warning { background: #fffae6; } .panel.error { background: #ffebe6; }
+${panelCss}
 </style></head><body><main>
 <h1 class="page-title">${escapeHtml(path.basename(file, path.extname(file)))}</h1>
 ${content}

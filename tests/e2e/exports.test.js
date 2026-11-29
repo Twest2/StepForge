@@ -34,7 +34,8 @@ test('JSON and Markdown exported through the dialog keep step order and real scr
   const headings = contents.split('\n').filter((line) => /^#{1,3} /.test(line)).map((line) => line.replace(/^#+ /, ''));
   assert.equal(headings[0], TITLE);
   for (const step of doc.steps) assert.ok(headings.some((h) => h.endsWith(step.title)), `heading for ${step.title}`);
-  const links = [...contents.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)].map((m) => m[1]);
+  // Screenshots wider than the maximum width are <img width> tags.
+  const links = [...contents.matchAll(/!\[[^\]]*\]\(([^)]+)\)|<img src="([^"]+)"/g)].map((m) => m[1] || m[2]);
   assert.equal(links.length, images.length);
   for (const image of links) assert.ok(decodePngFile(path.resolve(path.dirname(markdown), image)).width > 0);
 }));

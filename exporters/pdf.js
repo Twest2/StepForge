@@ -536,7 +536,7 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
       else if (block.kind === 'table') restHeight += measureTable(block);
     }
 
-    return { head, total: head + restHeight + 10 };
+    return { head, total: head + restHeight + 18 };
   };
 
   pdf.addPage();
@@ -591,6 +591,13 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
     y += 16;
   };
 
+  const withToc = tpl.includeToc && ast.steps.length > 1;
+  const TOC_SIZE = 10.5;
+  const TOC_LINE_H = TOC_SIZE * 1.35;
+  const TOC_NUMBER_W = 36; // room kept on the right for the page number
+  const tocLines = (step) => pdf.wrapText(`${step.number}.  ${step.title || t('Untitled step')}`, TOC_SIZE, usableW - 14 * step.depth - TOC_NUMBER_W, bodyFonts.regular);
+  const tocHeight = () => 16 * 1.35 + 4 + ast.steps.reduce((sum, step) => sum + tocLines(step).length * TOC_LINE_H, 0);
+
   if (tpl.includeCover) {
     // Keep the cover title near the top edge instead of vertically centering it.
     y = M;
@@ -610,25 +617,27 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
     if (ast.guide.descriptionHtml) writeDescription(ast.guide.descriptionHtml, { size: 12, color: [70, 70, 70] });
     y += 14;
     coverLine(tn(ast.steps.length, '{count} step — generated {date}', '{count} steps — generated {date}', { date: ast.generatedAt.slice(0, 10) }), { size: 10, color: [120, 120, 120] });
-    pdf.addPage();
-    y = M;
+    // The contents list shares the cover page when all of it fits there.
+    if (withToc && y + 36 + tocHeight() <= size.height - M) y += 36;
+    else { pdf.addPage(); y = M; }
   }
 
 
-  if (tpl.includeToc && ast.steps.length > 1) {
+  // Each Contents entry's last line, so its page number can be added once the steps are laid out.
+  const tocRows = []; // { pageIndex, y, stepId }
+  if (withToc) {
     writeLines(tc('Table of contents', 'Contents'), { size: 16, font: headFonts.bold });
     y += 4;
-    const tocSize = 10.5;
-    const lineH = tocSize * 1.35;
     for (const step of ast.steps) {
       const indent = 14 * step.depth;
       const target = tocTargets.get(step.stepId);
-      for (const line of pdf.wrapText(`${step.number}.  ${step.title || t('Untitled step')}`, tocSize, usableW - indent, bodyFonts.regular)) {
-        ensure(lineH);
-        pdf.text(line, M + indent, y, { size: tocSize, font: bodyFonts.regular, color: tpl.accentColor });
-        pdf.linkRect(M + indent, y, usableW - indent, lineH, target);
-        y += lineH;
+      for (const line of tocLines(step)) {
+        ensure(TOC_LINE_H);
+        pdf.text(line, M + indent, y, { size: TOC_SIZE, font: bodyFonts.regular, color: tpl.accentColor });
+        pdf.linkRect(M + indent, y, usableW - indent, TOC_LINE_H, target);
+        y += TOC_LINE_H;
       }
+      tocRows.push({ pageIndex: pdf.pages.length - 1, y: y - TOC_LINE_H, stepId: step.stepId });
     }
     pdf.addPage();
     y = M;
@@ -691,7 +700,16 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
     const emit = (tb, column) => (tb.kind === 'flowchart' ? drawImage(flowchartImageKey(step.stepId), column) : emitBlock(tb, column));
     for (const tb of beforeTitle) emit(tb);
     const headSize = step.depth > 0 ? 12 : 14;
-    writeLines(stepHeading(step), { size: headSize, font: headFonts.bold });
+    // The step number in the accent color, the title in the text color.
+    const numberText = `${step.number}. `;
+    pdf.wrapText(stepHeading(step), headSize, usableW, headFonts.bold).forEach((line, i) => {
+      ensure(headSize * 1.35);
+      const parts = i === 0 && line.startsWith(numberText)
+        ? [{ text: numberText, font: headFonts.bold, color: linkColor }, { text: line.slice(numberText.length), font: headFonts.bold, color: ink }]
+        : [{ text: line, font: headFonts.bold, color: ink }];
+      pdf.textRun(parts, M, y, headSize);
+      y += headSize * 1.35;
+    });
     pdf.rect(M, y, usableW, 0.8, { fill: [225, 228, 232] });
     y += 8;
 
@@ -752,7 +770,7 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
       }
     }
 
-    y += 10;
+    y += 18;
     forcedFresh = totalHeight > usableH;
   }
 
@@ -801,11 +819,32 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
     y += blockH + 6;
   }
 
+  const muted = [110, 116, 124];
+  const total = pdf.pages.length;
+  // Contents entries end with the page their step starts on.
+  for (const row of tocRows) {
+    const target = tocTargets.get(row.stepId);
+    if (target?.pageIndex === undefined) continue;
+    const label = String(target.pageIndex + 1);
+    pdf.onPage(row.pageIndex, () => pdf.text(label, size.width - M - pdf.textWidth(label, TOC_SIZE, bodyFonts.regular), row.y, { size: TOC_SIZE, font: bodyFonts.regular, color: muted }));
+  }
+  if (!brand && M >= 24) {
+    // Without a brand: the guide's title and the page number in the bottom margin, cover excepted.
+    const footY = size.height - M / 2 - 4;
+    const title = ast.guide.title || t('Untitled guide');
+    for (let i = tpl.includeCover ? 1 : 0; i < total; i++) {
+      const label = t('Page {page} of {total}', { page: i + 1, total });
+      const labelW = pdf.textWidth(label, 8, bodyFonts.regular);
+      const [shortTitle] = pdf.wrapText(title, 8, usableW - labelW - 24, bodyFonts.regular);
+      pdf.onPage(i, () => {
+        pdf.text(shortTitle === title ? title : `${shortTitle.trimEnd()}…`, M, footY, { size: 8, font: bodyFonts.regular, color: muted });
+        pdf.text(label, size.width - M - labelW, footY, { size: 8, font: bodyFonts.regular, color: muted });
+      });
+    }
+  }
   if (brand) {
     // The brand's header (logo, text) and footer (text, page numbers) in the
     // margins of every page but the cover, which shows the logo already.
-    const muted = [110, 116, 124];
-    const total = pdf.pages.length;
     const headLogo = brand.header.logo && logo ? fitSize(logo.width, logo.height, 120, Math.max(8, Math.min(20, M - 16))) : null;
     const rightAlign = (text, font) => size.width - M - pdf.textWidth(text, 8, font);
     for (let i = tpl.includeCover ? 1 : 0; i < total; i++) {

@@ -415,7 +415,10 @@ test('branding: PDF uses the closest built-in fonts, a transparent logo, and a h
 
   const plainBuf = fs.readFileSync(exportPdf(plain, path.join(root, 'plain')).file);
   assert.ok(!plainBuf.toString('latin1').includes('/SMask'));
-  assert.ok(!pdfPages(plainBuf).some((p) => /Page \d+ of/.test(p)));
+  // Without a brand: the title and page number after the cover.
+  const plainPages = pdfPages(plainBuf);
+  assert.ok(!plainPages[0].includes('Page 1 of'));
+  assert.ok(plainPages[1].includes(`(Page 2 of ${plainPages.length}) Tj`));
   assert.match(pdfPages(plainBuf)[0], /\/F2 28 Tf/);
 });
 

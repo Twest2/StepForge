@@ -5,7 +5,7 @@ const { DEFAULT_TEMPLATE, anchorFor, renderMarkdownGuide } = require('./markdown
 /**
  * Markdown exporter. Writes <slug>.md plus a steps-<slug>/ image folder,
  * shaped for the site it will be read on (`target`):
- *   standard    callouts as styled HTML (GitLab, Gitea, most viewers)
+ *   standard    callouts as styled HTML (GitLab, Gitea, most viewers), wide screenshots capped with <img width>
  *   github      callouts as GitHub alerts (> [!TIP]), no styled HTML
  *   obsidian    the same alerts, which Obsidian shows as callouts
  *   azure       styled HTML plus the =WIDTHx image size Azure DevOps wikis use
@@ -26,7 +26,7 @@ const OPTION_INFO = {
     { value: 'mkdocs', label: 'MkDocs' },
     { value: 'docusaurus', label: 'Docusaurus' },
   ] },
-  imageMaxWidth: { label: 'Maximum screenshot width', group: 'Compatibility', unit: 'px', min: 0, step: 10, dependsOn: 'target', dependsOnValue: 'azure', hint: '0 keeps each screenshot at its own size.' },
+  imageMaxWidth: { label: 'Maximum screenshot width', group: 'Compatibility', unit: 'px', min: 0, step: 10, dependsOn: 'target', dependsOnValue: ['standard', 'azure'], hint: '0 keeps each screenshot at its own size.' },
 };
 
 /** The site to write for; options saved before the dropdown had two switches. */
@@ -41,7 +41,6 @@ const titleFrontMatter = (ast) => ['---', `title: ${JSON.stringify(String(ast.gu
 
 function exportMarkdown(ast, outDir, template = {}) {
   const target = markdownTarget(template);
-  const tpl = { ...DEFAULT_TEMPLATE, ...template };
   const docsSite = target === 'mkdocs' || target === 'docusaurus';
   return renderMarkdownGuide(ast, outDir, template, {
     defaults: DEFAULT_TEMPLATE,
@@ -53,7 +52,7 @@ function exportMarkdown(ast, outDir, template = {}) {
     imageUrl: target === 'docusaurus' ? (relPath) => `./${relPath}` : (relPath) => relPath,
     // MDX needs self-closed tags; plain Markdown images work everywhere.
     brandHtml: target !== 'docusaurus',
-    imageWidth: target === 'azure' ? Math.max(0, Number(tpl.imageMaxWidth) || 0) : 0,
+    imageSize: { azure: 'imsize', standard: 'html' }[target] || null,
     mdx: target === 'docusaurus',
   });
 }

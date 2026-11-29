@@ -191,4 +191,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { SOURCES, badgeLabels, sortBadges, fetchCounts, progetDownloads };
+module.exports = { SOURCES, badgeLabels, sortBadges, fetchCounts, progetDownloads, githubDownloads };

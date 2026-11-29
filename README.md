@@ -28,6 +28,10 @@
 <!-- download-badges:end -->
 
 <p align="center">
+  <img alt="Total downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FTwest2%2FStepForge%2Fbadges%2Ftotal-downloads.json&cacheSeconds=3600">
+</p>
+
+<p align="center">
   <a href="https://apps.microsoft.com/detail/9NDH81CF1HGV"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200"></a>
 </p>
 

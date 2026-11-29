@@ -51,6 +51,7 @@ jobs:
       - name: Publish them on the badges branch
         if: ${{ !cancelled() }}
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
@@ -66,6 +67,9 @@ jobs:
               [ -e "$dir/$file" ] || git show "$old:$file" > "$dir/$file"
             done
           fi
+          # A total that can't be read keeps its old file, like the counts above.
+          node scripts/total-downloads.js "$dir" ||
+            echo '::warning::Could not add up the download counts. Keeping the old total.'
           printf '%s\n' \
             '# Badges' \
             '' \

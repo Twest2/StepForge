@@ -185,6 +185,12 @@ function calloutsBefore(text) {
     // Wiki.js: a quote, then {.is-warning} on the line after it.
     .replace(/^((?:>.*\n)+)\{\.is-(info|success|warning|danger)\}[ \t]*$/gm, (m, quote, kind) => `<div class="callout ${CALLOUT_KIND[kind]}">\n\n${quote.replace(/^> ?/gm, '').trim()}\n\n</div>\n\n`);
 }
+/** Apply `fn` to the Markdown outside fenced code blocks; code examples stay as written. */
+function outsideCode(text, fn) {
+  const blocks = [];
+  const held = text.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n(?:[^\n]*\n)*? {0,3}\1[`~]*[ \t]*$|^ {0,3}(?:`{3,}|~{3,})[\s\S]*/gm, (m) => `\u0000${blocks.push(m) - 1}\u0000`);
+  return fn(held).replace(/\u0000(\d+)\u0000/g, (m, i) => blocks[Number(i)]);
+}
 function calloutsAfter(html) {
   return html
     .replace(/<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/g, (m, kind) => `<blockquote class="callout ${CALLOUT_KIND[kind.toLowerCase()]}"><p class="callout-label">${capitalize(kind)}</p><p>`);
@@ -192,13 +198,12 @@ function calloutsAfter(html) {
 
 /** The Markdown export as a plain web page beside it (preview.html), for the preview only. */
 function writeMarkdownPage(file, { site = 'standard' } = {}) {
-  const text = fs.readFileSync(file, 'utf8')
-    // Front matter is for the site, not the page.
-    .replace(/^---\n[\s\S]*?\n---\n/, '')
+  // Front matter is for the site, not the page.
+  const text = outsideCode(fs.readFileSync(file, 'utf8').replace(/^---\n[\s\S]*?\n---\n/, ''), (prose) => calloutsBefore(prose
     // ![alt](src =800x), the size Wiki.js and Azure DevOps read.
-    .replace(/!\[([^\]]*)\]\(([^)\s]+) =(\d+)x\)/g, (m, alt, src, width) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="${width}">`);
+    .replace(/!\[([^\]]*)\]\(([^)\s]+) =(\d+)x\)/g, (m, alt, src, width) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="${width}">`)));
   // Wiki.js and Obsidian keep single line breaks by default; GitHub, MkDocs and Docusaurus join the lines.
-  const body = calloutsAfter((site === 'wikijs' || site === 'obsidian' ? mdBreaks : md).render(calloutsBefore(text)));
+  const body = calloutsAfter((site === 'wikijs' || site === 'obsidian' ? mdBreaks : md).render(text));
   const page = path.join(path.dirname(file), 'preview.html');
   writePage(page, `<!doctype html>
 <html><head><meta charset="utf-8">

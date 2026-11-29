@@ -223,3 +223,15 @@ test('contents and step links jump within every preview', (t) => {
   assert.match(pageOf(views.html), /<section[^>]*id="step-3"/, 'the exported HTML is shown from a copy');
   assert.equal(views.html.url.includes('preview-page.html'), true);
 });
+
+test('callout syntax inside a code block stays as written in the Markdown preview', (t) => {
+  const dir = makeTmpDir('previewfence');
+  t.after(() => rmrf(dir));
+  const file = path.join(dir, 'a.md');
+  fs.writeFileSync(file, '!!! tip "Tip"\n    Real one.\n\n```markdown\n!!! warning "Example"\n    Shown as code.\n\n![x](a.png =800x)\n```\n\n~~~\n:::note\nAlso code.\n:::\n~~~\n');
+  previewView(file, { site: 'mkdocs' });
+  const page = fs.readFileSync(path.join(dir, 'preview.html'), 'utf8');
+  assert.equal((page.match(/<div class="callout/g) || []).length, 1, 'only the real callout');
+  assert.match(page, /<code class="language-markdown">!!! warning &quot;Example&quot;\n    Shown as code\.\n\n!\[x\]\(a\.png =800x\)\n<\/code>/);
+  assert.match(page, /<code>:::note\nAlso code\.\n:::\n<\/code>/);
+});

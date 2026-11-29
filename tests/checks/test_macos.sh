@@ -101,7 +101,8 @@ brew untap stepforge/test >/dev/null 2>&1 || true
 brew tap-new --no-git stepforge/test >/dev/null
 tap="$(brew --repository)/Library/Taps/stepforge/homebrew-test"
 mkdir -p "$tap/Casks"
-sed -E "s|^  url \".*\"$|  url \"file://$tmp/StepForge-#{version}-mac-#{arch}.dmg\"|" "$tmp/stepforge.rb" > "$tap/Casks/stepforge.rb"
+sed -E -e "s|^  url \"[^\"]*\",?$|  url \"file://$tmp/StepForge-#{version}-mac-#{arch}.dmg\"|" -e '/^ +verified: /d' \
+  "$tmp/stepforge.rb" > "$tap/Casks/stepforge.rb"
 grep -q "file://$tmp" "$tap/Casks/stepforge.rb" || fail 'could not point the cask at the local disk image'
 brew style --cask stepforge/test/stepforge
 brew audit --cask --strict stepforge/test/stepforge || echo 'Note: brew audit found the issues above (a local file:// URL is expected to).'

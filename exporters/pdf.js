@@ -617,8 +617,8 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
     if (ast.guide.descriptionHtml) writeDescription(ast.guide.descriptionHtml, { size: 12, color: [70, 70, 70] });
     y += 14;
     coverLine(tn(ast.steps.length, '{count} step — generated {date}', '{count} steps — generated {date}', { date: ast.generatedAt.slice(0, 10) }), { size: 10, color: [120, 120, 120] });
-    // The contents list shares the cover page when all of it fits there.
-    if (withToc && y + 36 + tocHeight() <= size.height - M) y += 36;
+    // The contents list shares the cover page when all of it fits there, unless the brand gives it a page of its own.
+    if (withToc && brand?.contents !== 'own-page' && y + 36 + tocHeight() <= size.height - M) y += 36;
     else { pdf.addPage(); y = M; }
   }
 

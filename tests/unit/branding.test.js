@@ -622,3 +622,14 @@ test('large PNG assets are deferred to the renderer and oversized rasters are re
   assert.throws(() => store.setRaster(asset.id, data), /converted image is too large/);
   assert.equal(decodes, 0, 'oversized raster rejected before PNG decode');
 });
+
+test('branding: the PDF contents list sits on the cover, or on its own page when the brand says so', (t) => {
+  assert.equal(normalizeProfile({}).contents, 'cover');
+  assert.equal(normalizeProfile({ contents: 'back' }).contents, 'cover');
+  assert.equal(normalizeProfile({ contents: 'own-page' }).contents, 'own-page');
+  const onCover = brandFixture(t, 'brand-toc-cover');
+  const ownPage = brandFixture(t, 'brand-toc-own', { contents: 'own-page' });
+  const tocPage = ({ root, ast }) => pdfPages(fs.readFileSync(exportPdf(ast, path.join(root, 'pdf')).file)).findIndex((p) => p.includes(' 16 Tf') && /\(Contents\) Tj|\(Table of contents\) Tj/.test(p));
+  assert.equal(tocPage(onCover), 0);
+  assert.equal(tocPage(ownPage), 1);
+});

@@ -88,6 +88,30 @@ function writePage(page, html, dir = path.dirname(page)) {
 
 const md = new MarkdownIt({ html: true, linkify: false });
 
+// Callout kinds in each site's own words, as the colors the PDF uses.
+const CALLOUT_KIND = {
+  note: 'info', info: 'info', tip: 'tip', success: 'tip', warning: 'warn', caution: 'warn', important: 'danger', danger: 'danger', error: 'danger',
+};
+const calloutDiv = (kind, label, body) => `<div class="callout ${CALLOUT_KIND[kind.toLowerCase()] || 'info'}"><p class="callout-label">${escapeHtml(label)}</p>\n\n${body}\n\n</div>\n`;
+const capitalize = (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+
+/**
+ * Callouts as the site would show them: MkDocs (!!! tip "Title"), Docusaurus
+ * (:::tip[Title]) and Wiki.js ({.is-success} after a quote) before
+ * rendering, GitHub alerts (> [!TIP]) after.
+ */
+function calloutsBefore(text) {
+  return text
+    .replace(/^!!! (\w+)(?: "([^"]*)")?\n((?:(?: {4}.*)?\n)*)/gm, (m, kind, title, body) => calloutDiv(kind, title || capitalize(kind), body.replace(/^ {4}/gm, '').trim()))
+    .replace(/^:::(\w+)(?:\[((?:\\.|[^\]])*)\])?\n([\s\S]*?)\n:::[ \t]*$/gm, (m, kind, title, body) => calloutDiv(kind, title ? title.replace(/\\(.)/g, '$1') : capitalize(kind), body.trim()))
+    // Wiki.js: a quote, then {.is-warning} on the line after it.
+    .replace(/^((?:>.*\n)+)\{\.is-(info|success|warning|danger)\}[ \t]*$/gm, (m, quote, kind) => `<div class="callout ${CALLOUT_KIND[kind]}">\n\n${quote.replace(/^> ?/gm, '').trim()}\n\n</div>\n`);
+}
+function calloutsAfter(html) {
+  return html
+    .replace(/<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/g, (m, kind) => `<blockquote class="callout ${CALLOUT_KIND[kind.toLowerCase()]}"><p class="callout-label">${capitalize(kind)}</p><p>`);
+}
+
 /** The Markdown export as a plain web page beside it (preview.html), for the preview only. */
 function writeMarkdownPage(file) {
   const text = fs.readFileSync(file, 'utf8')
@@ -95,6 +119,7 @@ function writeMarkdownPage(file) {
     .replace(/^---\n[\s\S]*?\n---\n/, '')
     // ![alt](src =800x), the size Wiki.js and Azure DevOps read.
     .replace(/!\[([^\]]*)\]\(([^)\s]+) =(\d+)x\)/g, (m, alt, src, width) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="${width}">`);
+  const body = calloutsAfter(md.render(calloutsBefore(text)));
   const page = path.join(path.dirname(file), 'preview.html');
   writePage(page, `<!doctype html>
 <html><head><meta charset="utf-8">
@@ -107,8 +132,15 @@ code { font-family: ui-monospace, monospace; font-size: 13px; }
 table { border-collapse: collapse; } th, td { border: 1px solid #d0d7de; padding: 6px 12px; }
 blockquote { margin: 0; padding: 0 14px; border-left: 4px solid #d0d7de; color: #57606a; }
 h1, h2 { border-bottom: 1px solid #d8dee4; padding-bottom: .3em; }
+.callout { margin: 16px 0; padding: 10px 14px; border-left: 4px solid; border-radius: 6px; color: #1f2328; }
+.callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
+.callout p { margin: 4px 0; } .callout-label { font-weight: 700; }
+.callout.info { border-color: #3b82f6; background: #eff6ff; } .callout.info .callout-label { color: #1d4ed8; }
+.callout.tip { border-color: #10b981; background: #ecfdf5; } .callout.tip .callout-label { color: #047857; }
+.callout.warn { border-color: #f59e0b; background: #fffbeb; } .callout.warn .callout-label { color: #b45309; }
+.callout.danger { border-color: #ef4444; background: #fef2f2; } .callout.danger .callout-label { color: #b91c1c; }
 </style></head><body>
-${md.render(text)}
+${body}
 </body></html>
 `);
   return page;
@@ -134,4 +166,4 @@ function previewFrameAllowed(url, tempDir) {
 // Chromium's built-in PDF viewer extension, the same id in every Electron.
 const PDF_VIEWER_ID = 'mhjfbmdgcfjbbpaeojofohoefgiehjai';
 
-module.exports = { previewView, previewFrameAllowed, writeMarkdownPage, standIn };
+module.exports = { previewView, previewFrameAllowed, writeMarkdownPage, standIn, calloutsBefore, calloutsAfter };

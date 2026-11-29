@@ -222,7 +222,9 @@ test('invalid numeric export controls prevent preview and export', async () => {
   const e = openExport(u, { formats: [{ id: 'pdf', label: 'PDF', options: pdf.OPTION_INFO }],
     onLoadDefaults: async () => pdf.DEFAULT_TEMPLATE,
     onExport: async () => { calls++; return false; }, onPreview: async () => { calls++; } });
-  await new Promise(resolve => setImmediate(resolve));
+  // The first preview starts as soon as the options load; count what comes after.
+  await new Promise(resolve => setTimeout(resolve, 50));
+  calls = 0;
   const input = u.all(e.modal).find(n => n.tag === 'input' && n.type === 'number');
   input.reportValidity = () => false;
   input.checkValidity = () => false;

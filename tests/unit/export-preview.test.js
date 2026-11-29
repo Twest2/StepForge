@@ -62,3 +62,30 @@ test('Word, PowerPoint and Confluence preview as a PDF or web page with their ow
   fs.rmSync(path.join(folder, '001-a.png')); fs.rmSync(path.join(folder, '002-b.png'));
   assert.equal(previewView(folder), null, 'nothing to show');
 });
+
+test('the Markdown preview shows callouts the way each site does', (t) => {
+  const root = makeTmpDir('previewcallouts');
+  t.after(() => rmrf(root));
+  const { buildFixtureGuide } = require('./fixture-guide');
+  const { buildRenderAst } = require('../../core/renderast');
+  const { exportMarkdown } = require('../../exporters/markdown');
+  const { exportWikiJs } = require('../../exporters/wikijs');
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const ast = buildRenderAst(store, guide.guideId);
+  const page = (file) => { previewView(file); return fs.readFileSync(path.join(path.dirname(file), 'preview.html'), 'utf8'); };
+  const callouts = (html) => [...html.matchAll(/class="callout (\w+)"><p class="callout-label">([^<]*)<\/p>/g)].map((m) => `${m[1]}:${m[2]}`);
+  const outputs = {
+    github: page(exportMarkdown(ast, path.join(root, 'gh'), { target: 'github' }).file),
+    mkdocs: page(exportMarkdown(ast, path.join(root, 'mk'), { target: 'mkdocs' }).file),
+    docusaurus: page(exportMarkdown(ast, path.join(root, 'docu'), { target: 'docusaurus' }).file),
+  };
+  // The fixture has a Warning titled "Access" with the body "Admins only."
+  for (const [target, html] of Object.entries(outputs)) {
+    assert.ok(callouts(html).some((c) => c.startsWith('warn:')), `${target}: ${callouts(html)}`);
+    assert.doesNotMatch(html, /\[!WARNING\]|!!! warning|:::warning/, target);
+    assert.match(html, /Admins only\./, target);
+  }
+  const wiki = page(exportWikiJs(ast, path.join(root, 'wiki'), {}).file);
+  assert.match(wiki, /<div class="callout warn">\s*<p><strong>Access<\/strong>\s*Admins only\.<\/p>/);
+  assert.doesNotMatch(wiki, /\{\.is-warning\}/);
+});

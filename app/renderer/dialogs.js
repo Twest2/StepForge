@@ -1697,7 +1697,7 @@ function showExportDialog({
       current = restore && memory.options[format] ? { ...memory.options[format] } : { ...saved };
       optionsFormat = format;
       renderOptions();
-      schedulePreview();
+      schedulePreview(0);
     }
 
     function refreshTemplates(list = templatesByFormat[formatSelect.value] || []) {
@@ -1850,11 +1850,14 @@ function showExportDialog({
     let previewBusy = false;
     let previewAgain = false;
     let previewKey = '';
-    function schedulePreview() {
+    // Typing waits a moment; opening the dialog or picking a format or template doesn't.
+    function schedulePreview(delay = 400) {
       if (typeof onPreview !== 'function') return;
       clearTimeout(previewTimer);
-      previewTimer = setTimeout(runPreview, 400);
+      previewTimer = setTimeout(runPreview, delay);
     }
+    // Each format's last preview, shown again at once when nothing about it changed.
+    const previewByFormat = new Map(); // format -> { key, result }
     async function runPreview() {
       if (rememberedOnClose) return;
       if (previewBusy) { previewAgain = true; return; }
@@ -1863,11 +1866,15 @@ function showExportDialog({
       const request = { format: formatSelect.value, options: effectiveOptions(), brandProfileId: branding ? brandChoice.value : undefined };
       const key = JSON.stringify(request);
       if (key === previewKey) return;
+      const kept = previewByFormat.get(request.format);
+      if (kept?.key === key) { showPreview(kept.result); previewKey = key; return; }
       previewBusy = true;
       previewStatus.textContent = t('Updating…');
       try {
-        showPreview(await onPreview(request));
+        const result = await onPreview(request);
+        showPreview(result);
         previewKey = key;
+        previewByFormat.set(request.format, { key, result });
       } catch {
         previewStatus.textContent = t('The preview could not be made.');
       } finally {

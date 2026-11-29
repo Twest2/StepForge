@@ -55,7 +55,7 @@ const { AI_TARGETS } = require('../core/text-intel');
 const { agentChangesSince, agentChangesStamp } = require('../core/agent-changes');
 const { runExport, EXPORTERS, FORMAT_INFO, FORMAT_ORDER } = require('../exporters');
 const { preferSmallerImages } = require('../exporters/clipboard');
-const { runExportInWorker } = require('./export-runner');
+const { runExportInWorker, runPreviewInWorker } = require('./export-runner');
 const { exportGuideArchive, importGuideArchive, saveLinkedGuide, archiveArgument } = require('../core/archive');
 const {
   createSnapshot, listSnapshots, restoreSnapshot, autoSnapshotIfDue, convertZipSnapshots, compareSnapshot, snapshotFile,
@@ -2090,7 +2090,7 @@ function setupIpc() {
     // Wiki.js links to its asset folder; the preview shows the images beside the page.
     if (format === 'wikijs' && options) options = { ...options, assetFolder: '' };
     fs.rmSync(previewDir, { recursive: true, force: true });
-    const exportAs = (fmt, opts, outDir) => runExportInWorker({ language: uiLanguage(), dataDir: store.root, guideId, format: fmt, outDir, options: opts || {},
+    const exportAs = (fmt, opts, outDir) => runPreviewInWorker({ language: uiLanguage(), dataDir: store.root, guideId, format: fmt, outDir, options: opts || {},
       globals: settings.getGlobalPlaceholders(),
       maxSteps,
       codeStyle: exportCodeStyle(), reviewDays: exportReviewDays(),

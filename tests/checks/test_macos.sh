@@ -17,8 +17,16 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # macOS has no timeout(1).
 with_timeout() { perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$@"; }
 
+if [ "$(uname -s)" != Darwin ]; then
+  echo 'macOS checks SKIPPED: not a Mac'
+  exit 0
+fi
 shopt -s nullglob
 dmgs=(releases/StepForge-*-mac-*.dmg)
+if [ "${#dmgs[@]}" -eq 0 ] && [ "${CI:-}" != true ]; then
+  echo 'macOS checks SKIPPED: run `npm run package:macos` first'
+  exit 0
+fi
 [ "${#dmgs[@]}" -eq 1 ] || fail "expected one disk image in releases/, found ${#dmgs[@]}"
 dmg="${dmgs[0]}"
 version="$(basename "$dmg" | sed -E 's/^StepForge-(.*)-mac-(arm64|x64)\.dmg$/\1/')"
@@ -33,6 +41,15 @@ grant() {
     || echo "Could not grant $1 to $2"
 }
 if [ "${STEPFORGE_TCC_GRANT:-}" = 1 ]; then
+  # What the hook can do before anything is granted, for the record.
+  "$hook" > "$ARTIFACTS/hook-ungranted.out" 2>&1 & probe=$!
+  sleep 2
+  "$tmp/post-events" 420 320
+  sleep 1
+  kill "$probe" 2>/dev/null || true
+  wait "$probe" 2>/dev/null || true
+  echo 'Before granting permissions, the hook printed:'
+  sed 's/^/  /' "$ARTIFACTS/hook-ungranted.out"
   for service in kTCCServiceAccessibility kTCCServiceListenEvent kTCCServicePostEvent kTCCServiceScreenCapture; do
     grant "$service" "$hook" 1
     grant "$service" "$tmp/post-events" 1

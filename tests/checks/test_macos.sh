@@ -114,6 +114,14 @@ codesign --verify --deep --strict "$app" || fail 'the installed app is not valid
 codesign -dv "$app" 2>&1 | grep -q '^Identifier=com.stepforge.app$' || fail 'unexpected signing identifier'
 if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
   codesign -dvv "$app" 2>&1 | grep -q '^Authority=StepForge$' || fail 'the app is not signed with the StepForge certificate'
+  # macOS keeps a permission for any later build that meets this requirement:
+  # the identifier plus our certificate, not this build's own hash.
+  requirement="$(codesign -d -r- "$app" 2>&1 | sed -n 's/^designated => //p')"
+  echo "Designated requirement: $requirement"
+  echo "$requirement" | grep -q '^identifier "com.stepforge.app" and certificate \(leaf\|root\) = H"[0-9a-f]\{40\}"$' \
+    || fail 'permissions would not survive updates: the requirement is not tied to the certificate'
+  codesign -dvv "$app/Contents/Resources/stepforge-hook" 2>&1 | grep -q '^Authority=StepForge$' \
+    || fail 'the input hook is not signed with the StepForge certificate'
 fi
 [ -x "$app/Contents/Resources/stepforge-hook" ] || fail 'the input hook is missing from the app'
 lipo -archs "$app/Contents/Resources/stepforge-hook" | grep -q 'arm64' || fail 'the hook is not universal'

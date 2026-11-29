@@ -31,7 +31,8 @@ function renderCask({ tag, version, arm64, x64 }) {
   sha256 arm:   "${arm64}",
          intel: "${x64}"
 
-  url "https://github.com/${REPO}/releases/download/${tag}/StepForge-#{version}-mac-#{arch}.dmg"
+  url "https://github.com/${REPO}/releases/download/${tag}/StepForge-#{version}-mac-#{arch}.dmg",
+      verified: "github.com/${REPO}/"
   name "StepForge"
   desc "Record step-by-step guides with screenshots"
   homepage "https://stepforge.dev/"

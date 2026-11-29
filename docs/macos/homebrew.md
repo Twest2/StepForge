@@ -15,6 +15,9 @@ command on [brew.sh](https://brew.sh).
 brew install --cask twest2/stepforge/stepforge
 ```
 
+If Homebrew answers `Unexpected method 'postflight_steps'`, it's out of
+date: run `brew update`, then the install command again.
+
 StepForge is now in your **Applications** folder. Open it from there or from
 Launchpad, then head to [Getting Started](../GETTING_STARTED.md) to record
 your first guide.

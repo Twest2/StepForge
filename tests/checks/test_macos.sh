@@ -24,7 +24,7 @@ fi
 shopt -s nullglob
 dmgs=(releases/StepForge-*-mac-*.dmg)
 if [ "${#dmgs[@]}" -eq 0 ] && [ "${CI:-}" != true ]; then
-  echo 'macOS checks SKIPPED: run `npm run package:macos` first'
+  echo 'macOS checks SKIPPED: run npm run package:macos first'
   exit 0
 fi
 [ "${#dmgs[@]}" -eq 1 ] || fail "expected one disk image in releases/, found ${#dmgs[@]}"

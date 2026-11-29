@@ -545,6 +545,10 @@ runners, sign it with a throwaway certificate, and run
 Homebrew cask install from a local tap, opening through Launch Services, and
 the click and hotkey capture self-tests in `app/main.js`. The runners allow
 writing the TCC database, which grants the permissions a person would.
+Before pushing Mac changes from Linux, `bash scripts/check-macos-local.sh`
+runs everything that doesn't need a Mac in about two minutes: the Mac unit
+tests, the cask through current Homebrew's style check and strict audit
+(Docker), shellcheck and actionlint.
 
 Releases sign the Mac app with StepForge's own certificate
 (`MACOS_SIGNING_P12`, from `scripts/make-macos-signing-cert.sh`), not

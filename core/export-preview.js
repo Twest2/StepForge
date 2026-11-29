@@ -5,6 +5,7 @@ const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const MarkdownIt = require('markdown-it');
 const { escapeHtml } = require('./util');
+const { writeSlidesPage } = require('./pptx-preview');
 
 /**
  * What the Export dialog's live preview shows for an export: { kind, url },
@@ -26,17 +27,17 @@ function previewView(file) {
   if (ext === '.html') return { kind: 'html', url: url(file) };
   if (ext === '.gif' || ext === '.json') return { kind: 'plain', url: url(file) };
   if (ext === '.md') return { kind: 'plain', url: url(writeMarkdownPage(file)) };
+  if (ext === '.pptx') return { kind: 'plain', url: url(writeSlidesPage(file)) };
   return null;
 }
 
 /**
- * Formats no frame can show, previewed as a close relative instead: Word and
- * PowerPoint as a PDF, Confluence as a web page. Their own options that the
+ * Formats no frame can show, previewed as a close relative instead: Word as
+ * a PDF, Confluence as a web page. (PowerPoint draws its own slides.) Their own options that the
  * relative has too carry over; `note` says what is shown.
  */
 const STAND_INS = {
   docx: { format: 'pdf', options: { includeImages: 'includeImages', includeToc: 'includeToc' }, note: 'Shown as a PDF. Word’s own layout differs a little.' },
-  pptx: { format: 'pdf', options: { includeImages: 'includeImages', includeToc: 'includeToc', titleSlide: 'includeCover' }, note: 'Shown as a PDF. PowerPoint puts each step on its own slide.' },
   confluence: { format: 'html-simple', options: { includeImages: 'includeImages' }, note: 'Shown as a web page, close to how Confluence shows it.' },
 };
 

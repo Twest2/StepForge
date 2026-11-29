@@ -1536,7 +1536,6 @@
   'The preview could not be made.': 'No se pudo crear la vista previa.',
   'This format can’t be shown here. Open it in its own app to check it.': 'Este formato no se puede mostrar aquí. Ábrelo en su aplicación para revisarlo.',
   'Shown as a PDF. Word’s own layout differs a little.': 'Se muestra como PDF. El diseño de Word cambia un poco.',
-  'Shown as a PDF. PowerPoint puts each step on its own slide.': 'Se muestra como PDF. PowerPoint pone cada paso en su propia diapositiva.',
   'Shown as a web page, close to how Confluence shows it.': 'Se muestra como página web, parecida a como la muestra Confluence.',
   'Preview opened (first steps only).': 'Vista previa abierta (solo los primeros pasos).',
   'This guide': 'Esta guía',

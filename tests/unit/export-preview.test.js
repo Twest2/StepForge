@@ -46,7 +46,7 @@ test('the preview view: PDF in the PDF viewer, HTML as is, Markdown as a page, W
 
 test('Word, PowerPoint and Confluence preview as a PDF or web page with their own options; an image folder as a gallery', (t) => {
   assert.deepEqual(standIn('docx', { includeToc: false, imageWidthTwips: 5000 }), { format: 'pdf', options: { includeToc: false }, note: 'Shown as a PDF. Word’s own layout differs a little.' });
-  assert.deepEqual(standIn('pptx', { titleSlide: false }).options, { includeCover: false });
+  assert.equal(standIn('pptx', {}), null, 'PowerPoint shows its own slides');
   assert.equal(standIn('confluence', {}).format, 'html-simple');
   assert.equal(standIn('pdf', {}), null);
 
@@ -88,4 +88,33 @@ test('the Markdown preview shows callouts the way each site does', (t) => {
   const wiki = page(exportWikiJs(ast, path.join(root, 'wiki'), {}).file);
   assert.match(wiki, /<div class="callout warn">\s*<p><strong>Access<\/strong>\s*Admins only\.<\/p>/);
   assert.doesNotMatch(wiki, /\{\.is-warning\}/);
+});
+
+test('the PowerPoint preview draws each slide from the .pptx itself', (t) => {
+  const root = makeTmpDir('previewpptx');
+  t.after(() => rmrf(root));
+  const { buildFixtureGuide } = require('./fixture-guide');
+  const { buildRenderAst } = require('../../core/renderast');
+  const { exportPptx } = require('../../exporters/pptx');
+  const { unzipSync } = require('../../core/zip');
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const { file } = exportPptx(buildRenderAst(store, guide.guideId), path.join(root, 'out'), {});
+  const view = previewView(file);
+  assert.equal(view.kind, 'plain');
+  const page = fs.readFileSync(path.join(root, 'out', 'preview-slides.html'), 'utf8');
+  const slideCount = unzipSync(fs.readFileSync(file)).filter((e) => /^ppt\/slides\/slide\d+\.xml$/.test(e.name)).length;
+  assert.equal((page.match(/<section class='slide'/g) || []).length, slideCount);
+  assert.match(page, /Configure AcmeSync backups/, 'the title slide');
+  assert.match(page, /Open AcmeSync settings/, 'a step slide');
+  assert.match(page, /<img class='shape' alt='' src='data:image\/png;base64,/, 'screenshots inlined');
+  assert.match(page, /container-type: inline-size/);
+  assert.doesNotMatch(page, />Title</, 'no placeholder prompt text');
+  assert.doesNotMatch(page, /‹#›/);
+});
+
+test('the slide reader keeps spaces in text runs and decodes entities', () => {
+  const { parseXml } = require('../../core/pptx-preview');
+  const doc = parseXml('<?xml version="1.0"?><a:p><a:r><a:t> </a:t></a:r><a:r><a:t>A &amp; B &lt;C&gt; &#169;</a:t></a:r></a:p>');
+  const runs = doc.children[0].children.map((r) => r.children[0].children[0]);
+  assert.deepEqual(runs, [' ', 'A & B <C> ©']);
 });

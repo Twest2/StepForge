@@ -1536,7 +1536,6 @@
   'The preview could not be made.': 'Не удалось создать предпросмотр.',
   'This format can’t be shown here. Open it in its own app to check it.': 'Этот формат нельзя показать здесь. Откройте его в своём приложении, чтобы проверить.',
   'Shown as a PDF. Word’s own layout differs a little.': 'Показано как PDF. В Word вёрстка немного отличается.',
-  'Shown as a PDF. PowerPoint puts each step on its own slide.': 'Показано как PDF. В PowerPoint каждый шаг на отдельном слайде.',
   'Shown as a web page, close to how Confluence shows it.': 'Показано как веб-страница, примерно как в Confluence.',
   'Preview opened (first steps only).': 'Предпросмотр открыт (только первые шаги).',
   'This guide': 'Это руководство',

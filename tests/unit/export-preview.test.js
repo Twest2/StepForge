@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { previewView, previewFrameAllowed } = require('../../core/export-preview');
+const { previewView, previewFrameAllowed, standIn } = require('../../core/export-preview');
 const { makeTmpDir, rmrf } = require('./helpers');
 
 test('preview frames load only preview files and the built-in PDF viewer', () => {
@@ -30,12 +30,35 @@ test('the preview view: PDF in the PDF viewer, HTML as is, Markdown as a page, W
   assert.equal(previewView(write('a.docx')), null);
   assert.equal(previewView(dir), null, 'folder exports');
 
-  const md = write('a.md', '---\ntitle: "A"\n---\n# Title\n\n![Step 1](steps-a/001.png =800x)\n\n<div class="sf-callout">Note</div>\n');
+  fs.mkdirSync(path.join(dir, 'steps a'));
+  fs.writeFileSync(path.join(dir, 'steps a', '002.png'), 'PNG');
+  const md = write('a.md', '---\ntitle: "A"\n---\n# Title\n\n![Step 1](steps-a/001.png =800x)\n\n![Step 2](<steps a/002.png>)\n\n![Outside](../x.png)\n\n<div class="sf-callout">Note</div>\n');
   const view = previewView(md);
   assert.equal(view.kind, 'plain');
   const page = fs.readFileSync(path.join(dir, 'preview.html'), 'utf8');
   assert.match(page, /<h1>Title<\/h1>/);
   assert.match(page, /<img src="steps-a\/001\.png" alt="Step 1" width="800">/, 'the =WIDTHx size Wiki.js reads');
   assert.doesNotMatch(page, /title: "A"/, 'no front matter');
+  assert.match(page, /<img src="data:image\/png;base64,UE5H" alt="Step 2">/, 'images beside the page are inlined');
+  assert.match(page, /<img src="\.\.\/x\.png"/, 'nothing outside the folder is read');
   assert.match(page, /Content-Security-Policy" content="default-src 'none'/);
+});
+
+test('Word, PowerPoint and Confluence preview as a PDF or web page with their own options; an image folder as a gallery', (t) => {
+  assert.deepEqual(standIn('docx', { includeToc: false, imageWidthTwips: 5000 }), { format: 'pdf', options: { includeToc: false }, note: 'Shown as a PDF. Word’s own layout differs a little.' });
+  assert.deepEqual(standIn('pptx', { titleSlide: false }).options, { includeCover: false });
+  assert.equal(standIn('confluence', {}).format, 'html-simple');
+  assert.equal(standIn('pdf', {}), null);
+
+  const dir = makeTmpDir('exportgallery');
+  t.after(() => rmrf(dir));
+  const folder = path.join(dir, 'guide images');
+  fs.mkdirSync(folder);
+  for (const name of ['002-b.png', '001-a.png', 'index.json']) fs.writeFileSync(path.join(folder, name), name);
+  assert.equal(previewView(folder).kind, 'plain');
+  // In order, and inlined: the sandboxed frame can't load files itself.
+  const page = fs.readFileSync(path.join(dir, 'preview-gallery.html'), 'utf8');
+  assert.deepEqual([...page.matchAll(/<img src="data:image\/png;base64,([^"]+)"/g)].map((m) => Buffer.from(m[1], 'base64').toString()), ['001-a.png', '002-b.png']);
+  fs.rmSync(path.join(folder, '001-a.png')); fs.rmSync(path.join(folder, '002-b.png'));
+  assert.equal(previewView(folder), null, 'nothing to show');
 });

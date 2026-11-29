@@ -347,11 +347,10 @@ dialog points you there when you pick either format. See
 [Publish to Confluence](CONFLUENCE.md) and [Publish to Wiki.js](WIKIJS.md).
 
 **Preview.** The right side of the Export dialog shows the first few steps
-as they will look, and updates a moment after you change an option. PDF,
-HTML, Markdown, Wiki.js, GIF and JSON show there; for Word, PowerPoint and the
-folder formats, **Open in its own app** opens the preview where you'd normally
-read it. Change how many steps it shows in Settings → Exports → Preview step
-count.
+as they will look, and updates a moment after you change an option. Word and
+PowerPoint show there as a PDF, Confluence as a web page and an image bundle as
+its pictures; **Open in its own app** opens the real file. Change how many
+steps it shows in Settings → Exports → Preview step count.
 
 **Templates.** Each format has options such as page size (A3, A4, A5, US
 Letter, US Legal or Tabloid for PDF), margins, table of contents and

@@ -45,7 +45,7 @@ const { BrandingStore, brandTemplateDefaults, checkFileSize, cssFromFile, profil
 const { MAX_REQUEST_CHARS: MAX_BRAND_CSS_REQUEST_CHARS } = require('../core/ai-brand-css');
 const { buildSampleAst } = require('../core/branding-sample');
 const { setImageCodec, rasterToPng, sniffImageFormat, readImageSize, optimizeScreenshot, imagePreviewUrl } = require('../core/image-format');
-const { previewView, previewFrameAllowed } = require('../core/export-preview');
+const { previewView, previewFrameAllowed, standIn } = require('../core/export-preview');
 const { optimizeGuideImages, convertStepsToWebp } = require('../core/image-optimize');
 const { decodePng, encodePng } = require('../core/png');
 const { renderAnnotations, applyFocusedView } = require('../core/raster');
@@ -2090,17 +2090,24 @@ function setupIpc() {
     // Wiki.js links to its asset folder; the preview shows the images beside the page.
     if (format === 'wikijs' && options) options = { ...options, assetFolder: '' };
     fs.rmSync(previewDir, { recursive: true, force: true });
-    const result = await runExportInWorker({ language: uiLanguage(), dataDir: store.root, guideId, format, outDir: previewDir, options: options || {},
+    const exportAs = (fmt, opts, outDir) => runExportInWorker({ language: uiLanguage(), dataDir: store.root, guideId, format: fmt, outDir, options: opts || {},
       globals: settings.getGlobalPlaceholders(),
       maxSteps,
       codeStyle: exportCodeStyle(), reviewDays: exportReviewDays(),
       branding: exportBranding(brandProfileId),
     });
+    // Word, PowerPoint and Confluence can't show in a frame: a PDF or web page stands in, beside the real file.
+    const relative = standIn(format, options || {});
+    const [result, shown] = await Promise.all([
+      exportAs(format, options, previewDir),
+      relative ? exportAs(relative.format, relative.options, path.join(previewDir, 'stand-in')) : null,
+    ]);
     // Folder-style exports (image bundle, Confluence) preview as their folder.
     const target = result.previewFile || result.file;
     producedFiles.add(target);
     const steps = Math.min(maxSteps, store.listSteps(guideId).size);
-    return { ok: true, file: target, fileUrl: pathToFileURL(target).href, view: previewView(target), steps };
+    return { ok: true, file: target, fileUrl: pathToFileURL(target).href, steps,
+      view: previewView(shown ? shown.file : target), note: relative ? t(relative.note) : '' };
   }, {
     validate: (a) => c.id(a.guideId) && validFormat(a.format)
       && (a.options === undefined || security.isPlainArgs(a.options)) && validBrandChoice(a.brandProfileId),

@@ -103,6 +103,17 @@ jobs:
 
       - run: npm ci
 
+      # Releases sign with our own certificate (MACOS_SIGNING_P12); a
+      # throwaway one checks the same path here.
+      - name: Sign with a throwaway certificate
+        run: |
+          openssl="$(brew --prefix openssl@3)/bin/openssl"
+          [ -x "$openssl" ] || brew install openssl@3
+          p12="$RUNNER_TEMP/test-signing.p12"
+          OPENSSL="$openssl" bash scripts/make-macos-signing-cert.sh "$p12" test
+          identity="$(MACOS_SIGNING_P12="$(base64 -i "$p12")" MACOS_SIGNING_P12_PASSWORD=test bash scripts/import-macos-signing-cert.sh)"
+          echo "MAC_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
       - name: Build the input hook and disk image
         env:
           STEPFORGE_MAC_ARCH: ${{ matrix.arch }}

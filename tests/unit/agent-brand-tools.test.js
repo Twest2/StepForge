@@ -99,13 +99,14 @@ test('agents create and update profiles; only what they send changes, and nothin
   assert.equal(created.logo, null);
 
   const updated = json(await call('update_brand_profile', {
-    profile_id: created.profile_id, colors: { accent: '#C2410C' }, cover: 'band', css: '.step-num { border-radius: 4px; }',
+    profile_id: created.profile_id, colors: { accent: '#C2410C' }, cover: 'band', contents: 'own-page', css: '.step-num { border-radius: 4px; }',
     annotation_colors: { custom: true, shapes: '#0B6E4F' }, watermark: { enabled: true, opacity: 0.4 },
   }));
   assert.deepEqual(updated.colors, { primary: '#0B6E4F', accent: '#C2410C', text: '#18212B' });
   assert.equal(updated.fonts.heading.name, 'Georgia', 'kept');
   assert.equal(updated.footer.text, '© Acme', 'kept');
   assert.equal(updated.cover, 'band');
+  assert.equal(updated.contents, 'own-page');
   assert.equal(updated.css, '.step-num { border-radius: 4px; }');
   assert.deepEqual(updated.annotation_colors, { custom: true, shapes: '#0B6E4F', numbers: '#1F6FEB', tooltips: '#111827' });
   assert.deepEqual(updated.watermark, { enabled: true, position: 'bottom-right', opacity: 0.4 });
@@ -124,6 +125,7 @@ test('bad input is refused with what’s wrong, never quietly dropped', async (t
   assert.match(await refused({ colors: { primary: 'blue' } }), /colors\.primary must be a color like #1F6FEB/);
   assert.match(await refused({ colors: { secondary: '#000000' } }), /colors has no field "secondary"/);
   assert.match(await refused({ cover: 'wavy' }), /cover must be one of: standard, band, centered/);
+  assert.match(await refused({ contents: 'back' }), /contents must be one of: cover, own-page/);
   assert.match(await refused({ html_color_scheme: 'dark' }), /html_color_scheme must be one of/);
   assert.match(await refused({ watermark: { opacity: 2 } }), /from 0\.05 to 1/);
   assert.match(await refused({ header: { logo: 'yes' } }), /header\.logo must be true or false/);

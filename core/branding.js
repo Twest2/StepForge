@@ -29,6 +29,8 @@ const { isThemeId, brandThemes, brandTheme } = require('./brand-themes');
  */
 
 const COVER_STYLES = ['standard', 'band', 'centered'];
+// Where the PDF's contents list goes: under the cover's title when it fits there, or on a page of its own.
+const CONTENTS_PLACEMENTS = ['cover', 'own-page'];
 const WATERMARK_POSITIONS = ['bottom-right', 'bottom-left', 'top-right', 'top-left'];
 const COLOR_SCHEMES = ['light', 'auto'];
 const IMAGE_ALIGNMENTS = ['left', 'center', 'right'];
@@ -142,6 +144,7 @@ function normalizeProfile(raw = {}, { id = raw.id, createdAt = raw.createdAt, up
     header: { text: cleanText(raw.header?.text, 160), logo: raw.header?.logo !== false },
     footer: { text: cleanText(raw.footer?.text, 200), pageNumbers: raw.footer?.pageNumbers !== false },
     cover: oneOf(raw.cover, COVER_STYLES, 'standard'),
+    contents: oneOf(raw.contents, CONTENTS_PLACEMENTS, 'cover'),
     html: {
       css: String(raw.html?.css ?? '').replace(/\r\n?/g, '\n').slice(0, MAX_CSS_CHARS),
       colorScheme: oneOf(raw.html?.colorScheme, COLOR_SCHEMES, 'light'),
@@ -678,6 +681,7 @@ function loadBranding(resolved) {
     header: p.header,
     footer: p.footer,
     cover: p.cover,
+    contents: p.contents,
     html: p.html,
     watermark: p.watermark,
     screenshots: p.screenshots,
@@ -733,6 +737,7 @@ module.exports = {
   cleanFontName,
   hexToRgb,
   COVER_STYLES,
+  CONTENTS_PLACEMENTS,
   WATERMARK_POSITIONS,
   COLOR_SCHEMES,
   IMAGE_ALIGNMENTS,

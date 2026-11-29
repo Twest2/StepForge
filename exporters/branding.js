@@ -185,7 +185,8 @@ function screenshotOptions(ast) {
   const shots = ast?.branding?.screenshots;
   return {
     align: shots?.align || 'left',
-    border: shots?.border === true,
+    // Without a brand, a light border keeps light screenshots off the white page (HTML always has one).
+    border: shots ? shots.border === true : true,
     borderColor: shots?.borderColor || '#D0D5DD',
     layout: shots?.layout || 'stacked',
   };

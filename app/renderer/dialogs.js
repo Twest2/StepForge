@@ -1659,7 +1659,7 @@ function showExportDialog({
           if (!info?.dependsOn) return true;
           // Shown while the option it depends on is on, or set to dependsOnValue.
           const value = current[info.dependsOn] ?? defaults[info.dependsOn];
-          return info.dependsOnValue === undefined ? Boolean(value) : value === info.dependsOnValue;
+          return info.dependsOnValue === undefined ? Boolean(value) : [].concat(info.dependsOnValue).includes(value);
         });
       if (!entries.length) {
         optionsHost.append(el('div.muted', {}, t('This format has no adjustable options.')));

@@ -14,7 +14,7 @@ const DEFAULT_TEMPLATE = {
   toc: true,
   includeImages: true,
   target: 'standard', // standard | github | azure | mkdocs | docusaurus
-  imageMaxWidth: 0, // Azure DevOps only; 0 = natural size
+  imageMaxWidth: 800, // where the target can size images; 0 = natural size
 };
 
 const WIKIJS_CALLOUT_CLASS = {
@@ -198,7 +198,7 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
   frontMatter = null, // (ast) => lines, written before the body
   imageUrl = (relPath) => relPath,
   brandHtml = true, // show the brand's logo and banner with <img> tags
-  imageWidth = 0, // > 0: Azure DevOps image size syntax (=WIDTHx)
+  imageSize = null, // how to cap an image's width: 'imsize' (=WIDTHx: Azure DevOps, Wiki.js), 'html' (<img width>), or null
   mdx = false, // escape text that MDX (Docusaurus) would read as code
 } = {}) {
   const tpl = { ...defaults, ...template };
@@ -208,6 +208,15 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
   const head = frontMatter ? frontMatter(ast) : [];
   const lines = [];
   const withToc = tpl.toc && ast.steps.length > 1;
+  const maxWidth = Math.max(0, Number(tpl.imageMaxWidth) || 0);
+  // An image shown `shownWidth` wide (a flowchart is drawn at 2x), no wider than the maximum.
+  const imageLine = (alt, img, shownWidth = img.width) => {
+    const url = imageUrl(img.relPath);
+    const width = Math.round(Math.min(shownWidth, maxWidth || Infinity));
+    if (!imageSize || width >= img.width) return `![${markdownAlt(alt)}](${url})`;
+    if (imageSize === 'imsize') return `![${markdownAlt(alt)}](${url} =${width}x)`;
+    return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" width="${width}">`;
+  };
 
   lines.push(...brandImageLines(ast, outDir, { html: brandHtml, imageUrl }));
   if (titleHeading) lines.push(`# ${ast.guide.title}`, '');
@@ -256,7 +265,7 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
     const emit = (tb) => {
       if (tb.kind !== 'flowchart') { emitBlock(lines, tb, { alertStyle, ast }); return; }
       const chart = images.get(flowchartImageKey(step.stepId));
-      if (chart) lines.push(`![${markdownAlt(flowchartAlt(step, ast))}](${imageUrl(chart.relPath)})`, '', ...chartLinkLine(step.flowchartImage, ast));
+      if (chart) lines.push(imageLine(flowchartAlt(step, ast), chart, chart.width / 2), '', ...chartLinkLine(step.flowchartImage, ast));
     };
     if (accentBar || withToc || linkTargets.has(step.stepId)) lines.push(`<a id="${anchorFor(step)}"></a>`, '');
     for (const tb of beforeTitle) emit(tb);
@@ -271,11 +280,7 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
     for (const tb of beforeImage) emit(tb);
     const img = images.get(step.stepId);
     if (img) {
-      if (imageWidth > 0) {
-        lines.push(`![${markdownAlt(step.altText)}](${imageUrl(img.relPath)} =${imageWidth}x)`, '');
-      } else {
-        lines.push(`![${markdownAlt(step.altText)}](${imageUrl(img.relPath)})`, '');
-      }
+      lines.push(imageLine(step.altText, img), '');
       if (step.image?.flowchart) lines.push(...chartLinkLine(step.image, ast));
     }
     for (const tb of afterImage) emit(tb);

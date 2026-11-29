@@ -327,10 +327,14 @@ an item to go to that step, or export anyway.
 
 For **Markdown**, choose **Write for** under *Compatibility* to match where the
 page will live: **GitHub** (callouts as GitHub alerts), **Obsidian** (the same
-alerts, which Obsidian shows as callouts), **Azure DevOps wiki**
-(with a maximum screenshot width), **MkDocs** (`!!!` admonitions and a title in
-front matter) or **Docusaurus** (`:::` admonitions, front matter, and text that
-is safe for MDX). **Standard Markdown** writes callouts as styled HTML.
+alerts, which Obsidian shows as callouts), **Azure DevOps wiki**, **MkDocs**
+(`!!!` admonitions and a title in front matter) or **Docusaurus** (`:::`
+admonitions, front matter, and text that is safe for MDX). **Standard Markdown**
+writes callouts as styled HTML.
+
+Standard Markdown, Azure DevOps and Wiki.js show screenshots at most 800 pixels
+wide, so they don't fill a wide page. Change **Maximum screenshot width**, or
+set it to 0 to show each screenshot at its own size.
 
 For **PPTX**, each step gets a slide with its number, title, text, callouts,
 code and tables laid out so nothing overlaps. **Screenshot position** under

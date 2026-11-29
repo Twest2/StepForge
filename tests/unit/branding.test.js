@@ -415,7 +415,10 @@ test('branding: PDF uses the closest built-in fonts, a transparent logo, and a h
 
   const plainBuf = fs.readFileSync(exportPdf(plain, path.join(root, 'plain')).file);
   assert.ok(!plainBuf.toString('latin1').includes('/SMask'));
-  assert.ok(!pdfPages(plainBuf).some((p) => /Page \d+ of/.test(p)));
+  // Without a brand: the title and page number after the cover.
+  const plainPages = pdfPages(plainBuf);
+  assert.ok(!plainPages[0].includes('Page 1 of'));
+  assert.ok(plainPages[1].includes(`(Page 2 of ${plainPages.length}) Tj`));
   assert.match(pdfPages(plainBuf)[0], /\/F2 28 Tf/);
 });
 
@@ -618,4 +621,15 @@ test('large PNG assets are deferred to the renderer and oversized rasters are re
   assert.equal(decodes, 0, 'the renderer scales large originals before conversion');
   assert.throws(() => store.setRaster(asset.id, data), /converted image is too large/);
   assert.equal(decodes, 0, 'oversized raster rejected before PNG decode');
+});
+
+test('branding: the PDF contents list sits on the cover, or on its own page when the brand says so', (t) => {
+  assert.equal(normalizeProfile({}).contents, 'cover');
+  assert.equal(normalizeProfile({ contents: 'back' }).contents, 'cover');
+  assert.equal(normalizeProfile({ contents: 'own-page' }).contents, 'own-page');
+  const onCover = brandFixture(t, 'brand-toc-cover');
+  const ownPage = brandFixture(t, 'brand-toc-own', { contents: 'own-page' });
+  const tocPage = ({ root, ast }) => pdfPages(fs.readFileSync(exportPdf(ast, path.join(root, 'pdf')).file)).findIndex((p) => p.includes(' 16 Tf') && /\(Contents\) Tj|\(Table of contents\) Tj/.test(p));
+  assert.equal(tocPage(onCover), 0);
+  assert.equal(tocPage(ownPage), 1);
 });

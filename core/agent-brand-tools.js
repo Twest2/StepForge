@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  BrandingStore, normalizeProfile, checkFileSize, COVER_STYLES, WATERMARK_POSITIONS, COLOR_SCHEMES, IMAGE_ALIGNMENTS, STEP_LAYOUTS,
+  BrandingStore, normalizeProfile, checkFileSize, COVER_STYLES, CONTENTS_PLACEMENTS, WATERMARK_POSITIONS, COLOR_SCHEMES, IMAGE_ALIGNMENTS, STEP_LAYOUTS,
   SLIDE_LOGO_POSITIONS, SLIDE_SCREENSHOT_POSITIONS, MAX_CSS_CHARS,
 } = require('./branding');
 const { STYLE_REFERENCE } = require('./ai-brand-css');
@@ -57,6 +57,7 @@ const PROFILE_FIELDS = {
     additionalProperties: false,
   },
   cover: { type: 'string', enum: COVER_STYLES, description: 'Title page style. band puts the title on a block of the primary color.' },
+  contents: { type: 'string', enum: CONTENTS_PLACEMENTS, description: 'Where the PDF contents list goes: cover puts it under the title when it fits there, own-page always gives it a page of its own.' },
   html_color_scheme: { type: 'string', enum: COLOR_SCHEMES, description: 'light: HTML exports are always light. auto: they follow the reader\'s light or dark mode.' },
   header: {
     type: 'object',
@@ -155,6 +156,7 @@ function createBrandTools({ settingsDir, requireEnabled, agentSettings, onChange
     logo: imageInfo(profile.logo),
     banner: imageInfo(profile.banner),
     cover: profile.cover,
+    contents: profile.contents,
     html_color_scheme: profile.html.colorScheme,
     header: profile.header,
     footer: { text: profile.footer.text, page_numbers: profile.footer.pageNumbers },
@@ -208,6 +210,7 @@ function createBrandTools({ settingsDir, requireEnabled, agentSettings, onChange
       }
     }
     if (has(fields, 'cover')) next.cover = choice(fields.cover, COVER_STYLES, 'cover');
+    if (has(fields, 'contents')) next.contents = choice(fields.contents, CONTENTS_PLACEMENTS, 'contents');
     if (has(fields, 'html_color_scheme')) next.html.colorScheme = choice(fields.html_color_scheme, COLOR_SCHEMES, 'html_color_scheme');
     if (has(fields, 'header')) {
       const header = object(fields.header, 'header', ['text', 'logo']);

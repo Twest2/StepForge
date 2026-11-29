@@ -157,3 +157,29 @@ test('Markdown after a callout still renders (an image right after a MkDocs admo
   const html = new MarkdownIt({ html: true }).render(calloutsBefore('!!! tip "Tip"\n    Done.\n\n![Shot](a.png)\n'));
   assert.match(html, /<img src="a\.png" alt="Shot">/);
 });
+
+test('the Word preview keeps spaces between runs, and shows list bullets and numbers', (t) => {
+  const { parseXml } = require('../../core/pptx-preview');
+  const doc = parseXml('<w:p><w:r><w:t>one</w:t></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><w:t>two</w:t></w:r></w:p>');
+  assert.equal(doc.children[0].children.map((r) => r.children[0].children.join('')).join(''), 'one two');
+
+  const root = makeTmpDir('previewlists');
+  t.after(() => rmrf(root));
+  const { GuideStore } = require('../../core/store');
+  const { buildRenderAst } = require('../../core/renderast');
+  const { exportDocx } = require('../../exporters/docx');
+  const { exportConfluence } = require('../../exporters/confluence');
+  const store = new GuideStore(path.join(root, 'data'));
+  const guide = store.createGuide({ title: 'Lists' });
+  store.addStep(guide.guideId, { kind: 'empty', title: 'Steps', descriptionHtml: '<ul><li>Apple</li><li>Pear<ul><li>Nested</li></ul></li></ul><ol><li>First</li><li>Second</li></ol><p><b>bold</b> <i>italic</i></p>' });
+  const ast = buildRenderAst(store, guide.guideId);
+  const word = (() => { const { file } = exportDocx(ast, path.join(root, 'w'), {}); previewView(file); return fs.readFileSync(path.join(root, 'w', 'preview-document.html'), 'utf8'); })();
+  const markers = [...word.matchAll(/class="marker"[^>]*>([^<]*)</g)].map((m) => m[1]);
+  assert.deepEqual(markers, ['•', '•', '•', '1.', '2.']);
+  assert.match(word, /data-keep-lines/);
+  assert.match(word, />bold<\/span><span[^>]*> <\/span><span[^>]*>italic</, 'the space between them is kept');
+  const { file } = exportConfluence(ast, path.join(root, 'c'), {});
+  previewView(file, { format: 'confluence' });
+  const page = fs.readFileSync(path.join(path.dirname(file), 'preview-document.html'), 'utf8');
+  assert.deepEqual([...page.matchAll(/<p class="li" style="margin-left:(\d+)px"><span class="marker">([^<]*)</g)].map((m) => `${m[1]}${m[2]}`), ['24•', '24•', '48•', '241.', '242.']);
+});

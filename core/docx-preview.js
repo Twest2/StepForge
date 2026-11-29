@@ -74,6 +74,36 @@ function writeDocumentPage(file, { mode = 'word' } = {}) {
     return [...chain(kid(style, 'w:basedOn')?.attrs['w:val'], seen), style];
   };
 
+  // List numbering (word/numbering.xml): each list's levels, and its counters as the document goes.
+  const numbering = find(xmlOf('word/numbering.xml'), 'w:numbering');
+  const abstracts = new Map(kids(numbering, 'w:abstractNum').map((a) => [a.attrs['w:abstractNumId'], a]));
+  const nums = new Map(kids(numbering, 'w:num').map((n) => [n.attrs['w:numId'], n]));
+  const counters = new Map(); // numId -> [count per level]
+  const levelOf = (numId, ilvl) => kids(abstracts.get(kid(nums.get(numId), 'w:abstractNumId')?.attrs['w:val']), 'w:lvl').find((l) => l.attrs['w:ilvl'] === String(ilvl)) || null;
+  const roman = (n) => [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]
+    .reduce((out, [v, r]) => { while (n >= v) { out += r; n -= v; } return out; }, '');
+  const formatNumber = (n, fmt) => ({
+    lowerLetter: String.fromCharCode(96 + ((n - 1) % 26) + 1), upperLetter: String.fromCharCode(64 + ((n - 1) % 26) + 1),
+    lowerRoman: roman(n), upperRoman: roman(n).toUpperCase(),
+  }[fmt] ?? String(n));
+  /** The marker ("1.", "a.", "•") of a list paragraph, counting it; null when it isn't in a list. */
+  const listMarker = (numPr) => {
+    const numId = kid(numPr, 'w:numId')?.attrs['w:val'];
+    const ilvl = Number(kid(numPr, 'w:ilvl')?.attrs['w:val'] || 0);
+    const lvl = numId && numId !== '0' ? levelOf(numId, ilvl) : null;
+    if (!lvl) return null;
+    const count = counters.get(numId) || [];
+    const start = (l) => Number(kid(levelOf(numId, l), 'w:start')?.attrs['w:val'] || 1);
+    count[ilvl] = count[ilvl] === undefined ? start(ilvl) : count[ilvl] + 1;
+    count.length = ilvl + 1; // a deeper list starts over after this item
+    counters.set(numId, count);
+    const fmt = kid(lvl, 'w:numFmt')?.attrs['w:val'];
+    let marker = String(kid(lvl, 'w:lvlText')?.attrs['w:val'] ?? '');
+    if (fmt === 'bullet') marker = /[\uF000-\uF0FF]/.test(marker) || !marker ? '•' : marker; // Symbol-font bullets
+    else marker = marker.replace(/%(\d)/g, (m, d) => formatNumber(count[d - 1] ?? start(d - 1), kid(levelOf(numId, d - 1), 'w:numFmt')?.attrs['w:val']));
+    return { marker, ilvl, pPr: kid(lvl, 'w:pPr') };
+  };
+
   const fontCss = (rFonts) => {
     const name = String(rFonts?.attrs['w:ascii'] || rFonts?.attrs['w:hAnsi'] || 'Calibri').replace(/["'<>;\\]/g, '');
     if (/courier|consolas|mono/i.test(name)) return `"${name}", Consolas, "DejaVu Sans Mono", monospace`;
@@ -174,7 +204,9 @@ function writeDocumentPage(file, { mode = 'word' } = {}) {
       const direct = kid(p, 'w:pPr');
       const styleId = kid(direct, 'w:pStyle')?.attrs['w:val'] || defaultStyle?.attrs['w:styleId'];
       const styleChain = chain(styleId);
-      const pPr = mergeProps(defaultP, ...styleChain.map((s) => kid(s, 'w:pPr')), direct);
+      const list = listMarker(kid(direct, 'w:numPr') || find(styleChain.map((s) => kid(s, 'w:pPr')).reverse().find((x) => kid(x, 'w:numPr')), 'w:numPr'));
+      // A list level's indent sits between the style's and the paragraph's own.
+      const pPr = mergeProps(defaultP, ...styleChain.map((s) => kid(s, 'w:pPr')), list?.pPr, direct);
       const baseR = mergeProps(defaultR, ...styleChain.map((s) => kid(s, 'w:rPr')));
       const pieces = inline(kids(p), baseR, []);
       const sizes = kids(p).flatMap((n) => (n.name === 'w:hyperlink' ? kids(n, 'w:r') : n.name === 'w:r' ? [n] : []))
@@ -189,6 +221,7 @@ function writeDocumentPage(file, { mode = 'word' } = {}) {
         if (!body.replace(/<[^>]+>/g, '').trim() && !/<img/.test(body)) return '';
         const shade = hex(kid(pPr, 'w:shd')?.attrs['w:fill']);
         if (styleId === 'Code' || (shade && /monospace/.test(body))) return `<pre>${body.replace(/<br>/g, '\n')}</pre>`;
+        if (list) return `<p class="li" style="margin-left:${(list.ilvl + 1) * 24}px">${list.marker && `<span class="marker">${escapeHtml(list.marker)}</span>`}${body}</p>`;
         return level ? `<h${level}>${body}</h${level}>` : `<p>${body}</p>`;
       }
       const spacing = kid(pPr, 'w:spacing');
@@ -215,6 +248,11 @@ function writeDocumentPage(file, { mode = 'word' } = {}) {
         // Lines are as tall as the largest text on them (an empty paragraph, as its own text).
         `font-size:${pts(lineSize)}`,
       ].filter(Boolean).join(';');
+      // A list item's marker hangs in its indent, the text starting at the indent.
+      if (list) {
+        const hanging = Number(ind?.attrs['w:hanging'] || 0) * TWIP;
+        content.unshift(`<span class="marker" style="display:inline-block;min-width:${pts(hanging)};text-indent:0">${escapeHtml(list.marker)}</span>`);
+      }
       // A right tab (the contents' page numbers) pushes what follows it to the right edge, over a dot leader.
       const tab = kids(kid(pPr, 'w:tabs'), 'w:tab').find((x) => x.attrs['w:val'] === 'right');
       let body;
@@ -228,6 +266,7 @@ function writeDocumentPage(file, { mode = 'word' } = {}) {
       const attrs = [
         on(kid(pPr, 'w:keepNext')) ? 'data-keep-next' : '',
         on(kid(pPr, 'w:pageBreakBefore')) ? 'data-break-before' : '',
+        on(kid(pPr, 'w:keepLines')) ? 'data-keep-lines' : '',
         pageBreak && !content.some((x) => x !== 'TAB' && x.replace(/<[^>]+>/g, '').trim()) ? 'data-break-only' : (pageBreak ? 'data-break-after' : ''),
       ].filter(Boolean).join(' ');
       // Space between paragraphs is the larger of one's "after" and the next one's "before", as in Word; CSS margins collapse the same way.
@@ -298,6 +337,7 @@ table { border-collapse: collapse; margin: 0.75em 0 0; width: 100%; }
 td, th { border: 1px solid #c1c7d0; padding: 7px 10px; vertical-align: top; text-align: left; }
 th { background: #f4f5f7; font-weight: 600; }
 td > p:first-child, th > p:first-child { margin-top: 0; }
+p.li { margin-top: 4px; } p.li .marker { display: inline-block; min-width: 20px; margin-left: -20px; }
 img { max-width: 100%; }
 .panel { position: relative; margin: 0.75em 0 0; padding: 8px 12px 8px 40px; border-radius: 3px; }
 .panel > :first-child { margin-top: 0; } .panel p { margin-top: 4px; }
@@ -380,19 +420,75 @@ table { border-collapse: collapse; table-layout: fixed; }
     content.appendChild(node);
   };
   var breakNext = false;
-  blocks.forEach(function (block) {
-    if (block.hasAttribute('data-break-only')) { if (content.children.length) breakNext = true; return; }
+  var bottom = function () { var r = content.getBoundingClientRect(); return r.top + content.clientHeight; };
+  // The first character (as a position) whose line ends below the page, by halving: lines only go down.
+  function firstOverflow(inner) {
+    var walker = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT);
+    var chars = [];
+    for (var n = walker.nextNode(); n; n = walker.nextNode()) for (var k = 0; k < n.data.length; k++) chars.push([n, k]);
+    // A character's box ends a little above its line's, so the line must end a few pixels short of the page.
+    var limit = bottom() - 3;
+    var range = document.createRange();
+    var below = function (i) { range.setStart(chars[i][0], chars[i][1]); range.setEnd(chars[i][0], chars[i][1] + 1); return range.getBoundingClientRect().bottom > limit; };
+    var lo = 0, hi = chars.length;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (below(mid)) hi = mid; else lo = mid + 1; }
+    return lo < chars.length && lo > 0 ? chars[lo] : null;
+  }
+  // A paragraph too long for the page goes on to the next one, from the first line that doesn't fit.
+  function splitParagraph(block) {
+    var inner = block.firstElementChild;
+    var at = inner && firstOverflow(inner);
+    if (!at) return null;
+    var tail = document.createRange();
+    tail.setStart(at[0], at[1]);
+    tail.setEnd(inner, inner.childNodes.length);
+    var rest = block.cloneNode(false);
+    var restInner = inner.cloneNode(false);
+    restInner.appendChild(tail.extractContents());
+    restInner.style.textIndent = '0';
+    rest.appendChild(restInner);
+    rest.removeAttribute('data-break-before');
+    block.style.marginBottom = '0';
+    return rest;
+  }
+  // A table goes on to the next page between rows.
+  function splitTable(block) {
+    var rows = Array.prototype.slice.call(block.querySelectorAll(':scope > table > tbody > tr, :scope > table > tr'));
+    var limit = bottom() + 0.5;
+    var first = rows.findIndex(function (r) { return r.getBoundingClientRect().bottom > limit; });
+    if (first <= 0) return null;
+    var rest = block.cloneNode(false);
+    var table = block.querySelector('table').cloneNode(false);
+    var cols = block.querySelector('colgroup');
+    if (cols) table.appendChild(cols.cloneNode(true));
+    rows.slice(first).forEach(function (r) { table.appendChild(r); });
+    rest.appendChild(table);
+    return rest;
+  }
+  var queue = blocks.slice();
+  while (queue.length) {
+    var block = queue.shift();
+    if (block.hasAttribute('data-break-only')) { if (content.children.length) breakNext = true; continue; }
     if ((breakNext || block.hasAttribute('data-break-before')) && content.children.length) content = newPage();
+    block.removeAttribute('data-break-before');
     breakNext = block.hasAttribute('data-break-after');
     place(block);
-    if (!full() || content.children.length === 1) return;
+    if (!full()) continue;
+    var alone = content.children.length === 1;
+    // "Keep lines together" moves a paragraph whole when a page can hold it; anything else splits at the page's end.
+    if (alone || !block.hasAttribute('data-keep-lines')) {
+      var rest = block.querySelector('table') ? splitTable(block) : splitParagraph(block);
+      if (rest) { content = newPage(); queue.unshift(rest); continue; }
+    }
+    if (alone) continue; // too tall to split (a picture): it runs off this page
     // Paragraphs kept with the next one move to the new page with it, unless they'd fill it alone.
     var moving = [block];
     var prev = block.previousElementSibling;
     while (prev && prev.hasAttribute('data-keep-next') && moving.length < content.children.length - 1) { moving.unshift(prev); prev = prev.previousElementSibling; }
     content = newPage();
-    moving.forEach(place);
-  });
+    moving.slice(0, -1).forEach(place);
+    queue.unshift(block); // placed again, and split there if it's still too tall
+  }
   var total = pages.length;
   pages.forEach(function (page, i) {
     var which = ${layout.titlePg ? 'i === 0 ? "first" : "default"' : '"default"'};

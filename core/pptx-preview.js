@@ -26,8 +26,8 @@ function parseXml(xml) {
   for (const m of xml.matchAll(re)) {
     const top = stack[stack.length - 1];
     if (m[5] !== undefined) {
-      // Only text runs keep whitespace-only text (a run of spaces).
-      if (m[5].trim() || top.name === 'a:t') top.children.push(decode(m[5]));
+      // Only text runs keep whitespace-only text (a run of spaces): DrawingML's and Word's.
+      if (m[5].trim() || top.name === 'a:t' || top.name === 'w:t') top.children.push(decode(m[5]));
     } else if (m[2]) {
       if (m[1]) { if (stack.length > 1) stack.pop(); continue; }
       const attrs = {};

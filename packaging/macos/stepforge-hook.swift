@@ -21,8 +21,6 @@ let captureTypedText = CommandLine.arguments.contains("--typed-text")
 let systemWide = AXUIElementCreateSystemWide()
 // An app that doesn't answer must not hold up the clicks behind it.
 AXUIElementSetMessagingTimeout(systemWide, 0.3)
-// Accessibility calls can block, so they run off the event tap, in click order.
-let work = DispatchQueue(label: "dev.stepforge.hook")
 var tap: CFMachPort?
 
 func nowMs() -> Int64 { Int64((Date().timeIntervalSince1970 * 1000).rounded()) }
@@ -118,24 +116,67 @@ func windowUnder(_ point: CGPoint) -> (title: String?, app: String?)? {
   return nil
 }
 
-func describe(_ point: CGPoint, _ at: Int64) {
-  var element: AXUIElement?
-  let found = AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &element) == .success
+// The ELEM line for the element at `point`, or nil without Accessibility.
+func elementLine(at point: CGPoint) -> String? {
+  var found: AXUIElement?
+  guard AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &found) == .success,
+        let element = found else { return nil }
   var pid: pid_t = 0
-  if found, let element { AXUIElementGetPid(element, &pid) }
-  let window = windowUnder(point)
-  var title = window?.title
-  if (title ?? "").isEmpty, found, let element, let axWindow = child(element, kAXWindowAttribute) {
-    title = string(axWindow, kAXTitleAttribute)
-  }
-  let app = (pid != 0 ? appName(pid) : nil) ?? window?.app ?? NSWorkspace.shared.frontmostApplication?.localizedName
-  emit("CTX \(b64(title)) \(b64(app)) \(at)")
-  guard found, let element else { return }
+  AXUIElementGetPid(element, &pid)
   let role = string(element, kAXRoleAttribute)
   let subrole = string(element, kAXSubroleAttribute)
   let password = subrole == "AXSecureTextField"
   let name = password ? "Password" : label(element)
-  emit("ELEM \(b64(name)) \(b64(roleName(role, subrole))) \(b64(string(element, kAXIdentifierAttribute))) - 0 \(password ? 1 : 0) \(b64(app))")
+  return "ELEM \(b64(name)) \(b64(roleName(role, subrole))) \(b64(string(element, kAXIdentifierAttribute))) - 0 \(password ? 1 : 0) \(b64(appName(pid)))"
+}
+
+// The element under the cursor, kept fresh before any click, as the Windows
+// hook's ElementLoop does: asking after the click would describe whatever a
+// closed menu or dialog left underneath. A click uses it only when it was
+// taken at the click's exact point, recently, and since the previous click.
+struct Snapshot {
+  let x: Int, y: Int, at: Int64, generation: Int, line: String
+}
+let snapshotLock = NSLock()
+var snapshot: Snapshot?
+var generation = 0
+
+func rounded(_ point: CGPoint) -> (x: Int, y: Int) { (Int(point.x.rounded()), Int(point.y.rounded())) }
+
+let snapshotQueue = DispatchQueue(label: "dev.stepforge.hook.elements")
+let snapshotTimer = DispatchSource.makeTimerSource(queue: snapshotQueue)
+snapshotTimer.schedule(deadline: .now(), repeating: .milliseconds(75))
+snapshotTimer.setEventHandler {
+  guard let point = CGEvent(source: nil)?.location else { return }
+  snapshotLock.lock()
+  let started = (at: nowMs(), generation: generation)
+  snapshotLock.unlock()
+  let line = elementLine(at: point)
+  // Keep it only if the cursor stayed put while asking.
+  let after = CGEvent(source: nil)?.location
+  snapshotLock.lock()
+  if let line, let after, rounded(after) == rounded(point) {
+    let at = rounded(point)
+    snapshot = Snapshot(x: at.x, y: at.y, at: started.at, generation: started.generation, line: line)
+  } else {
+    snapshot = nil
+  }
+  snapshotLock.unlock()
+}
+
+func onClick(_ type: CGEventType, _ event: CGEvent, _ at: Int64) {
+  let point = event.location
+  let (x, y) = rounded(point)
+  snapshotLock.lock()
+  let element = snapshot.flatMap { $0.x == x && $0.y == y && $0.generation == generation && at - $0.at < 300 ? $0.line : nil }
+  generation += 1
+  snapshot = nil
+  snapshotLock.unlock()
+  let window = windowUnder(point)
+  let app = window?.app ?? NSWorkspace.shared.frontmostApplication?.localizedName
+  emit("CTX \(b64(window?.title)) \(b64(app)) \(at)")
+  if let element { emit(element) }
+  emit("CLICK \(x) \(y) \(buttonName(type, event)) \(at)")
 }
 
 func buttonName(_ type: CGEventType, _ event: CGEvent) -> String {
@@ -208,17 +249,11 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
   case .tapDisabledByTimeout, .tapDisabledByUserInput:
     if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
   case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-    let point = event.location
-    let button = buttonName(type, event)
-    work.async {
-      describe(point, at)
-      emit("CLICK \(Int(point.x.rounded())) \(Int(point.y.rounded())) \(button) \(at)")
-    }
+    // The window server answers in a moment; Accessibility, which can
+    // block on another app, only ever runs on the snapshot queue.
+    onClick(type, event, at)
   case .keyDown:
-    if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
-      let copy = event.copy() ?? event
-      work.async { onKey(copy, at) }
-    }
+    if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { onKey(event, at) }
   default:
     break
   }
@@ -247,6 +282,7 @@ guard let activeTap = tap else {
 }
 CFRunLoopAddSource(CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(kCFAllocatorDefault, activeTap, 0), .commonModes)
 CGEvent.tapEnable(tap: activeTap, enable: true)
+snapshotTimer.resume()
 
 // Quit with StepForge: an orphan is re-parented to launchd.
 let parent = getppid()

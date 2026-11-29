@@ -81,7 +81,8 @@ fi
 if grep -q '^READY NOAX' "$tmp/hook.out"; then
   echo 'Element names not checked: the hook has no Accessibility permission here.'
 else
-  grep -q '^ELEM ' "$tmp/hook.out" || echo 'Note: no element under the click had a name.'
+  # Taken before each click (the cursor rests there first), not after it.
+  [ "$(grep -c '^ELEM ' "$tmp/hook.out")" -eq 2 ] || fail 'each click needs the element under it'
 fi
 
 echo '--- Homebrew cask'

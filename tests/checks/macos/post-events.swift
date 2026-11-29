@@ -17,6 +17,8 @@ func post(_ event: CGEvent?) {
 }
 
 post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left))
+// Rest on the target like a person does, so the hook's element snapshot is there.
+usleep(300_000)
 for (down, up, button) in [(CGEventType.leftMouseDown, CGEventType.leftMouseUp, CGMouseButton.left),
                            (.rightMouseDown, .rightMouseUp, .right)] {
   post(CGEvent(mouseEventSource: source, mouseType: down, mouseCursorPosition: point, mouseButton: button))

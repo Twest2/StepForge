@@ -236,7 +236,7 @@ test('callout syntax inside a code block stays as written in the Markdown previe
   assert.match(page, /<code>:::note\nAlso code\.\n:::\n<\/code>/);
 });
 
-test('the Word preview keeps code indentation and repeated spaces', (t) => {
+test('the Word and PowerPoint previews keep code indentation and repeated spaces', (t) => {
   const root = makeTmpDir('previewcode');
   t.after(() => rmrf(root));
   const { GuideStore } = require('../../core/store');
@@ -249,4 +249,10 @@ test('the Word preview keeps code indentation and repeated spaces', (t) => {
   const page = fs.readFileSync(path.join(root, 'w', 'preview-document.html'), 'utf8');
   assert.match(page.replace(/<br>/g, '\n').replace(/<[^>]+>/g, ''), /if ready:\n    run\(\)   # note/, 'the runs keep their spaces');
   assert.match(page, /\.p span \{ white-space: pre-wrap; \}/, 'and the page shows them');
+
+  const { file } = require('../../exporters/pptx').exportPptx(buildRenderAst(store, guide.guideId), path.join(root, 'p'), {});
+  previewView(file);
+  const slides = fs.readFileSync(path.join(root, 'p', 'preview-slides.html'), 'utf8');
+  assert.match(slides.replace(/<[^>]+>/g, ''), /    run\(\)   # note/, 'slides keep them too');
+  assert.match(slides, /\.shape span \{ white-space: pre-wrap; \}/);
 });

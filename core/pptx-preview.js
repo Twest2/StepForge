@@ -261,6 +261,8 @@ ${NARROWED_FACES}
 body { margin: 0; padding: 24px; background: #eef0f3; font-family: ${fontCss('+mn-lt')}; color: #111827; }
 .slide { position: relative; container-type: inline-size; max-width: 1100px; margin: 0 auto 24px; aspect-ratio: ${W} / ${H}; overflow: hidden; box-shadow: 0 1px 3px rgba(15,23,42,.18); }
 a { color: inherit; text-decoration: none; }
+/* PowerPoint keeps every space in a run (indented code, repeated spaces); lines still wrap. */
+.shape span { white-space: pre-wrap; }
 .shape { position: absolute; box-sizing: border-box; overflow: visible; line-height: 1.2; overflow-wrap: break-word; }
 img.shape { object-fit: fill; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }

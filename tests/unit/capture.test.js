@@ -1797,6 +1797,35 @@ test('Windows control context stays attached to its paired click and clears for 
   assert.deepEqual(contexts[1], { windowTitle: 'Page - Chrome', appName: 'chrome' });
 });
 
+test('the macOS hook lines give clicks, their context and shortcuts like the Windows hook', () => {
+  const service = makeService();
+  const clicks = [];
+  const keys = [];
+  service.onOsClick = (at, osPoint, button) => {
+    clicks.push({ at, osPoint, button, context: service._pendingWindowContext });
+    service._pendingWindowContext = null;
+  };
+  service.onKeyboardEvent = (type, data, at) => keys.push([type, data, at]);
+  const b64 = text => Buffer.from(text).toString('base64');
+  // Exactly what packaging/macos/stepforge-hook.swift prints.
+  service.ingestClickWatcherChunk([
+    'READY NOAX',
+    'NOKEYS',
+    `CTX ${b64('Untitled')} ${b64('TextEdit')} 1000`,
+    `ELEM ${b64('Password')} ${b64('edit')} - - 0 1 ${b64('TextEdit')}`,
+    'CLICK 1512 -40 right 1000',
+    'KEY Ctrl+Shift+T 1200',
+    '',
+  ].join('\n'), 'darwin');
+  assert.equal(clicks.length, 1);
+  assert.deepEqual({ ...clicks[0], context: undefined }, { at: 1000, osPoint: { x: 1512, y: -40 }, button: 'right', context: undefined });
+  assert.equal(clicks[0].context.windowTitle, 'Untitled');
+  assert.equal(clicks[0].context.appName, 'TextEdit');
+  assert.equal(clicks[0].context.elementIsPassword, true);
+  assert.equal(clicks[0].context.parentTabTitle, '');
+  assert.deepEqual(keys, [['KEY', 'Ctrl+Shift+T', 1200]]);
+});
+
 // ---- capture mode gaps -------------------------------------------------------
 
 function streamFrame(clickAt) {

@@ -21,6 +21,7 @@
     "package:windows": "node scripts/package-windows.js",
     "package:windows:store": "node scripts/package-windows-store.js",
     "package:windows:store:test": "node scripts/package-windows-store.js --test-identity",
+    "package:macos": "bash scripts/build-macos-hook.sh && node scripts/package-macos.js",
     "package:linux:deb": "bash packaging/linux/debian/package.sh",
     "package:linux:rpm": "bash packaging/linux/fedora/package.sh",
     "build": "bash scripts/build-release.sh",

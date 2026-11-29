@@ -15,6 +15,7 @@ const { assertWindowContextProvider } = require('./interfaces');
 function detectPlatform(platform = process.platform) {
   if (platform === 'win32') return 'windows';
   if (platform === 'linux') return 'linux';
+  if (platform === 'darwin') return 'macos';
   return 'unsupported';
 }
 
@@ -33,8 +34,8 @@ function createWindowContextProvider({ platform = process.platform } = {}) {
       provider = require('./linux/window-context').createLinuxWindowContextProvider();
       break;
     default:
-      // Unsupported OS (macOS included): a null-object provider so callers
-      // still work.
+      // macOS (its hook sends context with each click) and unsupported
+      // systems: a null-object provider so callers still work.
       provider = { async collect() { return { appName: '', windowTitle: '' }; } };
   }
   return assertWindowContextProvider(provider);
@@ -54,7 +55,7 @@ function detectCapabilities({ platform = process.platform, env = process.env } =
     os,
     sessionType: os,
     isWayland: false,
-    clickCapture: os === 'windows' ? 'windows-hook' : os,
+    clickCapture: os === 'windows' ? 'windows-hook' : os === 'macos' ? 'macos-tap' : os,
     screenCapture: os,
     messages: [],
   };
@@ -71,6 +72,9 @@ function chooseCaptureTrigger(capabilities, userTriggerPreference = 'hotkey') {
   }
   if (capabilities && capabilities.os === 'windows') {
     return { trigger: 'click', clickSource: 'windows-hook', coordinates: true, marker: true, note: '' };
+  }
+  if (capabilities && capabilities.os === 'macos') {
+    return { trigger: 'click', clickSource: 'macos-tap', coordinates: true, marker: true, note: '' };
   }
   return { trigger: 'click', clickSource: capabilities ? capabilities.os : 'unavailable', coordinates: true, marker: true, note: '' };
 }

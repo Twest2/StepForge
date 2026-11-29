@@ -179,6 +179,15 @@ test('fallback fonts: Windows lists installed fonts for the guide language; Linu
   assert.deepEqual(systemFontCandidates({ platform: 'linux', run: () => { throw new Error('no fc-match'); } }), []);
 });
 
+test('fallback fonts: a Mac has embeddable fonts for Chinese, Japanese, Korean and Cyrillic', { skip: process.platform !== 'darwin' && 'macOS only' }, () => {
+  for (const text of ['打开设置', '設定を開く', '설정 열기', 'Открыть']) {
+    const fonts = new FallbackFonts(systemFontCandidates({ text }));
+    for (const ch of text.replace(/\s/g, '')) {
+      assert.ok(fonts.fontFor(ch.codePointAt(0)), `no installed font has ${ch} (${text})`);
+    }
+  }
+});
+
 // --- PDF builder
 
 test('PDF: text outside WinAnsi is drawn from an embedded subset with a ToUnicode map', () => {

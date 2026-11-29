@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# macOS checks, run by CI on a Mac after `npm run package:macos`:
+#  1. the input hook prints clicks, their context and shortcuts for posted events;
+#  2. the disk image installs from a Homebrew cask, unquarantined and still signed;
+#  3. the installed app opens and captures steps (main.js's click and hotkey self-tests).
+# STEPFORGE_TCC_GRANT=1 first grants the permissions in the TCC database
+# (only possible where SIP is off, like GitHub's Mac runners).
+set -euo pipefail
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT_DIR"
+
+ARTIFACTS="${STEPFORGE_MACOS_ARTIFACTS:-$ROOT_DIR/.tmp/macos-artifacts}"
+mkdir -p "$ARTIFACTS"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+fail() { echo "FAIL: $*" >&2; exit 1; }
+# macOS has no timeout(1).
+with_timeout() { perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$@"; }
+
+shopt -s nullglob
+dmgs=(releases/StepForge-*-mac-*.dmg)
+[ "${#dmgs[@]}" -eq 1 ] || fail "expected one disk image in releases/, found ${#dmgs[@]}"
+dmg="${dmgs[0]}"
+version="$(basename "$dmg" | sed -E 's/^StepForge-(.*)-mac-(arm64|x64)\.dmg$/\1/')"
+hook="$ROOT_DIR/build/macos/stepforge-hook"
+swiftc -O -o "$tmp/post-events" tests/checks/macos/post-events.swift
+
+grant() {
+  # grant <service> <client> <client_type: 0 bundle id, 1 path>
+  local db="/Library/Application Support/com.apple.TCC/TCC.db" now
+  now="$(date +%s)"
+  sudo sqlite3 "$db" "INSERT OR REPLACE INTO access VALUES('$1','$2',$3,2,4,1,NULL,NULL,0,'UNUSED',NULL,0,$now,NULL,NULL,'UNUSED',$now);" \
+    || echo "Could not grant $1 to $2"
+}
+if [ "${STEPFORGE_TCC_GRANT:-}" = 1 ]; then
+  for service in kTCCServiceAccessibility kTCCServiceListenEvent kTCCServicePostEvent kTCCServiceScreenCapture; do
+    grant "$service" "$hook" 1
+    grant "$service" "$tmp/post-events" 1
+    grant "$service" com.stepforge.app 0
+  done
+fi
+
+echo '--- Input hook'
+"$hook" > "$tmp/hook.out" 2> "$tmp/hook.err" &
+hook_pid=$!
+sleep 2
+x=400 y=300
+"$tmp/post-events" "$x" "$y"
+sleep 2
+kill "$hook_pid" 2>/dev/null || true
+wait "$hook_pid" 2>/dev/null || true
+cp "$tmp/hook.out" "$ARTIFACTS/hook.out"
+cat "$tmp/hook.out"
+grep -q '^READY' "$tmp/hook.out" || fail "the hook didn't start: $(cat "$tmp/hook.err")"
+grep -Eq "^CLICK $x $y left [0-9]{13}$" "$tmp/hook.out" || fail 'no left click'
+grep -Eq "^CLICK $x $y right [0-9]{13}$" "$tmp/hook.out" || fail 'no right click'
+[ "$(grep -c '^CTX ' "$tmp/hook.out")" -eq 2 ] || fail 'each click needs its window context'
+if grep -q '^NOKEYS' "$tmp/hook.out"; then
+  echo 'Keys not checked: the hook has no Input Monitoring permission here.'
+else
+  grep -Eq '^KEY Ctrl\+T [0-9]{13}$' "$tmp/hook.out" || fail 'Cmd+T was not reported as Ctrl+T'
+  grep -Eq '^KEY Escape [0-9]{13}$' "$tmp/hook.out" || fail 'Escape was not reported'
+fi
+if grep -q '^READY NOAX' "$tmp/hook.out"; then
+  echo 'Element names not checked: the hook has no Accessibility permission here.'
+else
+  grep -q '^ELEM ' "$tmp/hook.out" || echo 'Note: no element under the click had a name.'
+fi
+
+echo '--- Homebrew cask'
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
+# The cask as the release writes it, pointed at this build for both Macs.
+for arch in arm64 x64; do cp "$dmg" "$tmp/StepForge-$version-mac-$arch.dmg"; done
+node scripts/homebrew-cask.js "v$version" "$tmp/StepForge-$version-mac-arm64.dmg" "$tmp/StepForge-$version-mac-x64.dmg" > "$tmp/stepforge.rb"
+brew style "$tmp/stepforge.rb"
+brew untap stepforge/test >/dev/null 2>&1 || true
+brew tap-new --no-git stepforge/test >/dev/null
+tap="$(brew --repository)/Library/Taps/stepforge/homebrew-test"
+mkdir -p "$tap/Casks"
+sed -E "s|^  url \".*\"$|  url \"file://$tmp/StepForge-#{version}-mac-#{arch}.dmg\"|" "$tmp/stepforge.rb" > "$tap/Casks/stepforge.rb"
+grep -q "file://$tmp" "$tap/Casks/stepforge.rb" || fail 'could not point the cask at the local disk image'
+brew install --cask stepforge/test/stepforge
+app=/Applications/StepForge.app
+[ -d "$app" ] || fail "the cask didn't install $app"
+if xattr -p com.apple.quarantine "$app" >/dev/null 2>&1; then fail 'the app is still quarantined'; fi
+codesign --verify --deep --strict "$app" || fail 'the installed app is not validly signed'
+codesign -dv "$app" 2>&1 | grep -q '^Identifier=com.stepforge.app$' || fail 'unexpected signing identifier'
+[ -x "$app/Contents/Resources/stepforge-hook" ] || fail 'the input hook is missing from the app'
+lipo -archs "$app/Contents/Resources/stepforge-hook" | grep -q 'arm64' || fail 'the hook is not universal'
+
+echo '--- Opening through Launch Services'
+open -a "$app"
+opened=0
+for _ in $(seq 1 30); do
+  if pgrep -f "$app/Contents/MacOS/StepForge" >/dev/null; then opened=1; break; fi
+  sleep 1
+done
+[ "$opened" = 1 ] || fail 'StepForge did not open'
+sleep 5
+pgrep -f "$app/Contents/MacOS/StepForge" >/dev/null || fail 'StepForge quit right after opening'
+osascript -e 'quit app "StepForge"' || pkill -f "$app/Contents/MacOS/StepForge" || true
+sleep 3
+pkill -f "$app/Contents/MacOS/StepForge" 2>/dev/null || true
+
+selftest() {
+  # selftest <name> <env var>
+  local data="$tmp/data-$1" log="$ARTIFACTS/$1.log"
+  STEPFORGE_DATA_DIR="$data" env "$2=1" with_timeout 240 "$app/Contents/MacOS/StepForge" \
+    --user-data-dir="$tmp/profile-$1" > "$log" 2>&1 || true
+  mkdir -p "$ARTIFACTS/$1-images"
+  find "$data" -type f \( -name '*.png' -o -name '*.webp' -o -name '*.jpg' \) -exec cp {} "$ARTIFACTS/$1-images/" \; 2>/dev/null || true
+  grep -E 'SELFTEST' "$log" || true
+}
+
+echo '--- Click capture self-test'
+selftest click STEPFORGE_CLICK_SELFTEST
+log="$ARTIFACTS/click.log"
+grep -q 'CLICK-SELFTEST ERROR' "$log" && fail 'the click self-test failed'
+grep -Eq 'CLICK-SELFTEST steps: 3 of 3' "$log" || fail 'click steps were not captured'
+awk '/CLICK-SELFTEST marker/ { sub("%", "", $6); if ($6 + 0 > 3) bad = 1; n++ } END { exit (n == 3 && !bad) ? 0 : 1 }' "$log" \
+  || fail 'click markers are more than 3% of the screen away from the clicks'
+for scenario in burst arm debounce; do
+  grep -Eq "CLICK-SELFTEST $scenario:.* OK" "$log" || fail "the $scenario scenario failed"
+done
+
+echo '--- Hotkey capture self-test'
+selftest hotkey STEPFORGE_CAPTURE_SELFTEST
+grep -q 'HOTKEY-SELFTEST \["OK","OK","OK"\] steps: 3' "$ARTIFACTS/hotkey.log" || fail 'hotkey captures failed'
+
+echo '--- Uninstall'
+brew uninstall --cask stepforge/test/stepforge
+[ ! -d "$app" ] || fail 'the cask left the app behind'
+brew untap stepforge/test >/dev/null
+
+echo "macOS checks passed for $(basename "$dmg")."

@@ -16,10 +16,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # Supported desktop targets are Windows and Linux. macOS is not a
-      # support target; do not imply it by testing on it.
+      # The supported desktops: Windows, Linux and macOS (Homebrew).
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -82,6 +81,49 @@ jobs:
           STEPFORGE_PWSH: powershell
         run: node --test tests/unit/chocolatey-setup-helper.test.js tests/unit/windows-update-script.test.js
 
+
+  macos-app:
+    name: macOS app (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the input hook and disk image
+        env:
+          STEPFORGE_MAC_ARCH: ${{ matrix.arch }}
+        run: npm run package:macos
+
+      # GitHub's Mac runners allow writing the permission database, so the
+      # hook and the app get Accessibility, Input Monitoring and Screen
+      # Recording the way a person would grant them.
+      - name: Check the hook, the Homebrew cask and capture
+        env:
+          STEPFORGE_TCC_GRANT: '1'
+        run: bash tests/checks/test_macos.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-app-${{ matrix.arch }}
+          path: |
+            releases/*.dmg
+            .tmp/macos-artifacts/
+          if-no-files-found: ignore
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest

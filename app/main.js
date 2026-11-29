@@ -699,9 +699,9 @@ function registerHotkeys() {
     ['CommandOrControl+0', 'fit'],
     ['CommandOrControl+num0', 'fit'],
   ];
-  // Through Plasma's portal these would become desktop-wide shortcuts that
-  // other apps lose; the window's own key handler already zooms.
-  for (const [accel, kind] of plasmaWayland ? [] : zoomBindings) {
+  // Through Plasma's portal, and on macOS, these would become desktop-wide
+  // shortcuts that other apps lose; the window's own key handler already zooms.
+  for (const [accel, kind] of plasmaWayland || process.platform === 'darwin' ? [] : zoomBindings) {
     try {
       if (globalShortcut.register(accel, () => handleZoomShortcut(kind))) {
         // Keep registering the other spellings so keyboards with different

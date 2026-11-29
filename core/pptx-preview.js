@@ -116,7 +116,7 @@ function writeSlidesPage(file) {
     return alpha < 1 ? `rgba(${r}, ${g}, ${b}, ${alpha})` : `#${hex}`;
   };
 
-  const runHtml = (node, slideNumber) => {
+  const runHtml = (node, slideNumber, rels) => {
     if (node.name === 'a:br') return '<br>';
     const rPr = kid(node, 'a:rPr') || { attrs: {}, children: [] };
     let value = text(kid(node, 'a:t'));
@@ -131,11 +131,15 @@ function writeSlidesPage(file) {
       color(kid(rPr, 'a:solidFill')) ? `color:${color(kid(rPr, 'a:solidFill'))}` : '',
       kid(rPr, 'a:latin') ? `font-family:${fontCss(kid(rPr, 'a:latin').attrs.typeface)}` : '',
     ].filter(Boolean).join(';');
-    return `<span style='${style}'>${escapeHtml(value)}</span>`;
+    const span = `<span style='${style}'>${escapeHtml(value)}</span>`;
+    // A jump to another slide scrolls to it; web links stay plain text.
+    const click = kid(rPr, 'a:hlinkClick');
+    const target = click?.attrs.action === 'ppaction://hlinksldjump' ? slideParts.indexOf(rels?.get(click.attrs['r:id'])) + 1 : 0;
+    return target ? `<a href='#slide-${target}'>${span}</a>` : span;
   };
 
   /** A text body's paragraphs; numbered lists count on through it. */
-  const parasHtml = (txBody, slideNumber) => {
+  const parasHtml = (txBody, slideNumber, rels) => {
     let number = 0;
     return kids(txBody, 'a:p').map((p) => {
       const pPr = kid(p, 'a:pPr') || { attrs: {}, children: [] };
@@ -156,7 +160,7 @@ function writeSlidesPage(file) {
       const align = { ctr: 'center', r: 'right', just: 'justify' }[pPr.attrs.algn] || 'left';
       const style = `margin:0;text-align:${align};padding-left:${u(marL)};text-indent:${u(indent)};margin-top:${pt(spc('a:spcBef'))};margin-bottom:${pt(spc('a:spcAft'))};font-size:${pt(firstSize)}`;
       const lead = bullet ? `<span style='display:inline-block;text-indent:0;width:${u(-indent || 285750)}'>${escapeHtml(bullet)}</span>` : '';
-      const body = runs.map((r) => runHtml(r, slideNumber)).join('') || '&nbsp;';
+      const body = runs.map((r) => runHtml(r, slideNumber, rels)).join('') || '&nbsp;';
       return `<p style='${style}'>${lead}${body}</p>`;
     }).join('');
   };
@@ -194,7 +198,7 @@ function writeSlidesPage(file) {
       const style = `${boxStyle(xfrm)};${fill ? `background:${fill};` : ''}${radius}${lineCss(kid(spPr, 'a:ln'))}${shadow}`
         // Text insets only where there's text: padding would widen a thin bar.
         + (txBody ? `display:flex;flex-direction:column;justify-content:${justify};padding:${ins('tIns', 45720)} ${ins('rIns', 91440)} ${ins('bIns', 45720)} ${ins('lIns', 91440)}` : '');
-      return `<div class='shape' style='${style}'>${txBody ? parasHtml(txBody, slideNumber) : ''}</div>`;
+      return `<div class='shape' style='${style}'>${txBody ? parasHtml(txBody, slideNumber, rels) : ''}</div>`;
     }
     if (node.name === 'p:pic') {
       const spPr = kid(node, 'p:spPr');
@@ -213,7 +217,7 @@ function writeSlidesPage(file) {
         const edge = color(kid(kid(tcPr, 'a:lnT'), 'a:solidFill')) || '#D1D5DB';
         const pad = (k) => u(tcPr.attrs[k] || 0);
         const fill = color(kid(tcPr, 'a:solidFill'));
-        return `<td style='border:max(1px, ${u(9525)}) solid ${edge};padding:${pad('marT')} ${pad('marR')} ${pad('marB')} ${pad('marL')};vertical-align:top;${fill ? `background:${fill}` : ''}'>${parasHtml(kid(tc, 'a:txBody'), slideNumber)}</td>`;
+        return `<td style='border:max(1px, ${u(9525)}) solid ${edge};padding:${pad('marT')} ${pad('marR')} ${pad('marB')} ${pad('marL')};vertical-align:top;${fill ? `background:${fill}` : ''}'>${parasHtml(kid(tc, 'a:txBody'), slideNumber, rels)}</td>`;
       }).join('')}</tr>`).join('');
       return `<div class='shape' style='${boxStyle(kid(node, 'p:xfrm'))}'><table><colgroup>${cols.map((w) => `<col style='width:${(w / total * 100).toFixed(3)}%'>`).join('')}</colgroup>${rows}</table></div>`;
     }
@@ -245,7 +249,7 @@ function writeSlidesPage(file) {
     const showMaster = slide?.attrs.showMasterSp !== '0';
     const background = backgroundCss(part) || (masterPart && backgroundCss(masterPart)) || 'background:#fff';
     const master = masterPart && showMaster ? treeHtml(masterPart, i + 1, { master: true }) : '';
-    return `<section class='slide' style='${background}'>${master}${treeHtml(part, i + 1)}</section>`;
+    return `<section class='slide' id='slide-${i + 1}' style='${background}'>${master}${treeHtml(part, i + 1)}</section>`;
   });
 
   const page = path.join(path.dirname(file), 'preview-slides.html');
@@ -256,6 +260,7 @@ function writeSlidesPage(file) {
 ${NARROWED_FACES}
 body { margin: 0; padding: 24px; background: #eef0f3; font-family: ${fontCss('+mn-lt')}; color: #111827; }
 .slide { position: relative; container-type: inline-size; max-width: 1100px; margin: 0 auto 24px; aspect-ratio: ${W} / ${H}; overflow: hidden; box-shadow: 0 1px 3px rgba(15,23,42,.18); }
+a { color: inherit; text-decoration: none; }
 .shape { position: absolute; box-sizing: border-box; overflow: visible; line-height: 1.2; overflow-wrap: break-word; }
 img.shape { object-fit: fill; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }

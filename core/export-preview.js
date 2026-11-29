@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
@@ -24,14 +25,33 @@ function previewView(file, { format = '', site = 'standard' } = {}) {
     return page ? { kind: 'plain', url: url(page) } : null;
   }
   const ext = path.extname(file).toLowerCase();
+  // Pages run only the scripts their CSP allows: Word's layout, exported HTML's own, and contents links (withJumps).
+  const page = (p) => ({ kind: 'html', url: url(withJumps(p)) });
   if (ext === '.pdf') return { kind: 'pdf', url: `${url(file)}#toolbar=0&navpanes=0&view=FitH` };
-  if (ext === '.html') return { kind: 'html', url: url(file) };
+  if (ext === '.html') {
+    const copy = path.join(path.dirname(file), 'preview-page.html');
+    writePage(copy, fs.readFileSync(file, 'utf8'), path.dirname(file));
+    return page(copy);
+  }
   if (ext === '.gif' || ext === '.json') return { kind: 'plain', url: url(file) };
-  if (ext === '.md') return { kind: 'plain', url: url(writeMarkdownPage(file, { site })) };
-  if (ext === '.pptx') return { kind: 'plain', url: url(writeSlidesPage(file)) };
-  // Word pages are laid out by a script in the page; Confluence's import is drawn as its page.
-  if (ext === '.docx') return format === 'confluence' ? { kind: 'plain', url: url(writeDocumentPage(file, { mode: 'confluence' })) } : { kind: 'html', url: url(writeDocumentPage(file)) };
+  if (ext === '.md') return page(writeMarkdownPage(file, { site }));
+  if (ext === '.pptx') return page(writeSlidesPage(file));
+  if (ext === '.docx') return page(writeDocumentPage(file, { mode: format === 'confluence' ? 'confluence' : 'word' }));
   return null;
+}
+
+// A sandboxed frame can't follow a #link within a file on disk (it would be a
+// new load from file:), so contents and step links scroll to their target here.
+const JUMP_SCRIPT = "document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^=\"#\"]');if(!a)return;e.preventDefault();var el=document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));if(el)el.scrollIntoView();});";
+const JUMP_HASH = `'sha256-${crypto.createHash('sha256').update(JUMP_SCRIPT).digest('base64')}'`;
+
+/** Add the link script to a preview page, allowed by its hash where the page's CSP has no script-src yet. */
+function withJumps(page) {
+  const html = fs.readFileSync(page, 'utf8')
+    .replace(/(<meta http-equiv="Content-Security-Policy" content="(?![^"]*script-src)[^"]*)"/, `$1; script-src ${JUMP_HASH}"`);
+  const at = html.lastIndexOf('</body>');
+  fs.writeFileSync(page, at < 0 ? `${html}<script>${JUMP_SCRIPT}</script>` : `${html.slice(0, at)}<script>${JUMP_SCRIPT}</script>${html.slice(at)}`);
+  return page;
 }
 
 /** A page of a folder's images (the image bundle), beside the folder; null when it has none. */

@@ -892,6 +892,7 @@ function tocSlides(ctx, entries) {
   const perSlide = perColumn * columns;
   for (let start = 0, page = 0; start < entries.length; start += perSlide, page += 1) {
     const nextId = X.ids();
+    ctx.slideLinks = [];
     let xml = accentBar(ctx, nextId);
     xml += X.shape(nextId, {
       name: 'Title', ph: 'title', box: { x: MARGIN_X, y: ctx.top, w: ctx.titleRight - MARGIN_X, h: headH },
@@ -913,16 +914,18 @@ function tocSlides(ctx, entries) {
       const size = top ? 16 : 14;
       const numW = Math.round(0.65 * IN);
       const titleW = colW - indent - numW;
+      // Clicking an entry jumps to its step, like the other formats' contents.
+      const link = ctx.addLink({ stepId: entry.step.stepId });
       xml += X.shape(nextId, {
         name: 'Entry', box: { x, y, w: colW - indent, h: rowH },
         paras: [X.paragraph([
-          X.run(`${entry.number}`, { size, bold: true, color: 'scheme:accent1', lang: ctx.lang }),
-          X.run(` ${metrics.fitOneLine(entry.title, titleW, measure(ctx, 'body', size, top))}`, { size, bold: top, color: 'scheme:tx1', lang: ctx.lang }),
+          X.run(`${entry.number}`, { size, bold: true, color: 'scheme:accent1', lang: ctx.lang, link, underline: false }),
+          X.run(` ${metrics.fitOneLine(entry.title, titleW, measure(ctx, 'body', size, top))}`, { size, bold: top, color: 'scheme:tx1', lang: ctx.lang, link, underline: false }),
         ])],
         text: { inset: 0, anchor: 'ctr', autofit: false },
       });
     });
-    slides.push({ xml: X.slideXml(xml), rels: [], media: [] });
+    slides.push({ xml: X.slideXml(xml), rels: [], media: [], links: ctx.slideLinks });
   }
   return slides;
 }

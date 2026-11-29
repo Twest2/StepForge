@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { pathToFileURL, fileURLToPath } = require('node:url');
 const { previewView, previewFrameAllowed } = require('../../core/export-preview');
 const { makeTmpDir, rmrf } = require('./helpers');
 
@@ -33,7 +33,7 @@ test('the preview view: PDF in the PDF viewer, HTML as is, Markdown as a page', 
   fs.writeFileSync(path.join(dir, 'steps a', '002.png'), 'PNG');
   const md = write('a.md', '---\ntitle: "A"\n---\n# Title\n\n![Step 1](steps-a/001.png =800x)\n\n![Step 2](<steps a/002.png>)\n\n![Outside](../x.png)\n\n<div class="sf-callout">Note</div>\n');
   const view = previewView(md);
-  assert.equal(view.kind, 'plain');
+  assert.equal(view.kind, 'html', 'its contents links run a script');
   const page = fs.readFileSync(path.join(dir, 'preview.html'), 'utf8');
   assert.match(page, /<h1>Title<\/h1>/);
   assert.match(page, /<img src="steps-a\/001\.png" alt="Step 1" width="800">/, 'the =WIDTHx size Wiki.js reads');
@@ -94,7 +94,7 @@ test('the PowerPoint preview draws each slide from the .pptx itself', (t) => {
   const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
   const { file } = exportPptx(buildRenderAst(store, guide.guideId), path.join(root, 'out'), {});
   const view = previewView(file);
-  assert.equal(view.kind, 'plain');
+  assert.equal(view.kind, 'html');
   const page = fs.readFileSync(path.join(root, 'out', 'preview-slides.html'), 'utf8');
   const slideCount = unzipSync(fs.readFileSync(file)).filter((e) => /^ppt\/slides\/slide\d+\.xml$/.test(e.name)).length;
   assert.equal((page.match(/<section class='slide'/g) || []).length, slideCount);
@@ -142,13 +142,14 @@ test('the Confluence preview shows what its Word import keeps, in Confluence’s
   const { exportConfluence } = require('../../exporters/confluence');
   const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
   const { file } = exportConfluence(buildRenderAst(store, guide.guideId), path.join(root, 'out'), {});
-  assert.equal(previewView(file, { format: 'confluence' }).kind, 'plain');
+  assert.equal(previewView(file, { format: 'confluence' }).kind, 'html');
   const page = fs.readFileSync(path.join(path.dirname(file), 'preview-document.html'), 'utf8');
   assert.match(page, /<h2>(?:(?!<\/h2>).)*1\. Open AcmeSync settings<\/span><\/h2>/, 'step titles are Confluence headings');
   assert.match(page, /<div class="panel warning">/, 'callouts are Confluence panels');
   assert.match(page, /\.panel\.warning::before \{ background-image: url\("data:image\/svg\+xml,/, 'with their icon');
   assert.match(page, /color: #172b4d/);
-  assert.doesNotMatch(page, /<script/);
+  assert.equal((page.match(/<script/g) || []).length, 1, 'only the links script');
+  assert.doesNotMatch(page, /unsafe-inline'"|script-src 'unsafe-inline/);
 });
 
 test('Markdown after a callout still renders (an image right after a MkDocs admonition)', () => {
@@ -182,4 +183,43 @@ test('the Word preview keeps spaces between runs, and shows list bullets and num
   previewView(file, { format: 'confluence' });
   const page = fs.readFileSync(path.join(path.dirname(file), 'preview-document.html'), 'utf8');
   assert.deepEqual([...page.matchAll(/<p class="li" style="margin-left:(\d+)px"><span class="marker">([^<]*)</g)].map((m) => `${m[1]}${m[2]}`), ['24•', '24•', '48•', '241.', '242.']);
+});
+
+test('contents and step links jump within every preview', (t) => {
+  const crypto = require('node:crypto');
+  const root = makeTmpDir('previewlinks');
+  t.after(() => rmrf(root));
+  const { GuideStore } = require('../../core/store');
+  const { buildRenderAst } = require('../../core/renderast');
+  const store = new GuideStore(path.join(root, 'data'));
+  const guide = store.createGuide({ title: 'Links' });
+  const steps = [1, 2, 3].map((n) => store.addStep(guide.guideId, { kind: 'empty', title: `Step ${n}` }));
+  const first = store.getStep(guide.guideId, steps[0].stepId);
+  first.descriptionHtml = `<p>See <a href="step:${steps[2].stepId}">step three</a>.</p>`;
+  store.saveStep(guide.guideId, first);
+  const ast = buildRenderAst(store, guide.guideId);
+  const pageOf = (view) => fs.readFileSync(fileURLToPath(view.url.replace(/\?.*$/, '')), 'utf8');
+  const targets = (page) => [...page.matchAll(/href=['"]#([^'"]+)['"]/g)].map((m) => [m[1], new RegExp(`id=['"]${m[1]}['"]`).test(page)]);
+  const views = {
+    word: previewView(require('../../exporters/docx').exportDocx(ast, path.join(root, 'w'), {}).file),
+    confluence: previewView(require('../../exporters/confluence').exportConfluence(ast, path.join(root, 'c'), {}).file, { format: 'confluence' }),
+    slides: previewView(require('../../exporters/pptx').exportPptx(ast, path.join(root, 'p'), {}).file),
+    markdown: previewView(require('../../exporters/markdown').exportMarkdown(ast, path.join(root, 'm'), {}).file),
+    html: previewView(require('../../exporters/html').exportHtmlRich(ast, path.join(root, 'h'), {}).file),
+  };
+  for (const [name, view] of Object.entries(views)) {
+    const page = pageOf(view);
+    const links = targets(page);
+    assert.ok(links.length >= (name === 'confluence' ? 1 : 3), `${name} has its links`);
+    assert.ok(links.every(([, found]) => found), `${name}: every link has its target`);
+    const script = page.match(/<script>([^<]*)<\/script>\s*<\/body>/)?.[1];
+    assert.ok(script && /scrollIntoView/.test(script), `${name} scrolls to link targets`);
+    const csp = page.match(/Content-Security-Policy" content="([^"]*)"/)?.[1];
+    if (csp && !/script-src 'unsafe-inline'/.test(csp)) {
+      assert.ok(csp.includes(`'sha256-${crypto.createHash('sha256').update(script).digest('base64')}'`), `${name}: the CSP allows only that script`);
+    }
+  }
+  assert.match(pageOf(views.slides), /<a href='#slide-\d+'>/, 'contents slide entries jump to their slide');
+  assert.match(pageOf(views.html), /<section[^>]*id="step-3"/, 'the exported HTML is shown from a copy');
+  assert.equal(views.html.url.includes('preview-page.html'), true);
 });

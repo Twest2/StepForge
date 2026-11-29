@@ -1893,7 +1893,7 @@ function showExportDialog({
       }
       // The new frame stays hidden until it has loaded, so the old one doesn't flash white.
       const frame = el('iframe', { className: view.kind, title: t('Preview'), src: view.url });
-      // The PDF viewer can't run in a sandbox; exported HTML keeps its scripts but not this window's origin.
+      // The PDF viewer can't run in a sandbox; pages keep the scripts their CSP allows but not this window's origin.
       if (view.kind !== 'pdf') frame.setAttribute('sandbox', view.kind === 'html' ? 'allow-scripts' : '');
       frame.style.visibility = 'hidden';
       const old = [...previewHost.children];

@@ -186,7 +186,11 @@ function writeDocumentPage(file, { mode = 'word' } = {}) {
             else if (c.name === 'w:drawing') pieces.push(imageHtml(c));
           }
         } else if (node.name === 'w:hyperlink') {
+          // Links to a bookmark (contents entries, step links) jump to it.
+          const anchor = node.attrs['w:anchor'];
+          if (anchor) pieces.push(`<a href="#bm-${escapeHtml(anchor)}">`);
           inline(kids(node), baseR, pieces);
+          if (anchor) pieces.push('</a>');
         } else if (node.name === 'w:fldSimple') {
           const [kind] = String(node.attrs['w:instr'] || '').trim().split(/\s+/);
           const wrap = ['PAGE', 'NUMPAGES'].includes(kind);
@@ -194,7 +198,7 @@ function writeDocumentPage(file, { mode = 'word' } = {}) {
           inline(kids(node), baseR, pieces);
           if (wrap) pieces.push('</span>');
         } else if (node.name === 'w:bookmarkStart') {
-          pieces.push(`<a data-bookmark="${escapeHtml(node.attrs['w:name'] || '')}"></a>`);
+          pieces.push(`<a id="bm-${escapeHtml(node.attrs['w:name'] || '')}" data-bookmark="${escapeHtml(node.attrs['w:name'] || '')}"></a>`);
         }
       }
       return pieces;
@@ -319,7 +323,8 @@ function writeDocumentPage(file, { mode = 'word' } = {}) {
   const body = find(xmlOf(docPart), 'w:body');
   const content = renderer(docPart).blocks(kids(body));
   const page = path.join(path.dirname(file), 'preview-document.html');
-  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">`;
+  // Word's pages are laid out by their inline script; Confluence's page has none of its own.
+  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'${confluence ? '' : "; script-src 'unsafe-inline'"}">`;
 
   if (confluence) {
     fs.writeFileSync(page, `<!doctype html>
@@ -327,6 +332,7 @@ function writeDocumentPage(file, { mode = 'word' } = {}) {
 <style>
 body { margin: 0; padding: 32px 40px; background: #fff; color: #172b4d; font: 14px/1.714 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Ubuntu, "Droid Sans", "Helvetica Neue", sans-serif; }
 main { max-width: 760px; margin: 0 auto; }
+a { color: #0052cc; text-decoration: none; } a:hover { text-decoration: underline; }
 .page-title { font-size: 28px; font-weight: 500; letter-spacing: -0.01em; line-height: 1.14; margin: 0 0 24px; }
 h1 { font-size: 24px; font-weight: 500; letter-spacing: -0.01em; margin: 1.67em 0 0; line-height: 1.17; }
 h2 { font-size: 20px; font-weight: 500; letter-spacing: -0.008em; margin: 1.8em 0 0; line-height: 1.2; }
@@ -388,6 +394,7 @@ body { margin: 0; padding: 16pt 0; font-family: ${fontCss(null)}; }
 .header { position: absolute; left: ${pts(layout.left)}; right: ${pts(layout.right)}; top: ${pts(layout.header)}; }
 .footer { position: absolute; left: ${pts(layout.left)}; right: ${pts(layout.right)}; bottom: ${pts(layout.footer)}; }
 .p > div { overflow-wrap: break-word; }
+a { color: inherit; text-decoration: none; }
 .tabs { display: flex; align-items: baseline; }
 .tabs > .leader { flex: 1; }
 .tab { display: inline-block; width: 36pt; }

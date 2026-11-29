@@ -72,6 +72,14 @@ function writePage(page, html, dir = path.dirname(page)) {
 }
 
 
+// Wiki.js shows an icon in a callout's thick edge (Material Design Icons: information, check-circle, alert, alert-circle).
+const WIKIJS_ICONS = {
+  info: 'M13,9H11V7H13M13,17H11V11H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z',
+  tip: 'M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M10 17L5 12L6.41 10.59L10 14.17L17.59 6.58L19 8L10 17Z',
+  warn: 'M13,14H11V10H13M13,18H11V16H13M1,21H23L12,2L1,21Z',
+  danger: 'M13,13H11V7H13M13,17H11V15H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z',
+};
+
 /**
  * The look of each site a Markdown export is written for (the Export
  * dialog's "Write for", and Wiki.js): its text, headings and callouts, after
@@ -129,7 +137,10 @@ a { color: #1976d2; }
 .callout.info { border-color: #2196f3; background: #e3f2fd; color: #0d47a1; }
 .callout.tip { border-color: #4caf50; background: #e8f5e9; color: #1b5e20; }
 .callout.warn { border-color: #ff9800; background: #fff3e0; color: #e65100; }
-.callout.danger { border-color: #f44336; background: #ffebee; color: #b71c1c; }`,
+.callout.danger { border-color: #f44336; background: #ffebee; color: #b71c1c; }
+.callout { position: relative; }
+.callout::before { content: ''; position: absolute; left: -55px; top: 0; bottom: 0; width: 55px; background: center / 24px no-repeat; }
+${Object.entries(WIKIJS_ICONS).map(([kind, svgPath]) => `.callout.${kind}::before { background-image: url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='#fff' d='${svgPath}'/></svg>`)}"); }`).join('\n')}`,
 };
 
 const md = new MarkdownIt({ html: true, linkify: false });

@@ -64,6 +64,11 @@ const BRAND_COVER_STYLES = [
   { value: 'band', label: t('Brand color band') },
 ];
 
+const BRAND_CONTENTS_PLACEMENTS = [
+  { value: 'cover', label: t('On the cover when it fits') },
+  { value: 'own-page', label: t('On its own page') },
+];
+
 const BRAND_IMAGE_ALIGNMENTS = [
   { value: 'left', label: t('Left') },
   { value: 'center', label: t('Center') },
@@ -457,6 +462,7 @@ function showBrandProfileEditor(api, data = null) {
       header: { text: '', logo: true, ...(base?.header || {}) },
       footer: { text: '', pageNumbers: true, ...(base?.footer || {}) },
       cover: base?.cover || 'standard',
+      contents: base?.contents || 'cover',
       html: { css: '', colorScheme: 'light', ...(base?.html || {}) },
       watermark: { enabled: false, position: 'bottom-right', opacity: 0.6, ...(base?.watermark || {}) },
       annotations: { custom: false, ...BRAND_DEFAULT_ANNOTATION_COLORS, ...(base?.annotations || {}) },
@@ -615,6 +621,8 @@ function showBrandProfileEditor(api, data = null) {
     // Layout
     const cover = brandSelect(draft.cover, BRAND_COVER_STYLES, { 'aria-label': t('Cover style') });
     cover.addEventListener('change', () => { draft.cover = cover.value; });
+    const contents = brandSelect(draft.contents, BRAND_CONTENTS_PLACEMENTS, { 'aria-label': t('Contents') });
+    contents.addEventListener('change', () => { draft.contents = contents.value; });
     const scheme = brandSelect(draft.html.colorScheme, [
       { value: 'light', label: t('Always light') },
       { value: 'auto', label: t('Follow light or dark mode') },
@@ -810,6 +818,7 @@ function showBrandProfileEditor(api, data = null) {
         fontList),
       settingsCard(t('Layout'),
         settingRow(t('Cover style'), t('The title page of PDF, Word and PowerPoint, the top of HTML pages and the GIF title card.'), cover),
+        settingRow(t('Contents'), t('Where the PDF’s table of contents goes. On the cover, a contents list too long for it still gets its own page.'), contents),
         settingRow(t('HTML color scheme'), t('Brand colors are usually picked for light pages.'), scheme)),
       settingsCard(t('Screenshots'),
         settingRow(t('Alignment'), t('Where screenshots and flowcharts narrower than the page sit in PDF, Word and HTML.'), imageAlign),

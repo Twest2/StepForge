@@ -163,7 +163,7 @@ test('exports: a main-visual flowchart replaces the screenshot; a block flowchar
   assert.equal((html.match(/data:image\/png;base64/g) || []).length, 2);
   assert.match(html, /alt="Flowchart for step 2/);
   const md = fs.readFileSync(runExport('markdown', ast, out).file, 'utf8');
-  assert.match(md, /-flowchart\.png\)/);
+  assert.match(md, /-flowchart\.png" alt="Flowchart for step 2[^"]*" width="\d+">/);
   for (const format of ['pdf', 'docx', 'json']) assert.ok(fs.statSync(runExport(format, ast, out).file).size > 0, format);
   // PowerPoint: the block flowchart is on its step's slide.
   assert.equal(runExport('pptx', ast, out).imageCount, 2);
@@ -184,7 +184,7 @@ test('a flowchart block goes where it is set, like a text block (after the scree
     const at = (text, needle) => text.indexOf(needle);
     return {
       html: [at(html, 'alt="Screenshot'), at(html, 'Describe it.'), at(html, 'alt="Flowchart'), at(html, '<h2>Open the site')],
-      md: [at(md, '![Screenshot'), at(md, 'Describe it.'), at(md, '![Flowchart'), at(md, '## 1. Open the site')],
+      md: [at(md, 'Screenshot for step'), at(md, 'Describe it.'), at(md, 'Flowchart for step'), at(md, '## 1. Open the site')],
     };
   };
   const after = await orderIn(null);
@@ -257,7 +257,8 @@ test('publishing: a step with a screenshot and a flowchart block uploads both, u
   fs.mkdirSync(wikiOut);
   const wiki = require('../../app/wikijs').pageFromExport(runExport('wikijs', ast, wikiOut, { assetFolder: 'guides/accounts' }).file, 'guides/accounts');
   assert.deepEqual(wiki.assets.map((a) => a.name).sort(), ['step-001-flowchart.png', 'step-001.png']);
-  assert.match(wiki.content, /\(\/guides\/accounts\/step-001\.png\)[\s\S]*\(\/guides\/accounts\/step-001-flowchart\.png\)/);
+  // Images keep Wiki.js's =WIDTHx size through the renaming.
+  assert.match(wiki.content, /\(\/guides\/accounts\/step-001\.png[ )][\s\S]*\(\/guides\/accounts\/step-001-flowchart\.png =\d+x\)/);
   const confOut = path.join(dir, 'confluence');
   fs.mkdirSync(confOut);
   const conf = require('../../app/confluence').pageFromExport(path.dirname(runExport('confluence', ast, confOut, { apiFiles: true }).apiPage));

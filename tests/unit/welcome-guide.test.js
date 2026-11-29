@@ -75,7 +75,8 @@ test('the welcome guide exports (PDF, Word, Markdown)', async (t) => {
   }
   const md = fs.readFileSync(runExport('markdown', ast, path.join(root, 'md2'), {}).file, 'utf8');
   assert.match(md, /```bash\ngit clone/);
-  assert.equal(md.match(/!\[[^\]]*\]\(steps-[^)]+\)/g).length, 5);
+  // Wide screenshots are capped at 800px with <img width>.
+  assert.equal(md.match(/(!\[[^\]]*\]\(|<img src=")steps-[^)"]+/g).length, 5);
 });
 
 test('only a new library gets it, and only once', (t) => {

@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { buildRenderAst } = require('../../core/renderast');
+const { exportWikiJs } = require('../../exporters/wikijs');
 const { exportMarkdown, OPTION_INFO, markdownTarget } = require('../../exporters/markdown');
 const { mdxSafe } = require('../../exporters/markdown-guide');
 const { TemplateManager } = require('../../core/templates');
@@ -28,9 +29,9 @@ function exportAs(t, options) {
 test('Write for: a dropdown of the five targets, Standard Markdown by default', () => {
   assert.deepEqual(OPTION_INFO.target.choices.map((c) => c.value), ['standard', 'github', 'obsidian', 'azure', 'mkdocs', 'docusaurus']);
   assert.equal(OPTION_INFO.target.group, 'Compatibility');
-  // The width only shows for Azure DevOps.
+  // The width only shows where it's written: Standard and Azure DevOps.
   assert.equal(OPTION_INFO.imageMaxWidth.dependsOn, 'target');
-  assert.equal(OPTION_INFO.imageMaxWidth.dependsOnValue, 'azure');
+  assert.deepEqual(OPTION_INFO.imageMaxWidth.dependsOnValue, ['standard', 'azure']);
   assert.equal(OPTION_INFO.githubAlerts, undefined);
   assert.equal(OPTION_INFO.azureWiki, undefined);
 });
@@ -57,12 +58,29 @@ test('Obsidian writes the alerts Obsidian shows as callouts, with screenshots be
   assert.match(md, /!\[[^\]]*\]\(steps-[^)]+\.png\)/);
 });
 
-test('Azure DevOps sizes screenshots with =WIDTHx, only when a width is set', (t) => {
-  assert.match(exportAs(t, { target: 'azure', imageMaxWidth: 600 }).md, /!\[[^\]]*\]\(steps-[^)]+\.png =600x\)/);
-  assert.match(exportAs(t, { azureWiki: true, imageMaxWidth: 400 }).md, / =400x\)/);
-  assert.doesNotMatch(exportAs(t, { target: 'azure' }).md, / =\d+x\)/);
+test('Azure DevOps sizes screenshots with =WIDTHx, never wider than they are, 0 for their own size', (t) => {
+  // The fixture's screenshots are 320px wide.
+  assert.match(exportAs(t, { target: 'azure', imageMaxWidth: 200 }).md, /!\[[^\]]*\]\(steps-[^)]+\.png =200x\)/);
+  assert.match(exportAs(t, { azureWiki: true, imageMaxWidth: 150 }).md, / =150x\)/);
+  assert.doesNotMatch(exportAs(t, { target: 'azure' }).md, / =\d+x\)/, '800 by default, wider than the screenshots');
+  assert.doesNotMatch(exportAs(t, { target: 'azure', imageMaxWidth: 0 }).md, / =\d+x\)/);
   // Other targets ignore a leftover width.
-  assert.doesNotMatch(exportAs(t, { target: 'mkdocs', imageMaxWidth: 600 }).md, / =\d+x\)/);
+  assert.doesNotMatch(exportAs(t, { target: 'mkdocs', imageMaxWidth: 200 }).md, / =\d+x\)|<img src="steps-/);
+});
+
+test('Standard Markdown caps wide screenshots with <img width>', (t) => {
+  assert.match(exportAs(t, { imageMaxWidth: 200 }).md, /<img src="steps-[^"]+\.png" alt="[^"]*" width="200">/);
+  assert.match(exportAs(t, {}).md, /!\[[^\]]*\]\(steps-[^)]+\.png\)/);
+});
+
+test('Wiki.js caps wide screenshots with =WIDTHx', (t) => {
+  const root = makeTmpDir('mdwikiwidth');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const ast = buildRenderAst(store, guide.guideId);
+  const md = (options) => fs.readFileSync(exportWikiJs(ast, path.join(root, 'out'), options).file, 'utf8');
+  assert.match(md({ imageMaxWidth: 200 }), /!\[[^\]]*\]\(steps-[^)]+\.png =200x\)/);
+  assert.doesNotMatch(md({}), / =\d+x\)/);
 });
 
 test('MkDocs: title front matter and !!! admonitions with an indented body', (t) => {

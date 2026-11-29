@@ -18,6 +18,7 @@ const WIKIJS_TEMPLATE = {
   includeImages: true,
   assetFolder: '',
   frontMatter: false,
+  imageMaxWidth: 800,
 };
 
 const OPTION_INFO = {
@@ -29,6 +30,7 @@ const OPTION_INFO = {
     hint: 'Where you will upload the screenshots in Wiki.js. Leave empty to keep links relative to the page.',
   },
   frontMatter: { label: 'Add page metadata', hint: 'For wikis synced from Git storage.' },
+  imageMaxWidth: { label: 'Maximum screenshot width', unit: 'px', min: 0, step: 10, hint: '0 keeps each screenshot at its own size.' },
 };
 
 function yamlString(value) {
@@ -74,6 +76,7 @@ function exportWikiJs(ast, outDir, template = {}) {
       : (relPath) => relPath,
     // Wiki.js can be set to strip HTML, so the logo and banner are Markdown images.
     brandHtml: false,
+    imageSize: 'imsize',
   });
   // Publishing sends the description on its own, as the page's description.
   return { ...result, description: pageDescription(ast) };

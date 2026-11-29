@@ -160,7 +160,8 @@ function pageFromExport(file, assetFolder) {
     if (!fs.statSync(full).isDirectory()) continue;
     for (const image of fs.readdirSync(full).filter((name) => /^\d{3}-.*\.png$/.test(name)).sort()) {
       const name = publishedImageName(image, used);
-      content = content.split(`(${folder}/${image})`).join(`(${folder}/${name})`);
+      // No closing bracket: a sized image goes on with " =800x)".
+      content = content.split(`(${folder}/${image}`).join(`(${folder}/${name}`);
       assets.push({ name, data: fs.readFileSync(path.join(full, image)) });
     }
     for (const image of fs.readdirSync(full).filter((name) => /^brand-(logo|banner)\.png$/.test(name)).sort()) {

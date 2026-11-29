@@ -209,8 +209,8 @@ test('PDF Contents: each entry is a clickable link to its step\'s page', (t) => 
   const buf = fs.readFileSync(exportPdf(ast, path.join(root, 'out')).file);
 
   const bookmarks = bookmarkPages(buf); // one per step, in document order
-  const tocTargets = tocLinkTargets(buf, 1); // page 0 = cover, page 1 = Contents
-  const tocPage = pageContents(buf)[1];
+  const tocTargets = tocLinkTargets(buf, 0); // a short Contents fits on the cover page
+  const tocPage = pageContents(buf)[0];
   const blueTocLines = [...tocPage.matchAll(/BT \/F1 10\.5 Tf 0\.145 0\.388 0\.922 rg 1 0 0 1 [\d.]+ [\d.]+ Tm \(([^)]*)\) Tj ET/g)]
     .map((m) => m[1]);
 

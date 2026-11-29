@@ -394,6 +394,8 @@ body { margin: 0; padding: 16pt 0; font-family: ${fontCss(null)}; }
 .header { position: absolute; left: ${pts(layout.left)}; right: ${pts(layout.right)}; top: ${pts(layout.header)}; }
 .footer { position: absolute; left: ${pts(layout.left)}; right: ${pts(layout.right)}; bottom: ${pts(layout.footer)}; }
 .p > div { overflow-wrap: break-word; }
+/* Word keeps every space in a run (indented code, repeated spaces); lines still wrap. */
+.p span { white-space: pre-wrap; }
 a { color: inherit; text-decoration: none; }
 .tabs { display: flex; align-items: baseline; }
 .tabs > .leader { flex: 1; }

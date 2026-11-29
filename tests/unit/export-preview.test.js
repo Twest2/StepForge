@@ -235,3 +235,18 @@ test('callout syntax inside a code block stays as written in the Markdown previe
   assert.match(page, /<code class="language-markdown">!!! warning &quot;Example&quot;\n    Shown as code\.\n\n!\[x\]\(a\.png =800x\)\n<\/code>/);
   assert.match(page, /<code>:::note\nAlso code\.\n:::\n<\/code>/);
 });
+
+test('the Word preview keeps code indentation and repeated spaces', (t) => {
+  const root = makeTmpDir('previewcode');
+  t.after(() => rmrf(root));
+  const { GuideStore } = require('../../core/store');
+  const { buildRenderAst } = require('../../core/renderast');
+  const { exportDocx } = require('../../exporters/docx');
+  const store = new GuideStore(path.join(root, 'data'));
+  const guide = store.createGuide({ title: 'Code' });
+  store.addStep(guide.guideId, { kind: 'content', title: 'Run it', codeBlocks: [{ id: 'c1', language: 'python', code: 'if ready:\n    run()   # note' }] });
+  previewView(exportDocx(buildRenderAst(store, guide.guideId), path.join(root, 'w'), {}).file);
+  const page = fs.readFileSync(path.join(root, 'w', 'preview-document.html'), 'utf8');
+  assert.match(page.replace(/<br>/g, '\n').replace(/<[^>]+>/g, ''), /if ready:\n    run\(\)   # note/, 'the runs keep their spaces');
+  assert.match(page, /\.p span \{ white-space: pre-wrap; \}/, 'and the page shows them');
+});

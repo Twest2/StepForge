@@ -192,7 +192,7 @@ test('main process never grants blanket permissions again', () => {
   assert.doesNotMatch(src, /setPermissionCheckHandler\(\(\)\s*=>\s*true\)/);
   assert.doesNotMatch(src, /cb\(true\)\)/);
   assert.match(src, /security\.permissionAllowed/);
-  assert.match(src, /installWindowSecurity\(mainWindow, 'main'\)/);
+  assert.match(src, /installWindowSecurity\(mainWindow, 'main'[,)]/);
 });
 
 test('no generic shell path channels remain on the bridge', () => {

@@ -269,15 +269,17 @@ class ProducedFiles {
 
 /**
  * Attach the navigation/popup policy to a BrowserWindow. `page` names the
- * app page this window is allowed to display (key of APP_PAGES).
+ * app page this window is allowed to display (key of APP_PAGES);
+ * `allowFrame(url)` lets frames inside it load more (the export preview).
  */
-function installWindowSecurity(win, page) {
+function installWindowSecurity(win, page, { allowFrame = null } = {}) {
   const contents = win.webContents;
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-navigate', (event, url) => {
     if (!navigationAllowed(url, page)) event.preventDefault();
   });
   contents.on('will-frame-navigate', (details) => {
+    if (!details.isMainFrame && allowFrame?.(details.url)) return;
     if (!navigationAllowed(details.url, page) && typeof details.preventDefault === 'function') {
       details.preventDefault();
     }

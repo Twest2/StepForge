@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { runExportInWorker } = require('../../app/export-runner');
+const { runExportInWorker, runPreviewInWorker } = require('../../app/export-runner');
 const { buildRenderAst } = require('../../core/renderast');
 const { runExport } = require('../../exporters');
 const { buildFixtureGuide } = require('./fixture-guide');
@@ -109,4 +109,16 @@ test('background HTML previews apply the chosen brand with expanded header text'
   const html = fs.readFileSync(result.file, 'utf8');
   assert.match(html, /Company AcmeSync/);
   assert.match(html, /#123456/i);
+});
+
+test('previews share one helper process, one job at a time, and a failed job does not stop the next', async (t) => {
+  const root = makeTmpDir('previewworker');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const job = (format, outDir) => runPreviewInWorker({ dataDir: store.root, guideId: guide.guideId, format, options: {}, outDir: path.join(root, outDir), globals: {}, maxSteps: 2 });
+  const [pdf, md, bad] = await Promise.allSettled([job('pdf', 'a'), job('markdown', 'b'), job('nope', 'c')]);
+  assert.ok(fs.existsSync(pdf.value.file));
+  assert.ok(fs.existsSync(md.value.file));
+  assert.equal(bad.status, 'rejected');
+  assert.ok(fs.existsSync((await job('html-simple', 'd')).file), 'still running after a failed job');
 });

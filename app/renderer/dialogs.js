@@ -1526,7 +1526,8 @@ function showExportDialog({
   onChooseDir,
   onCheckDir,
   onExport,
-  onPreview,
+  onPreview,           // async ({ format, options, brandProfileId }) => { file, view, steps }: the live preview
+  onOpenFile,          // (file) => open a preview file in its own app
   onLoadDefaults,      // async (format) => exporter DEFAULT_TEMPLATE
   onLoadTemplate,      // async (format, name) => saved options
   onSaveTemplate,      // async (format, name, options)
@@ -1594,6 +1595,7 @@ function showExportDialog({
     function optionControl(key, defVal, value, info) {
       const set = (v) => {
         current[key] = v;
+        schedulePreview();
         // Options that only apply when this one is set show or hide with it.
         if (Object.values(formatInfo(formatSelect.value).options || {}).some((o) => o.dependsOn === key)) renderOptions();
       };
@@ -1695,6 +1697,7 @@ function showExportDialog({
       current = restore && memory.options[format] ? { ...memory.options[format] } : { ...saved };
       optionsFormat = format;
       renderOptions();
+      schedulePreview(0);
     }
 
     function refreshTemplates(list = templatesByFormat[formatSelect.value] || []) {
@@ -1771,6 +1774,7 @@ function showExportDialog({
     const remember = () => {
       if (rememberedOnClose) return;
       rememberedOnClose = true;
+      clearTimeout(previewTimer);
       keepFormatChoices();
       onRemember?.({ format: shownFormat, templates: { ...memory.templates }, options: { ...memory.options } });
     };
@@ -1832,7 +1836,72 @@ function showExportDialog({
       return Boolean(chosen);
     };
 
-    const body = el('div.export-dialog', {},
+    // Live preview: the first few steps, exported again shortly after each
+    // change, one export at a time.
+    const previewHost = el('div.export-preview-frame');
+    const previewStatus = el('span.muted', { role: 'status', 'aria-live': 'polite' });
+    let previewFile = null;
+    const openPreviewBtn = el('button', { type: 'button', disabled: true,
+      onClick: () => { if (previewFile) onOpenFile?.(previewFile); } }, t('Open in its own app'));
+    const previewPane = el('section.export-preview', { 'aria-label': t('Preview') },
+      el('div.export-preview-bar', {}, el('strong', {}, t('Preview')), previewStatus, openPreviewBtn),
+      previewHost);
+    let previewTimer = null;
+    let previewBusy = false;
+    let previewAgain = false;
+    let previewKey = '';
+    // Typing waits a moment; opening the dialog or picking a format or template doesn't.
+    function schedulePreview(delay = 400) {
+      if (typeof onPreview !== 'function') return;
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(runPreview, delay);
+    }
+    // Each format's last preview, shown again at once when nothing about it changed.
+    const previewByFormat = new Map(); // format -> { key, result }
+    async function runPreview() {
+      if (rememberedOnClose) return;
+      if (previewBusy) { previewAgain = true; return; }
+      // Wait for the format's options, and for numbers that make sense.
+      if (optionsFormat !== formatSelect.value || !optionInputs.every((input) => input.checkValidity?.() !== false)) return;
+      const request = { format: formatSelect.value, options: effectiveOptions(), brandProfileId: branding ? brandChoice.value : undefined };
+      const key = JSON.stringify(request);
+      if (key === previewKey) return;
+      const kept = previewByFormat.get(request.format);
+      if (kept?.key === key) { showPreview(kept.result); previewKey = key; return; }
+      previewBusy = true;
+      previewStatus.textContent = t('Updating…');
+      try {
+        const result = await onPreview(request);
+        showPreview(result);
+        previewKey = key;
+        previewByFormat.set(request.format, { key, result });
+      } catch {
+        previewStatus.textContent = t('The preview could not be made.');
+      } finally {
+        previewBusy = false;
+        if (previewAgain) { previewAgain = false; void runPreview(); }
+      }
+    }
+    function showPreview(result) {
+      previewFile = result?.file || null;
+      openPreviewBtn.disabled = !previewFile;
+      previewStatus.textContent = result?.steps ? tn(result.steps, 'First step', 'First {count} steps') : '';
+      const view = result?.view;
+      if (!view) {
+        previewHost.replaceChildren(el('p.muted.export-preview-none', {}, t('This format can’t be shown here. Open it in its own app to check it.')));
+        return;
+      }
+      // The new frame stays hidden until it has loaded, so the old one doesn't flash white.
+      const frame = el('iframe', { className: view.kind, title: t('Preview'), src: view.url });
+      // The PDF viewer can't run in a sandbox; pages keep the scripts their CSP allows but not this window's origin.
+      if (view.kind !== 'pdf') frame.setAttribute('sandbox', view.kind === 'html' ? 'allow-scripts' : '');
+      frame.style.visibility = 'hidden';
+      const old = [...previewHost.children];
+      frame.addEventListener('load', () => { frame.style.visibility = ''; old.forEach((node) => node.remove()); }, { once: true });
+      previewHost.append(frame);
+    }
+
+    const settingsColumn = el('div.export-dialog', {},
       qualityPanel(quality, (finding) => { finish(false); onShowFinding?.(finding); }),
       labeledRow(t('Format'), el('div.export-format', {}, formatSelect, formatDesc, publishInsteadNote)),
       labeledRow(t('Template'), el('div.row', {}, templateSelect, saveTplBtn, manageBtn)),
@@ -1845,6 +1914,7 @@ function showExportDialog({
       el('fieldset', {}, el('legend', {}, t('Options')), optionsHost),
       publishBox,
     );
+    const body = el('div.export-layout', {}, settingsColumn, previewPane);
 
     const payload = () => ({
       format: formatSelect.value,
@@ -1856,17 +1926,6 @@ function showExportDialog({
     });
 
     const cancelBtn = el('button', { onClick: () => requestDismiss() }, t('Cancel'));
-    const previewBtn = el('button', {
-      onClick: async () => {
-        if (typeof onPreview !== 'function' || !validOptions()) return;
-        setButtonLoading(previewBtn, true, t('Preview'));
-        try {
-          await onPreview(payload()); // keep dialog open so settings can be tweaked
-        } finally {
-          setButtonLoading(previewBtn, false);
-        }
-      },
-    }, t('Preview'));
     const exportBtn = el('button.primary', {
       onClick: async () => {
         if (typeof onExport !== 'function' || !validOptions()) return;
@@ -1875,7 +1934,6 @@ function showExportDialog({
         const usable = outDir && (typeof onCheckDir !== 'function' || await onCheckDir(outDir).catch(() => false));
         if (!usable && typeof onChooseDir === 'function' && !(await chooseOutDir())) return;
         cancelBtn.disabled = true;
-        previewBtn.disabled = true;
         setButtonLoading(exportBtn, true, t('Exporting…'));
         try {
           const ok = await onExport(payload());
@@ -1885,7 +1943,6 @@ function showExportDialog({
           }
         } finally {
           cancelBtn.disabled = false;
-          previewBtn.disabled = false;
           setButtonLoading(exportBtn, false);
           refreshPublish();
         }
@@ -1893,15 +1950,16 @@ function showExportDialog({
     }, t('Export'));
     refreshPublish();
 
-    const { close, requestDismiss } = openModal({
+    const { close, requestDismiss, node: modalNode } = openModal({
       title: t('Export'),
       body,
-      footer: [cancelBtn, previewBtn, exportBtn],
+      footer: [cancelBtn, exportBtn],
       wide: true,
       // No discard prompt: ×, Esc and Cancel close the dialog, and what was
       // changed is kept for next time rather than thrown away.
       onClose: () => { remember(); resolve(false); },
     });
+    modalNode.classList.add('export-modal');
   });
 }
 

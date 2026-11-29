@@ -41,4 +41,49 @@ function runExportInWorker({ dataDir, guideId, format, options, outDir, globals,
   });
 }
 
-module.exports = { runExportInWorker };
+/**
+ * Export previews in one helper process that stays running between them
+ * (core/export-worker.js keeps the decoded screenshots), one job at a time.
+ * It ends after a minute without work.
+ */
+let previewWorker = null;
+let previewQueue = Promise.resolve();
+const PREVIEW_IDLE_MS = 60 * 1000;
+
+function runPreviewInWorker(job) {
+  const run = () => new Promise((resolve, reject) => {
+    if (!previewWorker) {
+      const worker = fork(WORKER_PATH, [], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+      worker.on('exit', () => { if (previewWorker?.worker === worker) previewWorker = null; });
+      worker.on('error', () => { if (previewWorker?.worker === worker) previewWorker = null; });
+      previewWorker = { worker, idle: null };
+    }
+    const current = previewWorker;
+    clearTimeout(current.idle);
+    const done = (fn, value) => {
+      current.worker.removeListener('message', onMessage);
+      current.worker.removeListener('exit', onExit);
+      // Waiting for work never keeps StepForge (or a test run) from ending.
+      current.worker.unref();
+      current.worker.channel?.unref?.();
+      current.idle = setTimeout(() => current.worker.kill(), PREVIEW_IDLE_MS);
+      current.idle.unref?.();
+      fn(value);
+    };
+    const onMessage = (msg) => {
+      if (msg && msg.ok) done(resolve, msg.result);
+      else done(reject, new Error((msg && msg.error) || t('Export worker failed.')));
+    };
+    const onExit = (code) => done(reject, new Error(t('Export worker exited unexpectedly (code {code}).', { code })));
+    current.worker.ref();
+    current.worker.channel?.ref?.();
+    current.worker.on('message', onMessage);
+    current.worker.once('exit', onExit);
+    current.worker.send({ ...job, task: 'export', keepAlive: true });
+  });
+  const result = previewQueue.then(run, run);
+  previewQueue = result.catch(() => {});
+  return result;
+}
+
+module.exports = { runExportInWorker, runPreviewInWorker };

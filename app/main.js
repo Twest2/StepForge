@@ -45,6 +45,8 @@ const { BrandingStore, brandTemplateDefaults, checkFileSize, cssFromFile, profil
 const { MAX_REQUEST_CHARS: MAX_BRAND_CSS_REQUEST_CHARS } = require('../core/ai-brand-css');
 const { buildSampleAst } = require('../core/branding-sample');
 const { setImageCodec, rasterToPng, sniffImageFormat, readImageSize, optimizeScreenshot, imagePreviewUrl } = require('../core/image-format');
+const { previewView, previewFrameAllowed } = require('../core/export-preview');
+const { markdownTarget } = require('../exporters/markdown');
 const { optimizeGuideImages, convertStepsToWebp } = require('../core/image-optimize');
 const { decodePng, encodePng } = require('../core/png');
 const { renderAnnotations, applyFocusedView } = require('../core/raster');
@@ -54,7 +56,7 @@ const { AI_TARGETS } = require('../core/text-intel');
 const { agentChangesSince, agentChangesStamp } = require('../core/agent-changes');
 const { runExport, EXPORTERS, FORMAT_INFO, FORMAT_ORDER } = require('../exporters');
 const { preferSmallerImages } = require('../exporters/clipboard');
-const { runExportInWorker } = require('./export-runner');
+const { runExportInWorker, runPreviewInWorker } = require('./export-runner');
 const { exportGuideArchive, importGuideArchive, saveLinkedGuide, archiveArgument } = require('../core/archive');
 const {
   createSnapshot, listSnapshots, restoreSnapshot, autoSnapshotIfDue, convertZipSnapshots, compareSnapshot, snapshotFile,
@@ -384,12 +386,15 @@ function createWindow() {
       // list and capture bar appear "stuck" even though steps are saved. Keep
       // the renderer live so the UI updates in real time while recording.
       backgroundThrottling: false,
+      // Chromium's PDF viewer, for the Export dialog's preview. Plugins are otherwise unused.
+      plugins: true,
     },
   });
   // The main window may only ever display our index.html: all navigation
   // away from it and every popup is denied, so no other document can run
   // with this window's preload bridge.
-  security.installWindowSecurity(mainWindow, 'main');
+  // The Export dialog's preview frame shows files from the preview folders.
+  security.installWindowSecurity(mainWindow, 'main', { allowFrame: (url) => previewFrameAllowed(url, store.tempDir) });
   // A reload closes Settings without saying so.
   mainWindow.webContents.on('did-start-loading', () => { settingsOpen = false; });
   mainWindow.webContents.on('before-input-event', (event, input) => {
@@ -2082,17 +2087,24 @@ function setupIpc() {
   });
   h('export:preview', async ({ guideId, format, options, brandProfileId }) => {
     const previewDir = path.join(store.tempDir, `preview-${guideId}-${format}`);
+    const maxSteps = settings.get('exports.previewStepCount') || 3;
+    // Wiki.js links to its asset folder; the preview shows the images beside the page.
+    if (format === 'wikijs' && options) options = { ...options, assetFolder: '' };
     fs.rmSync(previewDir, { recursive: true, force: true });
-    const result = await runExportInWorker({ language: uiLanguage(), dataDir: store.root, guideId, format, outDir: previewDir, options: options || {},
+    const exportAs = (fmt, opts, outDir) => runPreviewInWorker({ language: uiLanguage(), dataDir: store.root, guideId, format: fmt, outDir, options: opts || {},
       globals: settings.getGlobalPlaceholders(),
-      maxSteps: settings.get('exports.previewStepCount') || 3,
+      maxSteps,
       codeStyle: exportCodeStyle(), reviewDays: exportReviewDays(),
       branding: exportBranding(brandProfileId),
     });
+    const result = await exportAs(format, options, previewDir);
     // Folder-style exports (image bundle, Confluence) preview as their folder.
     const target = result.previewFile || result.file;
     producedFiles.add(target);
-    return { ok: true, file: target, fileUrl: pathToFileURL(target).href };
+    const steps = Math.min(maxSteps, store.listSteps(guideId).size);
+    return { ok: true, file: target, fileUrl: pathToFileURL(target).href, steps,
+      // Confluence's folder holds the Word file its import reads; that's what the preview draws.
+      view: previewView(format === 'confluence' ? result.file : target, { format, site: format === 'wikijs' ? 'wikijs' : markdownTarget(options || {}) }) };
   }, {
     validate: (a) => c.id(a.guideId) && validFormat(a.format)
       && (a.options === undefined || security.isPlainArgs(a.options)) && validBrandChoice(a.brandProfileId),

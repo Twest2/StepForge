@@ -350,6 +350,14 @@ the screenshots, and updates the same page when you publish again. The Export
 dialog points you there when you pick either format. See
 [Publish to Confluence](CONFLUENCE.md) and [Publish to Wiki.js](WIKIJS.md).
 
+**Preview.** The right side of the Export dialog shows the first few steps
+as they will look, and updates a moment after you change an option. Word and
+PowerPoint are drawn page by page and slide by slide from the real file,
+Confluence as the page its import makes, and Markdown and Wiki.js in the style of
+the site they're written for. Brand profiles and placeholders show as they will
+in the export. **Open in its own app** opens the real file. Change how many
+steps it shows in Settings → Exports → Preview step count.
+
 **Templates.** Each format has options such as page size (A3, A4, A5, US
 Letter, US Legal or Tabloid for PDF), margins, table of contents and
 screenshot size. Save the ones you like as a template so every guide exports

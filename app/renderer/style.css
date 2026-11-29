@@ -1515,7 +1515,10 @@ fieldset legend {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* Toasts never block what's under them (the Export dialog's Export button sits there); only their buttons take clicks. */
+  pointer-events: none;
 }
+.toast-action { pointer-events: auto; }
 .toast {
   max-width: 360px;
   padding: 10px 14px;
@@ -1709,6 +1712,41 @@ fieldset legend {
 .blocks-list .block-card input { width: 100%; }
 .blocks-list .block-card { gap: 6px; }
 .export-options { display: flex; flex-direction: column; padding: 0 4px; }
+/* Export: settings on the left, the live preview on the right. */
+.modal.export-modal { width: min(1440px, 96vw); height: 92vh; max-height: 92vh; }
+.modal.export-modal .body { padding: 0; overflow: hidden; flex: 1; min-height: 0; }
+.export-layout { display: grid; grid-template-columns: minmax(340px, 440px) minmax(0, 1fr); flex: 1; min-height: 0; }
+.export-layout > .export-dialog { overflow-y: auto; padding: 16px 18px; border-right: 1px solid var(--border); }
+.export-preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
+.export-preview-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.export-preview-bar button { margin-left: auto; }
+.export-preview-frame { position: relative; flex: 1; min-height: 0; }
+.export-preview-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.export-preview-frame { overflow: hidden; }
+/* Chromium's PDF viewer draws a dark edge around the pages; the frame is a little bigger than its box so the edge (and its scrollbar; the wheel still scrolls) is cut off. */
+.export-preview-frame iframe.pdf { inset: -5px -21px -5px -5px; width: calc(100% + 26px); height: calc(100% + 10px); }
+.export-preview-none { padding: 24px; margin: 0; }
+/* The settings column is narrow: labels go above their controls, and the
+   Options box gives up its frame, so nothing is squeezed side by side. */
+.export-layout > .export-dialog { gap: 16px; }
+.export-layout .export-dialog > .form-row { flex-direction: column; align-items: stretch; gap: 6px; margin: 0; }
+.export-layout .export-dialog > .form-row > label:first-child { width: auto; font-size: 12px; font-weight: 650; }
+.export-layout .export-dialog > .form-row .row { flex-wrap: wrap; }
+.export-layout .export-dialog > .form-row .row > span.muted { flex-basis: 100%; }
+.export-layout .export-dialog > .form-row .row > select, .export-layout .export-dialog > .form-row .row > input { flex: 1 1 160px; min-width: 0; width: auto; }
+.export-layout .export-dialog > .form-row > .export-format > select { width: 100%; }
+.export-layout .export-dialog > fieldset:not(.export-publish) { border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 8px 0 0; background: none; }
+.export-layout .export-dialog > fieldset:not(.export-publish) > legend { padding: 0 8px 0 0; }
+.export-layout .export-options { padding: 0; }
+/* Choices, text and longer fields get the full width under their label; switches, numbers and colors stay beside it. */
+.export-layout .export-options .setting-row:has(select, textarea, input[type="text"]) { flex-direction: column; align-items: stretch; gap: 8px; }
+.export-layout .export-options .setting-row:has(select, textarea, input[type="text"]) .setting-control { max-width: none; justify-content: stretch; }
+.export-layout .export-options .setting-row:has(select, textarea, input[type="text"]) .setting-control > * { flex: 1; width: 100%; }
+@media (max-width: 860px) {
+  .export-layout { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .export-layout > .export-dialog { overflow: visible; border-right: 0; }
+  .export-preview { min-height: 60vh; }
+}
 .export-options .setting-row { padding: 9px 0; }
 .export-options .setting-control { flex: none; max-width: 55%; }
 .export-options .setting-control input[type="number"] { width: 90px; }

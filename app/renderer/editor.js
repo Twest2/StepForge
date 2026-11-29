@@ -4811,11 +4811,12 @@ class GuideEditor {
       },
       onPreview: async ({ format, options, brandProfileId }) => {
         const preview = await api.export.preview({ guideId: this.guideId, format, options, brandProfileId });
-        if (preview && preview.file) {
-          await api.shell.openProduced({ target: preview.file }); // open in default viewer
-          this.onToast(t('Preview opened (first steps only).'));
-        }
-        return true;
+        if (!preview?.ok) throw new Error(preview?.reason || 'preview failed');
+        return preview;
+      },
+      onOpenFile: async (file) => {
+        await api.shell.openProduced({ target: file }); // open in default viewer
+        this.onToast(t('Preview opened (first steps only).'));
       },
       onExport: async ({ format, options, outDir, publish, brandProfileId }) => {
         const result = await api.export.run({ guideId: this.guideId, format, options, outDir, brandProfileId });

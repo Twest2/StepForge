@@ -63,9 +63,9 @@ const SHADOW = '<a:effectLst><a:outerShdw blurRad="76200" dist="19050" dir="5400
  * (+mj-lt) or body (+mn-lt) font. `link` is { id } for a web link (a
  * hyperlink relationship) or { id, slide: true } to jump to another slide.
  */
-function run(text, { size = 18, bold = false, italic = false, strike = false, underline = false, color = 'scheme:tx1', font = '+mn-lt', lang = 'en-US', link = null } = {}) {
+function run(text, { size = 18, bold = false, italic = false, strike = false, underline = null, color = 'scheme:tx1', font = '+mn-lt', lang = 'en-US', link = null } = {}) {
   const t = String(text ?? '');
-  const attrs = `${italic ? ' i="1"' : ''}${underline || link ? ' u="sng"' : ''}${strike ? ' strike="sngStrike"' : ''}`;
+  const attrs = `${italic ? ' i="1"' : ''}${underline ?? link ? ' u="sng"' : ''}${strike ? ' strike="sngStrike"' : ''}`;
   const click = link ? `<a:hlinkClick r:id="${link.id}"${link.slide ? ' action="ppaction://hlinksldjump"' : ''}/>` : '';
   return `<a:r><a:rPr lang="${lang}" sz="${int(size * 100)}" b="${bold ? 1 : 0}"${attrs} dirty="0">${solidFill(color)}`
     + `<a:latin typeface="${escapeXml(font)}"/>${click}</a:rPr>`

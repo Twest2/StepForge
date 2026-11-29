@@ -222,9 +222,51 @@ test('invalid numeric export controls prevent preview and export', async () => {
   const e = openExport(u, { formats: [{ id: 'pdf', label: 'PDF', options: pdf.OPTION_INFO }],
     onLoadDefaults: async () => pdf.DEFAULT_TEMPLATE,
     onExport: async () => { calls++; return false; }, onPreview: async () => { calls++; } });
-  await new Promise(resolve => setImmediate(resolve));
+  // The first preview starts as soon as the options load; count what comes after.
+  await new Promise(resolve => setTimeout(resolve, 50));
+  calls = 0;
   const input = u.all(e.modal).find(n => n.tag === 'input' && n.type === 'number');
   input.reportValidity = () => false;
-  await e.button('Export').listeners.click(); await e.button('Preview').listeners.click();
+  input.checkValidity = () => false;
+  input.listeners.input();
+  await e.button('Export').listeners.click();
+  // The live preview waits for numbers that make sense too.
+  await new Promise(resolve => setTimeout(resolve, 500));
   assert.equal(calls, 0);
+});
+
+test('Export shows a live preview beside the options, and updates it after a change', async () => {
+  const pdf = require('../../exporters/pdf'); const u = ui(); const requests = []; const opened = [];
+  const view = { pdf: { kind: 'pdf', url: 'file:///tmp/preview-g-pdf/a.pdf' }, html: { kind: 'html', url: 'file:///tmp/preview-g-html/a.html' } };
+  const e = openExport(u, { formats: [{ id: 'pdf', label: 'PDF', options: pdf.OPTION_INFO }, { id: 'docx', label: 'Word' }, { id: 'html-simple', label: 'HTML' }],
+    onLoadDefaults: async () => pdf.DEFAULT_TEMPLATE,
+    onPreview: async (request) => {
+      requests.push(request);
+      const kind = request.format === 'pdf' ? 'pdf' : request.format === 'docx' ? null : 'html';
+      return { file: `/tmp/${request.format}`, view: kind && view[kind], steps: 3 };
+    },
+    onOpenFile: (file) => opened.push(file) });
+  const settle = () => new Promise(resolve => setTimeout(resolve, 500));
+  const frames = () => u.all(e.modal).filter(n => n.tag === 'iframe');
+  await settle();
+  assert.deepEqual(requests.map(r => r.format), ['pdf']);
+  assert.equal(frames()[0].src, view.pdf.url);
+  assert.equal(frames()[0].sandbox, undefined, 'the PDF viewer cannot run sandboxed');
+  assert.ok(u.all(e.modal).some(n => n.textContent === 'First 3 steps'));
+
+  // A changed option exports the preview again; nothing changed, nothing new.
+  const toc = u.all(e.modal).find(n => n.tag === 'input' && n.type === 'checkbox');
+  toc.checked = !toc.checked; toc.listeners.change();
+  await settle();
+  assert.equal(requests.length, 2);
+  assert.equal(Object.keys(requests[1].options).length, 1);
+
+  // HTML keeps its scripts in a sandbox; Word has no in-app view.
+  e.choose('html-simple'); await settle();
+  assert.equal(frames().at(-1).sandbox, 'allow-scripts');
+  e.choose('docx'); await settle();
+  assert.equal(frames().length, 0);
+  assert.ok(u.all(e.modal).some(n => /can’t be shown here/.test(n.textContent)));
+  e.button('Open in its own app').listeners.click();
+  assert.deepEqual(opened, ['/tmp/docx']);
 });

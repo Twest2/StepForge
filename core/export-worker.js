@@ -7,6 +7,12 @@ const crypto = require('node:crypto');
 const { prepareExportImages, getImageCodec } = require('./image-format');
 const { qualityFindings } = require('./quality');
 const { stepNumberMap } = require('./step-outline');
+const { prerenderSteps } = require('./render-pool');
+const { previewView } = require('./export-preview');
+
+// Exports that only write each step's PNG file, and ones that never encode one.
+const PNG_ONLY = new Set(['markdown', 'wikijs', 'json']);
+const NO_PNG = new Set(['pdf', 'gif', 'notion']);
 
 /**
  * Entry point for the export helper process (forked via
@@ -43,7 +49,7 @@ process.on('disconnect', () => process.exit(0));
 process.on('message', async (job) => {
   let payload;
   try {
-    const { dataDir, guideId, format, options, outDir, globals, maxSteps, onlyStepIds = null, codeStyle, reviewDays, branding, language, task = 'export', keepAlive = false } = job;
+    const { dataDir, guideId, format, options, outDir, globals, maxSteps, onlyStepIds = null, codeStyle, reviewDays, branding, language, task = 'export', keepAlive = false, preview = null } = job;
     if (!['export', 'quality', 'title'].includes(task)) throw new Error('Unknown render task.');
     const store = new GuideStore(dataDir);
     // Decode stored screenshots in the worker through the shared codec.
@@ -55,7 +61,13 @@ process.on('message', async (job) => {
       const steps = store.listSteps(guideId);
       result = qualityFindings(ast, stepNumberMap(store.getGuide(guideId).stepsOrder.map(id => steps.get(id)).filter(Boolean)));
     } else if (task === 'title') result = ast.guide.title;
-    else result = runExport(format, ast, outDir, options || {});
+    else {
+      // A failed pool leaves the images to the exporter, which draws them itself (and reports a real drawing error).
+      if (options?.includeImages !== false) ast.prerendered = await prerenderSteps(ast, { pixels: !PNG_ONLY.has(format), png: !NO_PNG.has(format) }).catch(() => null);
+      result = runExport(format, ast, outDir, options || {});
+      // Confluence's folder holds the Word file its import reads; that's what the preview draws.
+      if (preview) result = { ...result, view: previewView(format === 'confluence' ? result.file : (result.previewFile || result.file), preview) };
+    }
     payload = { ok: true, result };
   } catch (err) {
     payload = { ok: false, error: err && err.message ? err.message : String(err) };

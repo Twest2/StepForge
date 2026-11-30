@@ -122,3 +122,13 @@ test('previews share one helper process, one job at a time, and a failed job doe
   assert.equal(bad.status, 'rejected');
   assert.ok(fs.existsSync((await job('html-simple', 'd')).file), 'still running after a failed job');
 });
+
+test('previews come back with their preview page, built in the helper process', async (t) => {
+  const root = makeTmpDir('previewview');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const result = await runPreviewInWorker({ dataDir: store.root, guideId: guide.guideId, format: 'markdown', options: {},
+    outDir: path.join(root, 'out'), globals: {}, preview: { format: 'markdown', site: 'standard' } });
+  assert.equal(result.view.kind, 'html');
+  assert.match(fs.readFileSync(new URL(result.view.url.split('?')[0]), 'utf8'), /<img src="data:image\/png;base64,/);
+});

@@ -27,6 +27,10 @@ function imagesDirName(ast) {
  * Render every image step to an annotated PNG inside outDir/<steps-slug>/.
  * Returns Map stepId -> { relPath, width, height }.
  */
+// Rasters drawn ahead on worker threads (core/render-pool.js), else drawn here.
+const stepImage = (ast, step) => ast.prerendered?.get(step.stepId)?.img || renderStepImage(step);
+const flowchartImage = (ast, step) => ast.prerendered?.get(step.stepId)?.chart || renderFlowchartImage(step);
+
 function writeStepImages(ast, outDir) {
   const dirName = imagesDirName(ast);
   const dir = path.join(outDir, dirName);
@@ -34,7 +38,7 @@ function writeStepImages(ast, outDir) {
   let n = 0;
   for (const step of ast.steps) {
     n += 1;
-    const img = renderStepImage(step);
+    const img = stepImage(ast, step);
     if (!img) continue;
     fs.mkdirSync(dir, { recursive: true });
     // ASCII on purpose: Markdown screenshots are uploaded to Wiki.js under these names.
@@ -45,7 +49,7 @@ function writeStepImages(ast, outDir) {
   n = 0;
   for (const step of ast.steps) {
     n += 1;
-    const chart = renderFlowchartImage(step);
+    const chart = flowchartImage(ast, step);
     if (!chart) continue;
     fs.mkdirSync(dir, { recursive: true });
     const fileName = `${String(n).padStart(3, '0')}-${slugify(step.title || step.stepId, step.stepId)}-flowchart.png`;
@@ -59,9 +63,9 @@ function writeStepImages(ast, outDir) {
 function renderAllImages(ast) {
   const result = new Map();
   for (const step of ast.steps) {
-    const img = renderStepImage(step);
+    const img = stepImage(ast, step);
     if (img) result.set(step.stepId, img);
-    const chart = renderFlowchartImage(step);
+    const chart = flowchartImage(ast, step);
     if (chart) result.set(flowchartImageKey(step.stepId), chart);
   }
   return result;

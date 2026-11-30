@@ -45,7 +45,7 @@ const { BrandingStore, brandTemplateDefaults, checkFileSize, cssFromFile, profil
 const { MAX_REQUEST_CHARS: MAX_BRAND_CSS_REQUEST_CHARS } = require('../core/ai-brand-css');
 const { buildSampleAst } = require('../core/branding-sample');
 const { setImageCodec, rasterToPng, sniffImageFormat, readImageSize, optimizeScreenshot, imagePreviewUrl } = require('../core/image-format');
-const { previewView, previewFrameAllowed } = require('../core/export-preview');
+const { previewFrameAllowed } = require('../core/export-preview');
 const { markdownTarget } = require('../exporters/markdown');
 const { optimizeGuideImages, convertStepsToWebp } = require('../core/image-optimize');
 const { decodePng, encodePng } = require('../core/png');
@@ -2094,14 +2094,14 @@ function setupIpc() {
       globals: settings.getGlobalPlaceholders(),
       codeStyle: exportCodeStyle(), reviewDays: exportReviewDays(),
       branding: exportBranding(brandProfileId),
+      // The worker builds the preview page too, so this process never stalls on it.
+      preview: { format, site: format === 'wikijs' ? 'wikijs' : markdownTarget(options || {}) },
     });
     const result = await exportAs(format, options, previewDir);
     // Folder-style exports (image bundle, Confluence) preview as their folder.
     const target = result.previewFile || result.file;
     producedFiles.add(target);
-    return { ok: true, file: target, fileUrl: pathToFileURL(target).href,
-      // Confluence's folder holds the Word file its import reads; that's what the preview draws.
-      view: previewView(format === 'confluence' ? result.file : target, { format, site: format === 'wikijs' ? 'wikijs' : markdownTarget(options || {}) }) };
+    return { ok: true, file: target, fileUrl: pathToFileURL(target).href, view: result.view };
   }, {
     validate: (a) => c.id(a.guideId) && validFormat(a.format)
       && (a.options === undefined || security.isPlainArgs(a.options)) && validBrandChoice(a.brandProfileId),

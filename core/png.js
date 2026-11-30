@@ -188,7 +188,14 @@ function filterNone(pixels, height, stride) {
  * makes screenshots about a fifth smaller than RGBA with no filtering.
  * Lossless either way.
  */
+// Rasters whose PNG is already known (core/render-pool.js encodes them on worker threads).
+const known = new WeakMap();
+function rememberPng(img, png) {
+  known.set(img, png);
+}
+
 function encodePng(img) {
+  if (known.has(img)) return known.get(img);
   const { width, height, data } = img;
   if (!width || !height || data.length !== width * height * 4) {
     throw new Error('png: encode expects RGBA data of width*height*4');
@@ -219,4 +226,4 @@ function encodePng(img) {
   return Buffer.concat([SIGNATURE, chunk('IHDR', ihdr), chunk('IDAT', idat), chunk('IEND', Buffer.alloc(0))]);
 }
 
-module.exports = { decodePng, encodePng };
+module.exports = { decodePng, encodePng, rememberPng };

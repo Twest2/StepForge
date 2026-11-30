@@ -50,12 +50,12 @@
 
 ---
 
-Start a recording and do the task. Each click becomes a step: a screenshot
+Start a recording and do the task. Each click becomes a step which is  a screenshot
 taken at the moment you clicked, a marker on the spot, and a title read off
-what you clicked ("Click Save"). Tidy the steps up, then export or publish.
+what you clicked like "Click Save". Tidy the steps up then export or publish with over 18 possibilities.
 
 It's a free, open-source replacement for the deprecated Windows Steps Recorder
-(`psr.exe`), and an alternative to Scribe, Tango and Folge.
+(`psr.exe`) and a free alternative to Scribe, Tango and Folge.
 
 ## Install
 
@@ -95,9 +95,8 @@ gpgcheck=0
 EOF
 sudo dnf makecache --refresh && sudo dnf install stepforge
 ```
-
-On Linux, log out and back in before your first recording so GNOME loads the
-StepForge extension.
+> [!IMPORTANT]
+> On Linux, log out and back in before your first recording so GNOME loads the StepForge extension.
 
 **macOS:**
 
@@ -105,8 +104,8 @@ StepForge extension.
 brew install --cask twest2/stepforge/stepforge
 ```
 
-The first time you record, allow **Screen Recording** and **Accessibility**
-for StepForge in **System Settings → Privacy & Security**.
+> [!IMPORTANT]
+> The first time you record, allow **Screen Recording** and **Accessibility** for StepForge in **System Settings → Privacy & Security**.
 
 ## Record your first guide
 
@@ -122,43 +121,27 @@ for StepForge in **System Settings → Privacy & Security**.
 
 [Getting started](docs/GETTING_STARTED.md) covers each part in more detail.
 
-## What it does
+## Popular features
 
-**Record**
+**Cloud Sync**
 
-- One click, one step, with the screenshot from the moment of the click.
-  Fast clicks aren't dropped.
-- Step titles come from on-device text recognition ("Right-click
-  Report.xlsx").
-- Retake or swap a screenshot later and keep the step's text and annotations.
+- Cloud sync is available for syncing guides between multiple computers. 
+- Cloud sync runs on your own private Google Drive, OneDrive, Dropbox or Nextcloud/WebDAV server.
+- Guides, settings and branding sync between computers for consistancy between guides.
 
-**Edit**
+**AI**
 
-- Steps, screenshot and text side by side. Drag to reorder, nest substeps,
-  select many steps at once.
-- Annotations: boxes, arrows, numbered badges, tooltips, highlights,
-  magnifiers, spotlights and blur.
-- **Find private details** blurs email addresses, card numbers, passwords and
-  API keys it finds in your screenshots.
-- Notes, warnings, code blocks, tables and flowcharts in any step.
-- Placeholders (`[[Product]]`), export templates and brand profiles keep a set
-  of guides consistent.
+- You don't have to write your own guides and can have AI do them for you!
+- There are two options to use AI in StepForge, either MCP, local Ollama, or an API endpoint.
+- The reconmended version is MCP which can edit your guides, images, branding, and others. MCP connections to Claude or Codex have the best preformance and yeild the best results.
+- Ollama or a local API endpoint is still a good option and have simular permissions to MCP if you value Maximum privacy. 
 
-**Share**
+**Web Sharing**
 
-- Export to PDF, Word, PowerPoint, Markdown, HTML, an interactive checklist
-  page, GIF, Confluence, Wiki.js, JSON or a folder of images.
-- Publish to a web page on your own GitHub Pages site that removes itself
-  after 1, 7 or 30 days.
-- Publish to Confluence (beta), Wiki.js, Notion, SharePoint, BookStack,
-  GitLab Pages or Zendesk, and update the same page on the next publish.
-- Copy a whole guide, screenshots included, into an email or chat.
+- Directly inside of Stepforge, you can publish directly to varias platforms like GitHub/GitLab pages, Confluence, Wiki.js, Notion, SharePoint, BookStack, and Zendesk.
+- This is if you have a personal or a company "dock center" that all your docs are held or if you need to share a doc quickly.
+- The non-selfhostable integrations are in beta. 
 
-**Optional, off until you turn it on**
-
-- Sync between computers with Google Drive, OneDrive, Dropbox or Nextcloud.
-- AI that writes your step text, with a model on your own computer (Ollama)
-  or with Claude or Codex.
 
 The interface is in English, French, Spanish, Russian, Simplified Chinese and
 Japanese (translations are beta).
@@ -169,7 +152,7 @@ Everything runs on your computer. There's no account, no telemetry and no
 license check. Recording, editing, text recognition and export all work
 offline.
 
-StepForge asks GitHub whether a new version is out when it starts. Turn that
+There is one network call at startup of the app which is StepForge asking GitHub whether a new version is out. Turn that
 off in **Settings → About**. Sync, publishing and AI only connect once you set
 them up. The [privacy policy](docs/PRIVACY.md) lists what each one sends.
 
@@ -211,3 +194,6 @@ keep the copyright and license notices.
 StepForge is an independent project. It isn't affiliated with Microsoft,
 Scribe, Tango or Folge, and contains no code, branding or assets from any
 commercial documentation tool.
+
+## Feedback
+If you like this app please let me know in discussion #188 and if you love it, please give it a star!

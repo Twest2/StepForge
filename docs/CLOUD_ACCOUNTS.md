@@ -1,295 +1,191 @@
 # Sync your guides between computers
 
-Sync keeps your StepForge library the same on every computer you use. Your
-guides, with their screenshots, annotations, and text, follow you, along with
-the [settings guides depend on](#settings-that-sync).
-
-Sync is **optional and off by default**. StepForge works fully offline without
-it.
-
-## Choose a service
-
-| Service | How you sign in | Where guides are stored |
-| --- | --- | --- |
-| [Google Drive](#google-drive) | Your Google account, in the browser | A hidden app folder only StepForge can see |
-| [OneDrive](#onedrive-and-dropbox) | Your Microsoft account (personal, work or school), in the browser | `Apps/StepForge` in your OneDrive |
-| [Dropbox](#onedrive-and-dropbox) | Your Dropbox account, in the browser | `Apps/StepForge` in your Dropbox |
-| [Nextcloud or WebDAV](#nextcloud-and-other-webdav-servers) | Nextcloud: your server's own login page. Other servers: a user name and password | A `StepForge` folder in your account |
-
-Every service works the same way. StepForge only gets access to its own
-folder, and can't see or change anything else in your account.
-
-## Connect
-
-1. Open **Settings → Accounts → Syncing** and choose your service.
-2. Sign in. For Nextcloud or WebDAV, type your server's address first (see
-   [below](#nextcloud-and-other-webdav-servers)).
-3. Allow StepForge access in the browser. StepForge comes back to the front,
-   shows which account is connected, and starts syncing. You can close the
-   browser tab.
-4. On your other computers, install StepForge and sign in to the **same**
-   account.
-
-If the browser doesn't open, or opens the wrong one, choose **Open it again**
-or **copy the sign-in link** under the sign-in button and paste the link into
-any browser on this computer.
-
-Changes in these settings take effect immediately. You don't need to press
-**Save**.
-
-On Linux, StepForge keeps sign-ins in your desktop's keyring (GNOME Keyring,
-KWallet, or another Secret Service such as KeePassXC). If sign-in says it needs
-an operating-system credential store, make sure a keyring is installed and
-unlocked, then restart StepForge.
-
-On Windows, StepForge also keeps a backup of each sign-in under
-`HKEY_CURRENT_USER\Software\StepForge`, encrypted with DPAPI so only your
-Windows account can read it, so an update or reinstall doesn't sign you out.
-StepForge encrypts the backup when you sign in (and at most once a week after
-that for OneDrive and Wiki.js two-step sign-ins, whose tokens keep changing)
-and decrypts it only when the sign-in needs recovering. Both run in PowerShell, which some security software
-reports as DPAPI activity. If you never sign in, nothing is stored there and
-nothing is decrypted. Disconnecting removes the backup.
-
-### One account at a time
-
-StepForge syncs with one account at a time. Signing in to a different service
-switches this computer to it:
-
-- Your guides stay on this computer and are uploaded to the new service.
-- Everything already stored with the previous service stays there. Nothing is
-  deleted.
-- Your other computers keep syncing with the previous service until you
-  switch them too. Switch every computer so they all see the same guides.
-
-## Everyday use
-
-There's nothing to do. StepForge uploads a guide a few seconds after you save
-it and checks for changes from your other computers about every 30 seconds.
-
-The **sync indicator** in the top bar shows your service's name and what's
-happening (waiting, syncing, up to date, or needs attention). While a guide is
-uploading (↑) or downloading (↓), it shows a live counter such as
-**Drive: ↓ 3.2 MB / 12.0 MB**. Click it to open the sync settings.
-
-> [!TIP]
-> Before switching computers, wait until the indicator shows the guide is up
-> to date.
-
-- **Sync now** starts a sync immediately.
-- **Auto-sync** pauses and resumes syncing on this computer.
-- **Test connection** (under **Advanced**) checks sign-in and storage access
-  by uploading, downloading, and deleting a small temporary file. It never
-  uploads a guide.
-
-To keep one guide on this computer only, open it, choose
-**More → Guide information**, and turn off **Include this guide in cloud
-sync**.
-
-## How changes are handled
-
-- **Edits from different computers are combined.** If you edit the same
-  guide on two computers before they sync, StepForge puts both sets of changes
-  into the one guide. Changes to different steps, to different parts of a step,
-  or to different annotations all survive. Steps added on either computer are
-  kept, and a step deleted on one computer is removed unless it was edited on
-  the other. This isn't live co-editing.
-- **When both computers changed the same thing**, such as the same step
-  title, the most recent change is kept. If this computer had edits that
-  hadn't synced yet, its earlier version is saved as a *before-sync-merge*
-  snapshot under **More → Backups & snapshots**, so nothing is lost.
-- **Your work isn't interrupted.** Updates from another computer wait until
-  you close the guide and stop recording.
-- **Downloads are checked** before they replace anything, and the replaced
-  local copy is kept as a backup in your data folder.
-- **Deleting a guide deletes it on your other computers too.** They move it
-  to their Trash, and one recovery copy stays in the cloud under
-  [Recently deleted](#manage-whats-stored). Restore it from the Trash on any
-  computer and it comes back everywhere.
-- **Going offline is fine.** Local edits are kept and sync resumes when you're
-  back online.
-- **Folders sync too.** New, renamed, moved and deleted folders reach your
-  other computers; if two computers change the same folder, the latest change
-  wins. Deleting a folder never deletes its guides: they move to the top of
-  the library. A folder created with the same name in the same place on two
-  computers becomes one.
-
-### Settings that sync
-
-These settings follow your guides across computers:
-
-- **Global placeholders** (**Settings → Placeholders**)
-- **Brand profiles**, with their logos, banners and fonts, and which profile
-  is active (**Settings → Branding**)
-- **Interface language** (**Settings → General → Language**)
-- **Recording shortcuts** for Capture and Pause/resume
-  (**Settings → Capture → Hotkeys**)
-
-Other capture options, AI and guide storage stay on each computer.
-
-They're combined the same way as guides: changes made on different computers
-all survive, and when two computers changed the same value, the most recent
-edit wins. Deleting a placeholder or profile deletes it everywhere, unless
-another computer edited it. A computer syncing for the first time adds its
-placeholders and profiles to the ones already there, and its untouched
-defaults never replace a choice you made on another computer.
-
-Changes from another computer wait while **Settings** is open and arrive when
-you close it. If settings sync shows an error, usually because another
-computer saved them with a newer StepForge, update StepForge on this computer.
-Until then your settings are left as they are, and guides keep syncing.
-
-## Manage what's stored
-
-Your service's page in **Settings → Accounts → Syncing** also lets you see and tidy up
-what StepForge has stored there. Buttons use your service's name, such as
-**Delete from OneDrive**.
-
-**Storage** shows how much space StepForge uses, split into latest versions,
-previous versions, and recovery copies of deleted guides.
-
-**Free up space** deletes all previous versions after you confirm. The latest
-version of every guide is always kept. Deleted versions can't be recovered.
-
-**Guides in …** (for example **Guides in Drive**) lists every guide StepForge
-has stored, including ones that aren't on this computer.
-
-- **Versions** shows a guide's latest version and up to two previous ones.
-  **Restore** puts an earlier version back. Close the guide and stop any
-  recording first. Your current local copy is backed up before it's replaced.
-- **Download** installs a guide that's only in the cloud onto this computer.
-- **Delete from** your service permanently removes all of a guide's cloud
-  versions after confirmation. Your local copy is kept and stops syncing.
-  Other computers that still sync the guide may upload it again.
-
-**Recently deleted** holds one recovery copy of each deleted guide, which you
-can restore or delete permanently.
-
-### How versions are stored
-
-Each version stores **only what changed**. A screenshot is uploaded once and
-shared by every version (and every guide) that contains it, so fixing a typo
-uploads a few kilobytes instead of the whole guide. Downloads work the same
-way: a computer only fetches the screenshots it doesn't already have.
-
-Versions saved as full copies by an older StepForge keep working. **Free up
-space** switches them to space-saving versions.
+Sync keeps your library the same on every computer you use, through Google
+Drive, OneDrive, Dropbox, or Nextcloud and other WebDAV servers. It's off by
+default, and StepForge works fully offline without it.
 
 > [!IMPORTANT]
 > Update StepForge on **every** computer that syncs with the same account.
-> Older releases can't read space-saving versions: they show a sync error for
-> those guides instead of changing them. They also don't combine edits, and
-> may still save separate *conflict copy* guides.
+> Older versions can't read what newer ones upload and show a sync error for
+> those guides.
+
+## Setup
+
+1. Open **Settings → Accounts → Syncing** and choose your service.
+2. Sign in. For Nextcloud or WebDAV, type your server's address first
+   ([details](#nextcloud-and-other-webdav-servers)).
+3. Allow StepForge in the browser. StepForge comes back, shows the account,
+   and starts syncing.
+4. On each other computer, install StepForge and sign in to the **same**
+   account.
+
+If the browser doesn't open, choose **Open it again** or **copy the sign-in
+link** under the sign-in button.
+
+| Service | Sign in | Where files go |
+| --- | --- | --- |
+| [Google Drive](#google-drive) | Google, in your browser | A hidden app folder only StepForge can see |
+| [OneDrive](#onedrive-and-dropbox) | Microsoft (personal, work or school), in your browser | `Apps/StepForge` |
+| [Dropbox](#onedrive-and-dropbox) | Dropbox, in your browser | `Apps/StepForge` |
+| [Nextcloud or WebDAV](#nextcloud-and-other-webdav-servers) | Nextcloud's login page, or a user name and app password | A `StepForge` folder |
+
+StepForge only gets access to its own folder, never the rest of your account.
+
+> [!NOTE]
+> On Linux, sign-ins are kept in your desktop keyring (GNOME Keyring,
+> KWallet, KeePassXC). If sign-in says it needs a credential store, install
+> and unlock one, then restart StepForge.
+
+## Everyday use
+
+There's nothing to do. A guide uploads a few seconds after you save it, and
+StepForge checks for changes from your other computers about every 30
+seconds.
+
+The **sync indicator** in the top bar shows what's happening, with a live
+counter while a guide transfers (**Drive: ↓ 3.2 MB / 12.0 MB**). Click it to
+open sync settings. Before you switch computers, wait until it says up to
+date.
+
+- **Sync now** syncs immediately.
+- **Auto-sync** pauses and resumes syncing on this computer.
+- To keep one guide off the cloud, open it, choose **More → Guide
+  information**, and turn off **Include this guide in cloud sync**.
+
+## How changes are combined
+
+- **Edits on two computers are merged.** Changes to different steps,
+  different parts of a step, or different annotations all survive. This isn't
+  live co-editing.
+- **The same thing changed on both** (say, one step's title): the newest
+  change wins. The older local version is saved as a *before-sync-merge*
+  snapshot in **More → Backups & snapshots**.
+- **Open guides aren't interrupted.** Updates wait until you close the guide
+  and stop recording.
+- **Deleting a guide deletes it everywhere.** Other computers move it to their
+  Trash, and a recovery copy stays in the cloud under
+  [Recently deleted](#manage-whats-stored).
+- **Offline is fine.** Sync catches up when you're back.
+- **Folders sync too.** Deleting a folder never deletes its guides; they move
+  to the top of the library.
+
+### Settings that sync
+
+- Global placeholders (**Settings → Placeholders**)
+- Brand profiles, their files, and which one is active
+- Interface language
+- Recording shortcuts (**Settings → Capture → Hotkeys**)
+
+Everything else, such as AI and guide storage, stays per computer. Changes
+from another computer wait while **Settings** is open.
+
+### One account at a time
+
+Signing in to a different service switches this computer to it. Your guides
+upload to the new service, nothing is deleted from the old one, and your
+other computers keep using the old one until you switch them too.
+
+## Manage what's stored
+
+Your service's page in **Settings → Accounts → Syncing** shows what StepForge
+stores there:
+
+| Option | What it does |
+| --- | --- |
+| **Storage** | Space used by latest versions, previous versions and deleted-guide copies |
+| **Free up space** | Deletes all previous versions. Latest versions are always kept. Can't be undone. |
+| **Guides in …** | Every stored guide. **Versions** restores one of the last two versions, **Download** brings a cloud-only guide to this computer, **Delete from …** removes all its cloud versions. |
+| **Recently deleted** | One recovery copy of each deleted guide, to restore or delete for good |
+
+Each guide keeps its latest version plus up to two previous ones. Each
+version only stores what changed, so fixing a typo uploads kilobytes, not the
+whole guide.
 
 ### Make this computer the source of truth
 
-If your computers have drifted apart and you want one of them to win, open
-**Advanced** and choose **Replace … with this computer** (for example
-**Replace Drive with this computer**). After you confirm, StepForge:
-
-1. Deletes everything StepForge has stored with your service, including all
-   versions and recovery copies.
-2. Uploads the guides and [settings](#settings-that-sync) on this computer.
-3. Tells your other computers to move any guide that isn't on this computer
-   to their Trash, and to update the rest to this computer's version.
-   Unsynced edits on those computers are combined with this computer's version.
-
-**Auto-sync** must be on to use this.
+If your computers have drifted and you want this one to win, open **Advanced**
+and choose **Replace … with this computer**. StepForge deletes everything it
+stored with your service, uploads this computer's guides and settings, and
+tells your other computers to match. **Auto-sync** must be on.
 
 > [!WARNING]
-> This can't be undone. Make sure this computer has everything you want to
-> keep.
+> This can't be undone. Check this computer has everything you want to keep.
 
 ## Limits
 
-- Each guide keeps its **latest version plus up to two previous versions**.
-  Older versions are removed automatically after a successful sync.
-- A guide can be up to **1 GB**, and each file in it, such as a screenshot,
-  up to **256 MB**. Very large guides on slow connections may take more than
-  one attempt.
-- The first sync of a guide sends all of it. After that, only new or changed
-  files are sent.
-- Older versions of StepForge keep syncing guides, but not folders.
+- Up to **1 GB** per guide and **256 MB** per file.
+- The first sync of a guide uploads all of it; later syncs only send changes.
 
 ## Service details
 
 ### Google Drive
 
-StepForge stores its files in a private, hidden area of your Drive reserved
-for the app. It has no access to your documents, photos, or anything else, and
-for the same reason its files don't appear in your Drive file list. The
-**Storage** card in StepForge is the only place to see how much space they use.
-
-To remove everything StepForge stored, revoke its access under
-[your Google account's third-party connections](https://myaccount.google.com/connections),
-then in Google Drive open **Settings → Manage apps**, find StepForge, and
-choose **Delete hidden app data**.
+Files go in a hidden area of your Drive reserved for StepForge, so they don't
+show in your file list. To remove everything, revoke StepForge under
+[Google third-party connections](https://myaccount.google.com/connections),
+then in Google Drive open **Settings → Manage apps → StepForge → Delete hidden
+app data**.
 
 ### OneDrive and Dropbox
 
-StepForge only gets its own folder, `Apps/StepForge`. With OneDrive, personal,
-work and school accounts all work. Leave the files in `Apps/StepForge` as they
-are; StepForge manages them.
+StepForge only gets `Apps/StepForge`. Leave the files there as they are.
 
-To remove StepForge's access:
-
-- **OneDrive:** in your Microsoft account, open **Privacy → Apps and
-  services** and remove StepForge. Delete `Apps/StepForge` from OneDrive to
-  remove its files.
-- **Dropbox:** open **Settings → Connected apps** and remove StepForge. Delete
-  `Apps/StepForge` to remove its files.
+- **OneDrive:** remove StepForge under **Privacy → Apps and services** in your
+  Microsoft account, then delete `Apps/StepForge`.
+- **Dropbox:** remove StepForge under **Settings → Connected apps**, then
+  delete `Apps/StepForge`.
 
 ### Nextcloud and other WebDAV servers
 
-Type your server's address, such as `cloud.example.com`, and choose
-**Sign in**.
+Type your server's address, such as `cloud.example.com`, and choose **Sign
+in**.
 
-- **Nextcloud** opens its login page in your browser. Log in and grant access;
-  Nextcloud gives StepForge its own app password, which you can revoke at any
-  time under **Settings → Security** in Nextcloud. Two-factor sign-in works.
-- **Other WebDAV servers** (ownCloud, NAS devices, hosted WebDAV) ask for a
-  user name and password. Enter the address of the WebDAV folder, for example
-  `https://nas.example.com/webdav/`. If the server offers app passwords, create
-  one for StepForge instead of using your main password.
+- **Nextcloud** opens its login page and gives StepForge its own app password.
+  Revoke it any time in Nextcloud under **Settings → Security**. Two-factor
+  sign-in works.
+- **Other WebDAV servers** (ownCloud, NAS devices) ask for a user name and
+  password. Use the WebDAV folder's address, such as
+  `https://nas.example.com/webdav/`, and an app password if the server has
+  them.
 
-StepForge only sends a password over `https://`, except to servers on your own
-network (such as `192.168.1.20` or `nas.local`), where plain `http://` is
-allowed.
-
-The `StepForge` folder holds a `parts` folder and an `objects` folder of
-files with coded names. Leave them as they are; StepForge manages them. To
-remove StepForge's access, revoke its app password under **Settings →
-Security** in Nextcloud, and delete the `StepForge` folder.
+Passwords only go over `https://`, except to servers on your own network
+(`192.168.1.20`, `nas.local`). Leave the `parts` and `objects` folders inside
+`StepForge` alone.
 
 ## Disconnect
 
 **Disconnect** stops syncing on this computer and removes the saved sign-in.
-Your guides stay on this computer and with the service. To remove StepForge's
-access completely, see your service under [Service details](#service-details).
+Your guides stay on this computer and in the cloud. To remove StepForge's
+access completely, see your service above.
 
 ## Privacy and security
 
-- With Google, Microsoft, Dropbox and Nextcloud, you sign in on their own
-  website in your browser, so StepForge never sees your password.
-- Sign-ins are stored encrypted with your operating system's credential
-  storage.
-- Guides are sent over HTTPS and stored in your own account. They aren't
-  additionally encrypted by StepForge, so treat them like any other file in
-  that account.
+- Google, Microsoft, Dropbox and Nextcloud sign-ins happen on their own site,
+  so StepForge never sees your password.
+- Sign-ins are encrypted with your operating system's credential store.
+- Guides travel over HTTPS but aren't encrypted again by StepForge. Treat them
+  like any other file in that account.
+- On Windows, StepForge also keeps a DPAPI-encrypted copy of each sign-in
+  under `HKEY_CURRENT_USER\Software\StepForge`, so an update doesn't sign you
+  out. It uses PowerShell for this, which some security software reports as
+  DPAPI activity. Disconnecting removes it.
 
 The [privacy policy](PRIVACY.md#optional-google-drive-sync) lists exactly what
-is sent, and the [security overview](SECURITY.md) explains how it's protected.
+is sent, and the [security overview](SECURITY.md) explains how it's
+protected.
 
 ## Troubleshooting
 
-| Problem | What to do |
+| Problem | Fix |
 | --- | --- |
-| Google sign-in finishes but StepForge says Drive access wasn't granted | Choose **Sign in with Google** again and leave the Google Drive permission ticked on Google's consent page. |
-| "sign-in is unavailable in this build" | You're running a development build. Install an official release. |
-| Sign-in says it needs an operating-system credential store (Linux) | Install and unlock a keyring, such as GNOME Keyring or KWallet, then restart StepForge. |
-| The indicator shows *needs attention* | Open your service in **Settings → Accounts → Syncing** to see the error. For sign-in problems, choose **Sign in again**. |
-| A guide from another computer hasn't arrived | Make sure that computer finished syncing, then choose **Sync now**. Close the guide if it's open here. |
-| Your storage is full | Choose **Free up space**, or free up space elsewhere in your account. |
+| Google sign-in finishes but Drive access wasn't granted | Sign in again and leave the Google Drive permission ticked. |
+| "sign-in is unavailable in this build" | You're on a development build. Install an official release. |
+| Sign-in needs a credential store (Linux) | Install and unlock GNOME Keyring or KWallet, then restart StepForge. |
+| The indicator says *needs attention* | Open your service in **Settings → Accounts → Syncing** to see the error. For sign-in problems, choose **Sign in again**. |
+| A guide from another computer hasn't arrived | Check that computer finished syncing, close the guide here, then **Sync now**. |
+| Settings sync shows an error | Another computer has a newer StepForge. Update this one. |
+| Storage is full | **Free up space**, or clear space in your account. |
+| Not sure StepForge can reach your account | **Advanced → Test connection** uploads, downloads and deletes a small test file. It never uploads a guide. |
 
 ---
 

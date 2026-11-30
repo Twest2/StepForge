@@ -1,57 +1,72 @@
-# KDE Plasma 6 on Wayland
+# KDE Plasma 6
 
-StepForge supports Fedora 44 KDE Plasma Desktop and Kubuntu 26.04. Install
-the same RPM or Debian package used for GNOME. The KDE portal satisfies the
-package's desktop dependency, so installing StepForge on Plasma does not
-install GNOME. Plasma 5 is outside this capture path.
+StepForge records on KDE Plasma 6 Wayland using the same `.deb` or `.rpm` as
+GNOME. Installing it on Plasma doesn't pull in GNOME.
 
-On first recording, Plasma asks which monitors to share and which global
-shortcuts StepForge may use. Share monitors rather than individual windows.
-On Plasma the default shortcuts are **Ctrl+Alt+C** to capture and
-**Ctrl+Alt+P** to pause or resume, because KDE's portal reads shifted digits as
-punctuation, so Ctrl+Shift+1/2 never fire there. This includes an existing
-install still on the old defaults. Shortcuts you picked yourself are kept, and
-Settings sync keeps each computer's own defaults: Plasma's don't replace
-Ctrl+Shift+1/2 on your other computers, and theirs don't replace Plasma's.
-StepForge uses KWin's window geometry and titles to crop Window captures and
-place click markers. Recording controls are in StepForge's tray menu; Pause
-and Finish there are excluded from the recording. Panel clicks may take up
-to five seconds to become steps while StepForge distinguishes tray actions.
+> [!NOTE]
+> Supported on Fedora 44 KDE Plasma Desktop and Kubuntu 26.04. Plasma 5 isn't
+> supported.
 
-Capture region opens Spectacle's area selector. Both target KDE desktops
-normally include Spectacle; install it with `sudo apt install kde-spectacle` or
-`sudo dnf install spectacle` if you removed it.
+## Setup
 
-The package installs a udev rule granting the active local seat access to
-mice and touchpads, excluding keyboard devices. It only takes effect where KDE
-Plasma's compositor (`/usr/bin/kwin_wayland`) is installed, so a GNOME-only
-system gets no extra device access. The access is read and write, as logind
-grants it; StepForge only reads button presses. No membership in the broad
-`input` group is needed. If mouse buttons are unreadable after installation
-(for example, Plasma was installed after StepForge), reconnect the mouse or
-restart the computer. To disable this access, mask
-`/usr/lib/udev/rules.d/60-stepforge-input.rules` with a `/dev/null` symlink
-at `/etc/udev/rules.d/60-stepforge-input.rules` and reload udev rules.
+1. Install StepForge with [APT](apt.md) or [DNF](dnf.md).
+2. Restart the computer, or unplug and reconnect your mouse. This applies the
+   rule that lets StepForge read mouse clicks.
+3. Start a recording. When Plasma asks, share **monitors**, not single
+   windows, and allow StepForge's global shortcuts.
 
-For a source checkout or tarball, install the runtime dependencies using
-`scripts/linux/apt/install-runtime-deps.sh` or
-`scripts/linux/dnf/install-runtime-deps.sh`, then run
-`bash scripts/linux/enable-click-capture.sh` to install the mouse access rule.
-Run the dependency installer inside the Plasma session so it selects KDE's
-portal.
+## Recording on Plasma
 
-While recording, a temporary KWin script supplies window and pointer context;
-the helper reads button presses and touchpad taps, respecting Plasma's tap,
-clickfinger and left-handed settings. It unloads the script and closes input
-devices on stop. A screen-layout change or session lock stops recording;
-restart and share the updated monitors. If KWin does not answer, recording
-reports the error rather than silently changing to timed capture.
+| To | Do this |
+| --- | --- |
+| Capture a step by key | **Ctrl+Alt+C** |
+| Pause or resume | **Ctrl+Alt+P**, or StepForge's tray menu |
+| Stop | **Finish** in StepForge's tray menu |
+| Capture a region | **Capture → Region screenshot** opens Spectacle's area selector |
 
-CI builds and installs both packages in clean containers, checks that GNOME
-was not installed, runs a real headless KWin with a Wayland test window and
-synthetic mouse-device events, and renders the installed Electron app. It
-does not exercise physical input hardware. CI also runs the full-desktop test
-in `tests/integration/linux/kde-desktop` (the native portal dialogs, a real
-PipeWire screen stream, recording controls and Spectacle selection in an
-isolated Plasma desktop) and checks the input rule against virtual kernel
-devices.
+The shortcuts differ from GNOME and Windows (**Ctrl+Shift+1/2**) because
+KDE's portal reads Shift plus a digit as punctuation, so those never fire.
+Shortcuts you picked yourself are kept, and sync doesn't copy Plasma's
+defaults to your other computers.
+
+- Clicks on the panel can take up to five seconds to become steps, while
+  StepForge tells them apart from tray actions.
+- Clicking **Pause** or **Finish** in the tray never becomes a step.
+- Changing the screen layout or locking the session stops recording. Start a
+  new recording and share the monitors again.
+
+## Mouse access
+
+The package installs a udev rule that lets the active local user read mice
+and touchpads, never keyboards. It only applies when KDE's compositor
+(`/usr/bin/kwin_wayland`) is installed, so a GNOME-only system gets no extra
+access. StepForge only reads button presses and taps, and follows Plasma's
+tap, click-finger and left-handed settings. You don't need to join the
+`input` group.
+
+To turn it off:
+
+```bash
+sudo ln -s /dev/null /etc/udev/rules.d/60-stepforge-input.rules
+sudo udevadm control --reload-rules
+```
+
+## Running from source or the tarball
+
+Run these inside the Plasma session so the KDE portal is picked:
+
+```bash
+bash scripts/linux/apt/install-runtime-deps.sh   # Ubuntu / Kubuntu
+bash scripts/linux/dnf/install-runtime-deps.sh   # Fedora
+bash scripts/linux/enable-click-capture.sh       # installs the mouse access rule
+```
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| Clicks don't create steps | Restart, or reconnect the mouse. This is needed if Plasma was installed after StepForge. |
+| **Ctrl+Shift+1** does nothing | Use **Ctrl+Alt+C**. See above for why. |
+| Region capture doesn't open | Install Spectacle: `sudo apt install kde-spectacle` or `sudo dnf install spectacle`. |
+| Recording stops with a KWin error | KWin didn't answer. Start a new recording. StepForge reports this instead of quietly switching to timed capture. |
+| Screen sharing fails | See [Linux screen sharing](../LINUX_PORTAL_TROUBLESHOOTING.md). |

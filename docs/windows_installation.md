@@ -1,49 +1,24 @@
-# Install StepForge on Windows
+# Install StepForge with the .exe installer
 
-StepForge runs on **Windows 10 and Windows 11 (64-bit)**. **Install it from
-the Microsoft Store** unless your PC can't use the Store.
+The `.exe` installer is for PCs that can't use the Microsoft Store, such as a
+work PC where the Store is turned off. It takes about two minutes.
 
-<a href="https://apps.microsoft.com/detail/9NDH81CF1HGV"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200"></a>
+> [!NOTE]
+> If your PC has the Store, use [the Microsoft Store](windows/microsoft-store.md)
+> instead. It's signed by Microsoft, so there's no SmartScreen warning, it
+> needs no admin rights, and it updates itself. PCs managed with Chocolatey
+> can use [Chocolatey](windows/chocolatey.md).
 
-There are three ways to install it:
+Requires Windows 10 or 11, 64-bit.
 
-| | Updates | Windows warning | Administrator rights |
+| | Store | Chocolatey | `.exe` (this page) |
 | --- | --- | --- | --- |
-| **[Microsoft Store](windows/microsoft-store.md)** (recommended) | Automatic, from the Store | None | Not needed |
-| **[Chocolatey](windows/chocolatey.md)** | **Update now** in Settings → About, or `choco upgrade stepforge` | None | Needed |
-| **The `.exe` installer** (this page) | **Update now**, if you let it set up Chocolatey | **Windows protected your PC**, the first time | Needed for Chocolatey updates or an all-users install |
+| Updates | Automatic | **Update now** in Settings → About | **Update now**, if you keep the Chocolatey option |
+| Windows warning | None | None | **Windows protected your PC**, the first time |
+| Admin rights | Not needed | Needed | Needed for all-users installs or Chocolatey updates |
 
-## Recommended: the Microsoft Store
-
-Microsoft reviews and signs every version of StepForge before it reaches the
-Store, so you know the app you install is the real one. Windows installs it
-without warnings, the Store keeps it up to date, and you don't need
-administrator rights.
-
-1. Open [StepForge in the Microsoft Store](https://apps.microsoft.com/detail/9NDH81CF1HGV),
-   or search for **StepForge** in the **Microsoft Store** app.
-2. Click **Get**, then **Open**.
-
-That's it. The Store keeps StepForge up to date, and your guides are kept in
-a **StepForge** folder in your user folder (`%USERPROFILE%\StepForge`).
-Switching from the `.exe` installer, or want the details? See
-[Install StepForge from the Microsoft Store](windows/microsoft-store.md).
-
-## Or use the .exe installer
-
-Only use the installer if the Microsoft Store isn't available, for example
-on a work PC where your organization has turned it off. Because the installer
-isn't distributed through Microsoft, Windows warns about it the first time you
-run it, and you have to update it yourself unless you set up Chocolatey.
-Installing takes about two minutes.
-
-> [!TIP]
-> The installer's **Updates** page (checked by default) sets up
-> [Chocolatey](windows/chocolatey.md) for you, so **Settings → About → Check
-> for updates → Update now** and `choco upgrade stepforge` work afterwards.
-
-*These instructions were recorded and exported with StepForge itself. The
-red circles mark where to click.*
+*The steps below were recorded and exported with StepForge. Red circles mark
+where to click.*
 
 ## 1. Download the installer
 

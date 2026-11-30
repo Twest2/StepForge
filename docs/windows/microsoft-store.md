@@ -94,7 +94,7 @@ its `library`, `settings`, `cloud` and `shared-links` folders. Leave
 
 The Store version adds a `stepforge.exe` command to your PATH, and the setup in
 **Settings → AI → MCP** uses it, so agents stay connected after each
-update. See [Let Claude or Codex write your guides](../AI_AGENTS.md).
+update. See [AI writing → Claude or Codex](../getting_started_with_ai.md#claude-or-codex).
 
 ## Uninstall
 

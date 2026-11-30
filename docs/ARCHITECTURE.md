@@ -277,7 +277,12 @@ click position. Three pieces make that hold:
 1. **OS click events** (`app/capture.js`): a low-level mouse hook on Windows
    (`CLICK x y button unixMs` lines, each after a `WIN` line naming the
    clicked window's area), an `xinput test-xi2 --root` watcher on
-   X11. The legacy Linux/X11 parser carries event-time `root:` coordinates and merges
+   X11, and on macOS an event tap (`packaging/macos/stepforge-hook.swift`,
+   built by `scripts/build-macos-hook.sh` and shipped in the app's
+   Resources) that prints the Windows hook's `CTX`/`ELEM`/`CLICK`/`KEY`
+   lines without `WIN` and `SHOT`. Its coordinates are already display
+   points, so `osPointToDip` passes them through. Command shortcuts are
+   reported as `Ctrl+…` so the shortcut titles apply unchanged. The legacy Linux/X11 parser carries event-time `root:` coordinates and merges
    raw/regular twin blocks structurally — there is no time-based debounce
    that could drop fast clicks, only suppression of identical duplicate
    deliveries. Physical coordinates convert to DIP via
@@ -533,6 +538,25 @@ Zstandard compression with two threads. These packages contain the same
 runtime files but can be larger. Normal RPM builds retain the distro's
 compression defaults. A small real-RPM fixture checks both compression paths
 on every Fedora PR run.
+
+The `macOS app` jobs build the disk image on Apple silicon and Intel
+runners, sign it with a throwaway certificate, and run
+`tests/checks/test_macos.sh`: posted clicks and keys through the hook, a
+Homebrew cask install from a local tap, opening through Launch Services, and
+the click and hotkey capture self-tests in `app/main.js`. The runners allow
+writing the TCC database, which grants the permissions a person would.
+Before pushing Mac changes from Linux, `bash scripts/check-macos-local.sh`
+runs everything that doesn't need a Mac in about two minutes: the Mac unit
+tests, the cask through current Homebrew's style check and strict audit
+(Docker), shellcheck and actionlint.
+
+Releases sign the Mac app with StepForge's own certificate
+(`MACOS_SIGNING_P12`, from `scripts/make-macos-signing-cert.sh`), not
+Apple's. It keeps the app's code identity stable, so the Screen Recording and
+Accessibility grants survive updates. The cask's postflight clears the
+quarantine, since the app isn't notarized. `publish-homebrew` writes
+`Casks/stepforge.rb` (`scripts/homebrew-cask.js`) to `Twest2/homebrew-stepforge`
+with the `HOMEBREW_TAP_DEPLOY_KEY` deploy key.
 
 The full contributor process is in [CONTRIBUTING.md](CONTRIBUTING.md).
 

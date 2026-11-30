@@ -55,9 +55,10 @@ function formatVersion(value) {
  * this platform. Package-manager installs update through the package manager;
  * everyone else downloads the new release. On Windows, a Microsoft Store
  * install is updated by the Store, and an install registered with Chocolatey
- * gets the Update now button (app/windows-update.js).
+ * gets the Update now button (app/windows-update.js). A Mac install from the
+ * Homebrew cask updates with brew.
  */
-function installHint(platform, hasCommand = () => false, { chocolatey = false, store = false } = {}) {
+function installHint(platform, hasCommand = () => false, { chocolatey = false, store = false, homebrew = false } = {}) {
   if (platform === 'win32') {
     if (store) {
       return t('It’s in the Microsoft Store now. The Store installs it by itself, or open StepForge in the Store and choose Update to get it now.');
@@ -72,6 +73,7 @@ function installHint(platform, hasCommand = () => false, { chocolatey = false, s
     if (hasCommand('apt')) return t('Run "sudo apt update && sudo apt install --only-upgrade stepforge", or download the new .deb.');
     return t('Download the new version from the release page.');
   }
+  if (platform === 'darwin' && homebrew) return t('Run "brew upgrade --cask stepforge" in Terminal.');
   return t('Download the new version from the release page.');
 }
 
@@ -154,7 +156,8 @@ async function readLimitedText(response, maxBytes) {
  * `chocolatey` is true for a Windows install that Update now can update; the
  * result's `updateNow` says whether to offer the button. `store` is true for a
  * Microsoft Store install, which the Store updates; the result's `store` says
- * to send the user there instead of to the download.
+ * to send the user there instead of to the download. `homebrew` is true for a
+ * Mac install from the Homebrew cask.
  */
 async function checkForUpdates({
   currentVersion,
@@ -162,6 +165,7 @@ async function checkForUpdates({
   hasCommand = () => false,
   chocolatey = false,
   store = false,
+  homebrew = false,
   productId = '',
   fetchImpl = globalThis.fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -228,7 +232,7 @@ async function checkForUpdates({
       status: 'update-available',
       updateNow,
       store: microsoftStore,
-      hint: installHint(platform, hasCommand, { chocolatey: updateNow, store: microsoftStore }),
+      hint: installHint(platform, hasCommand, { chocolatey: updateNow, store: microsoftStore, homebrew }),
     };
   }
   return { ...result, status: 'up-to-date' };

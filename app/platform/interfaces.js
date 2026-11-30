@@ -21,7 +21,7 @@
  *
  * ClickSource   (runtime capture — implemented incrementally per platform)
  *   describe() -> { source, coordinates: boolean, keyboard: boolean }
- *     source ∈ 'windows-hook' | 'x11' | 'evdev-x11' | 'evdev-wayland' |
+ *     source ∈ 'windows-hook' | 'macos-tap' | 'x11' | 'evdev-x11' | 'evdev-wayland' |
  *              'wayland-portal' | 'hotkey' | 'interval' | 'unavailable'
  *
  * PowerPolicy
@@ -43,6 +43,7 @@ const INTERFACES = Object.freeze([
 
 const CLICK_SOURCES = Object.freeze([
   'windows-hook',
+  'macos-tap',
   'x11',
   'evdev-x11',
   'evdev-wayland',

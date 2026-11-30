@@ -8,13 +8,13 @@
   <strong>Do the task once. Get the step-by-step guide forever.</strong><br>
   Record your clicks, polish the steps, then export to PDF, Word, PowerPoint or Markdown,<br>
   or publish it as a web page and just send the link.<br>
-  Free and open source for Windows and Linux. No account, no cloud, no telemetry.
+  Free and open source for Windows, Linux and macOS. No account, no cloud, no telemetry.
 </p>
 
 <p align="center">
   <a href="https://github.com/Twest2/StepForge/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Twest2/StepForge?label=release"></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Ubuntu%20%7C%20Fedora-informational">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Ubuntu%20%7C%20Fedora%20%7C%20macOS-informational">
 </p>
 
 <!-- download-badges:start (kept sorted by count; see scripts/sort-download-badges.js) -->
@@ -130,6 +130,7 @@ page and hands you a link to send. It's usually online in under a minute.
 | **Ubuntu / Kubuntu 26.04** | APT repository | [Ubuntu](docs/linux/apt.md) |
 | **Fedora 44 Workstation / KDE** | DNF repository | [Fedora](docs/linux/dnf.md) |
 | **Other Linux** | Portable `.tar.gz` | [Linux overview](docs/linux/linux_install.md) |
+| **macOS 12 or later** (Apple silicon and Intel, beta) | Homebrew | [Mac](docs/macos/homebrew.md) |
 
 ### Windows: get it from the Microsoft Store
 
@@ -202,9 +203,22 @@ sudo dnf install stepforge
 </details>
 
 APT and DNF keep StepForge up to date along with the rest of your system.
+
+### macOS (beta)
+
+The Mac version is new, so expect some rough edges.
+
+```bash
+brew install --cask twest2/stepforge/stepforge
+```
+
+The first time you record, turn on **Screen Recording** and
+**Accessibility** for StepForge in System Settings. `brew upgrade` keeps it up
+to date. [More about the Mac version](docs/macos/homebrew.md)
+
 Every build is also on the
 [Releases page](https://github.com/Twest2/StepForge/releases/latest), but on
-Windows, the Microsoft Store is the better choice.
+Windows, the Microsoft Store is the better choice, and on a Mac, Homebrew.
 
 ## Your first guide in one minute
 

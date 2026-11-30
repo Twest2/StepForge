@@ -2,6 +2,7 @@ node_modules/
 __pycache__/
 dist/
 build/artifacts/
+build/macos/
 releases/
 *.log
 .tmp/

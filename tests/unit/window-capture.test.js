@@ -74,6 +74,7 @@ function windowsService({ settings = {}, cursor } = {}) {
     screenApi: windowsScreen(cursor),
   });
   service._cropsWindows = true;
+  service._eventPointsAreDip = false;
   service._wayland = false;
   service.imageFromPng = (png) => {
     const { width, height } = JSON.parse(png.toString());

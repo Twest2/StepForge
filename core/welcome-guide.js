@@ -15,8 +15,9 @@ const { readImageSize } = require('./image-format');
 
 const IMAGES_DIR = path.join(__dirname, '..', 'app', 'assets', 'welcome-guide');
 
-/** "Ctrl+Shift+1" from an accelerator such as "CommandOrControl+Shift+1". */
-const keys = (accelerator) => String(accelerator || '').replace(/CommandOrControl|CmdOrCtrl|Control/g, 'Ctrl');
+/** "Ctrl+Shift+1" (a Mac: "Cmd+Shift+1") from an accelerator such as "CommandOrControl+Shift+1". */
+const keys = (accelerator, mac = process.platform === 'darwin') => String(accelerator || '')
+  .replace(/CommandOrControl|CmdOrCtrl/g, mac ? 'Cmd' : 'Ctrl').replace(/Control/g, 'Ctrl');
 
 /**
  * A paragraph from a translated sentence; each {name} becomes the bold label

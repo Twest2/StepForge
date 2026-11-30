@@ -6,7 +6,8 @@ const path = require('node:path');
 
 /** Create a unique temp directory, auto-registered for cleanup by caller. */
 function makeTmpDir(label) {
-  return fs.mkdtempSync(path.join(os.tmpdir(), `stepforge-${label}-`));
+  // Resolved: on a Mac the temp folder is behind a symlink (/var -> /private/var).
+  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `stepforge-${label}-`)));
 }
 
 function rmrf(dir) {

@@ -4,7 +4,8 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { spawn, execFileSync } = require('node:child_process');
-const { desktopCapturer, screen, BrowserWindow, nativeImage, Tray, Menu } = require('electron');
+const { desktopCapturer, screen, BrowserWindow, nativeImage, Tray, Menu, systemPreferences } = require('electron');
+const { macHookPath } = require('./platform/macos/hook');
 const { RecordingControls, recordingControlsMode } = require('./recording-controls');
 const raster = require('../core/raster');
 const { smartCrop } = require('../core/smart-crop');
@@ -274,6 +275,9 @@ class CaptureService {
     // desktopCapturer's window list puts always-on-top windows, such as an
     // input method's toolbar, first (#203). Overridable in tests.
     this._cropsWindows = process.platform === 'win32';
+    // macOS hook events are already in display points, Electron's DIP.
+    // Overridable in tests.
+    this._eventPointsAreDip = process.platform === 'darwin';
     this.frameWaiters = [];
     this.latestFrame = null;
     this.clickWatcherBuf = '';
@@ -425,7 +429,9 @@ class CaptureService {
       //  - Linux evdev (/dev/input): button presses on X11 AND Wayland, but no
       //    cursor position on Wayland — used for per-click capture there (no
       //    marker). Requires the user to be in the `input` group.
+      //  - macOS: the event-tap helper (position + timing), like Windows.
       this._clickAvail = process.platform === 'win32'
+        || (process.platform === 'darwin' && Boolean(macHookPath()))
         || (process.platform === 'linux' && !this.onWayland() && hasBinary('xinput'))
         || (process.platform === 'linux' && readableEvdevMouseNodes().length > 0);
     }
@@ -1903,6 +1909,16 @@ ${WINDOW_BOUNDS_CS}
         this.clickWatcher.stdout.on('data', (chunk) => {
           this.ingestClickWatcherChunk(chunk.toString(), 'win32');
         });
+      } else if (process.platform === 'darwin' && macHookPath()) {
+        // The event-tap helper prints the Windows hook's lines. Element names
+        // need Accessibility: ask once, macOS shows its own prompt.
+        try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* clicks still work */ }
+        const args = this.settings.get('capture.captureTypedText') ? ['--typed-text'] : [];
+        this.clickWatcher = spawn(macHookPath(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
+        this.clickSource = 'macos-tap';
+        this.clickWatcher.stdout.on('data', (chunk) => {
+          this.ingestClickWatcherChunk(chunk.toString(), 'darwin');
+        });
       }
       if (this.clickWatcher) {
         const child = this.clickWatcher;
@@ -2102,7 +2118,8 @@ ${WINDOW_BOUNDS_CS}
       }
       return;
     }
-    if (platform === 'win32') {
+    // The macOS helper prints the same lines, without WIN and SHOT.
+    if (platform === 'win32' || platform === 'darwin') {
       for (const line of lines) {
         const trimmed = line.trim();
         const clickM = /^CLICK(?:\s+(-?\d+)\s+(-?\d+)(?:\s+([A-Za-z0-9_-]+))?(?:\s+(\d+))?)?\s*$/.exec(trimmed);
@@ -2350,6 +2367,7 @@ ${WINDOW_BOUNDS_CS}
    * scaled away from 100% and on secondary monitors.
    */
   osPointToDip(osPoint) {
+    if (this._eventPointsAreDip) return osPoint;
     let geometryDip = null;
     try {
       const displays = this.screen && typeof this.screen.getAllDisplays === 'function'

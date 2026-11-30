@@ -243,7 +243,7 @@ function gitlabServer({ existing = null } = {}) {
     }],
     ['GET', /pipeline_schedules\?/, () => state.schedules],
     ['POST', /pipeline_schedules$/, (m, init) => { state.schedules.push(bodyOf(init)); return {}; }],
-    ['GET', /projects\/3\/pipelines\?sha=/, () => [{ status: state.pipeline.shift() || 'success', web_url: 'https://gitlab.com/casey/stepforge-guides/-/pipelines/9' }]],
+    ['GET', /projects\/3\/pipelines\?sha=/, () => [{ status: state.stuck || state.pipeline.shift() || 'success', web_url: 'https://gitlab.com/casey/stepforge-guides/-/pipelines/9' }]],
     ['GET', /projects\/3\/pages$/, () => ({ url: 'https://casey.gitlab.io/stepforge-guides' })],
     ['HEAD', /^https:\/\/casey\.gitlab\.io\/stepforge-guides\/g\/[a-f0-9]{24}\/\?stepforge=\d+$/, () => new Response(null, { status: 200 })],
   ]);
@@ -310,7 +310,8 @@ test('GitLab Pages shares like GitHub Pages: unguessable links, a site that list
   state.pipeline = ['failed'];
   await assert.rejects(gitlab.publish({ guideId: 'g3', title: 'Third', page: guidePage }), /couldn’t build the site.*pipelines\/9/);
   // One no runner picks up ends with the link and why it doesn't work yet.
-  state.pipeline = Array(1000).fill('pending');
+  // Stuck for good: a fast machine would use up any fixed number of polls in 50ms.
+  state.stuck = 'pending';
   const waited = await gitlab.waitUntilLive({ id: 3, web_url: 'https://gitlab.com/casey/stepforge-guides' }, 'c1', 'g/x/', { deadline: Date.now() + 50 });
   assert.deepEqual([waited.live, waited.waiting], [false, 'pending']);
 });

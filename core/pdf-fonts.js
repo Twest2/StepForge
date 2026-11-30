@@ -23,6 +23,16 @@ const WINDOWS_FONTS = {
   other: [['LeelawUI.ttf', 'LeelaUIb.ttf'], ['Nirmala.ttc', null], ['Nirmala.ttf', 'NirmalaB.ttf'], ['seguisym.ttf', null]],
 };
 
+// The same for macOS. CFF faces (Hiragino) only draw annotations; PDF
+// embedding skips them and moves on, and Arial Unicode covers the rest.
+const MAC_FONTS = {
+  general: [['Arial.ttf', 'Arial Bold.ttf'], ['Verdana.ttf', 'Verdana Bold.ttf']],
+  zh: [['STHeiti Light.ttc', 'STHeiti Medium.ttc'], ['Songti.ttc', null], ['Hiragino Sans GB.ttc', null]],
+  ja: [['ヒラギノ角ゴシック W3.ttc', 'ヒラギノ角ゴシック W6.ttc'], ['Osaka.ttf', null]],
+  ko: [['AppleSDGothicNeo.ttc', null], ['AppleGothic.ttf', null]],
+  other: [['Arial Unicode.ttf', null], ['Thonburi.ttc', null]],
+};
+
 const loadFont = (face, options) => new TrueTypeFont(fs.readFileSync(face.file), face.index, options);
 
 const HAN_ORDER = { zh: ['zh', 'ja', 'ko'], ja: ['ja', 'zh', 'ko'], ko: ['ko', 'zh', 'ja'] };
@@ -38,10 +48,22 @@ function hanPreference(text) {
 }
 
 function windowsCandidates(env, prefer) {
-  const dirs = [
+  return fileCandidates(WINDOWS_FONTS, [
     path.join(env.WINDIR || env.SystemRoot || 'C:\\Windows', 'Fonts'),
     env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Microsoft', 'Windows', 'Fonts'),
-  ].filter(Boolean);
+  ].filter(Boolean), prefer);
+}
+
+function macCandidates(env, prefer) {
+  return fileCandidates(MAC_FONTS, [
+    '/System/Library/Fonts', '/System/Library/Fonts/Supplemental', '/Library/Fonts',
+    env.HOME && path.join(env.HOME, 'Library', 'Fonts'),
+  ].filter(Boolean), prefer);
+}
+
+// The installed files of `fonts`, looked up in `dirs`, general fonts first,
+// then East Asian ones in `prefer` order.
+function fileCandidates(fonts, dirs, prefer) {
   const groups = ['general', ...HAN_ORDER[prefer], 'other'];
   const resolve = (name) => {
     if (!name) return null;
@@ -51,7 +73,7 @@ function windowsCandidates(env, prefer) {
     }
     return null;
   };
-  return groups.flatMap((group) => WINDOWS_FONTS[group])
+  return groups.flatMap((group) => fonts[group])
     .map(([regular, bold]) => ({ regular: resolve(regular), bold: resolve(bold) }))
     .filter((pair) => pair.regular || pair.bold);
 }
@@ -93,6 +115,7 @@ function systemFontCandidates({ text = '', platform = process.platform, env = pr
   const prefer = hanPreference(text);
   if (platform === 'win32') return windowsCandidates(env, prefer);
   if (platform === 'linux') return linuxCandidates(prefer, run, cff);
+  if (platform === 'darwin') return macCandidates(env, prefer);
   return [];
 }
 

@@ -13,7 +13,9 @@ const { spawn } = require('node:child_process');
 const { CdpClient, withTimeout } = require('./cdp');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const ELECTRON_BIN = path.join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'electron');
+const ELECTRON_BIN = process.platform === 'darwin'
+  ? path.join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron')
+  : path.join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'electron');
 const DEFAULT_TIMEOUT_MS = 15000;
 
 // Runs in the main process. Native pickers cannot be clicked from CDP, so

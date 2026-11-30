@@ -43,8 +43,8 @@ test('every Windows install keeps its library in the home folder, outside AppDat
   assert.equal(resolveDataDir({ homeDir: 'C:\\Users\\Casey' }), 'C:\\Users\\Casey\\StepForge');
 });
 
-test('the default library outside Windows is unchanged', (t) => {
-  if (process.platform === 'win32') return;
+test('the default library on Linux is unchanged', (t) => {
+  if (process.platform !== 'linux') return;
   const userData = makeTmpDir('store-default-library');
   t.after(() => rmrf(userData));
   const saved = process.env.STEPFORGE_DATA_DIR;
@@ -52,6 +52,14 @@ test('the default library outside Windows is unchanged', (t) => {
   t.after(() => { if (saved !== undefined) process.env.STEPFORGE_DATA_DIR = saved; });
   assert.equal(resolveDataDir({ homeDir: '/home/casey' }), path.join(process.env.XDG_DATA_HOME || '/home/casey/.local/share', 'stepforge'));
   assert.equal(libraryLocationFor(userData, { homeDir: '/home/casey' }).legacyPath, null, 'nothing to move on Linux');
+});
+
+test('a Mac keeps its library in the home folder too, outside iCloud-synced Documents', (t) => {
+  if (process.platform !== 'darwin') return; // resolveDataDir follows the real platform
+  const saved = process.env.STEPFORGE_DATA_DIR;
+  delete process.env.STEPFORGE_DATA_DIR;
+  t.after(() => { if (saved !== undefined) process.env.STEPFORGE_DATA_DIR = saved; });
+  assert.equal(resolveDataDir({ homeDir: '/Users/casey' }), '/Users/casey/StepForge');
 });
 
 test('STEPFORGE_DATA_DIR still wins, and a chosen library stays where it was chosen', (t) => {

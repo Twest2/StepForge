@@ -188,6 +188,22 @@ function mdxSafe(markdown) {
   }).join('\n');
 }
 
+/**
+ * Obsidian finds a #link by heading text and ignores HTML ids, so
+ * [label](#step-2) becomes [[#2. Title|label]].
+ */
+function obsidianHeadingLinks(text, ast, t) {
+  const headings = new Map(ast.steps.map((step) => [anchorFor(step), `${step.number}. ${step.title || t('Untitled step')}`]));
+  // Obsidian can't link to these characters in a heading, and skips them when matching.
+  const linkable = (heading) => heading.replace(/[#|^:%[\]\\]/g, ' ').replace(/\s+/g, ' ').trim();
+  return text.replace(/\[((?:\\.|[^\]\\])*)\]\(#(step-[\w-]+)\)/g, (link, label, anchor) => {
+    if (!headings.has(anchor)) return link;
+    // shortcut: | [ ] are dropped from the label because they end a wikilink early; escape them if titles ever need them.
+    const shown = label.replace(/\\(.)/g, '$1').replace(/[|[\]]/g, '');
+    return `[[#${linkable(headings.get(anchor))}|${shown}]]`;
+  });
+}
+
 function renderMarkdownGuide(ast, outDir, template = {}, {
   defaults = DEFAULT_TEMPLATE,
   alertStyle = 'gfm',
@@ -200,6 +216,7 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
   brandHtml = true, // show the brand's logo and banner with <img> tags
   imageSize = null, // how to cap an image's width: 'imsize' (=WIDTHx: Azure DevOps, Wiki.js), 'html' (<img width>), or null
   mdx = false, // escape text that MDX (Docusaurus) would read as code
+  headingLinks = false, // link steps by heading text ([[#2. Title|label]]), not <a id> anchors: Obsidian
 } = {}) {
   const tpl = { ...defaults, ...template };
   const { t, tc } = exportText(ast);
@@ -231,7 +248,7 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
     lines.push(`## ${tocTitle || tc('Table of contents', 'Contents')}`, '');
     for (const entry of tocEntries(ast)) {
       const indent = '  '.repeat(entry.depth);
-      lines.push(`${indent}- [${entry.number}. ${entry.title}](#${entry.anchor})`);
+      lines.push(`${indent}- [${entry.number}. ${markdownText(entry.title)}](#${entry.anchor})`);
     }
     lines.push('');
   }
@@ -267,7 +284,7 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
       const chart = images.get(flowchartImageKey(step.stepId));
       if (chart) lines.push(imageLine(flowchartAlt(step, ast), chart, chart.width / 2), '', ...chartLinkLine(step.flowchartImage, ast));
     };
-    if (accentBar || withToc || linkTargets.has(step.stepId)) lines.push(`<a id="${anchorFor(step)}"></a>`, '');
+    if (!headingLinks && (accentBar || withToc || linkTargets.has(step.stepId))) lines.push(`<a id="${anchorFor(step)}"></a>`, '');
     for (const tb of beforeTitle) emit(tb);
     lines.push(`${heading} ${step.number}. ${step.title || t('Untitled step')}`, '');
     if (step.skipped) lines.push(`*${t('(skipped)')}*`, '');
@@ -311,6 +328,7 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
   // Step links in descriptions point at step ids; retarget them to the
   // exported heading anchors.
   for (const step of ast.steps) text = text.split(`(#step-${step.stepId})`).join(`(#${anchorFor(step)})`);
+  if (headingLinks) text = obsidianHeadingLinks(text, ast, t);
   fs.writeFileSync(file, text + '\n');
   return { file, imageCount: images.size };
 }

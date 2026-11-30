@@ -58,6 +58,24 @@ test('Obsidian writes the alerts Obsidian shows as callouts, with screenshots be
   assert.match(md, /!\[[^\]]*\]\(steps-[^)]+\.png\)/);
 });
 
+test('Obsidian links steps by heading text, with no <a id> anchors', (t) => {
+  const root = makeTmpDir('mdobsidian');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const ast = buildRenderAst(store, guide.guideId);
+  const [first, , last] = ast.steps;
+  last.title = 'Save: [all] | done';
+  first.descriptionMarkdown = `See [Step \\[3\\]](step:${last.stepId}) and [docs](#other).`;
+  const { file } = exportMarkdown(ast, path.join(root, 'out'), { target: 'obsidian', toc: true });
+  const md = fs.readFileSync(file, 'utf8');
+  assert.ok(!md.includes('<a id='), 'no HTML anchors');
+  assert.doesNotMatch(md, /\]\(#step-/, 'no Markdown step links');
+  assert.ok(md.includes('- [[#1. Open AcmeSync settings|1. Open AcmeSync settings]]'), 'contents entry');
+  assert.ok(md.includes('## 2. Save: [all] | done'), 'heading keeps its title');
+  assert.ok(md.includes('- [[#2. Save all done|2. Save: all  done]]'), 'contents entry with [ ] | in the title');
+  assert.ok(md.includes('See [[#2. Save all done|Step 3]] and [docs](#other).'), 'description link, other links untouched');
+});
+
 test('Azure DevOps sizes screenshots with =WIDTHx, never wider than they are, 0 for their own size', (t) => {
   // The fixture's screenshots are 320px wide.
   assert.match(exportAs(t, { target: 'azure', imageMaxWidth: 200 }).md, /!\[[^\]]*\]\(steps-[^)]+\.png =200x\)/);

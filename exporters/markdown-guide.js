@@ -250,7 +250,9 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
     lines.push(`## ${tocTitle || tc('Table of contents', 'Contents')}`, '');
     for (const entry of tocEntries(ast)) {
       const indent = '  '.repeat(entry.depth);
-      lines.push(`${indent}- [${entry.number}. ${markdownText(entry.title)}](#${entry.anchor})`);
+      // Escaped only for Obsidian, so a [ ] in a title can't hide the entry from obsidianHeadingLinks.
+      const title = headingLinks ? markdownText(entry.title) : entry.title;
+      lines.push(`${indent}- [${entry.number}. ${title}](#${entry.anchor})`);
     }
     lines.push('');
   }

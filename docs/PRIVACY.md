@@ -126,7 +126,7 @@ AI descriptions are **off by default**. When you enable them
 
 Agent access is **off by default**. When you turn on **Settings → AI → Let AI
 agents edit your guides** and connect an agent such as Claude Code or Codex
-([setup guide](AI_AGENTS.md)):
+([setup guide](getting_started_with_ai.md#claude-or-codex)):
 
 - The agent starts StepForge with `--mcp`. StepForge then reads and writes your
   library for that agent, on your computer. StepForge itself sends nothing over

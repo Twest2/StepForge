@@ -318,7 +318,7 @@ JPG pictures go into the deck as JPG, so photos stay small.
 
 ## Let an AI agent set up your brand
 
-AI agents such as Claude Code and Codex ([setup](AI_AGENTS.md)) can make and
+AI agents such as Claude Code and Codex ([setup](getting_started_with_ai.md#claude-or-codex)) can make and
 change brand profiles too. This is **off by default**, separately from guide
 access. To allow it, turn on **Settings → AI → Let AI agents edit your
 guides** and **Let AI agents edit brand profiles**.

@@ -45,7 +45,8 @@ function createImageCodec({ platform = process.platform, electron = process.vers
       const timer = setTimeout(() => { child.kill(); reject(new Error(t('Image processing timed out.'))); }, 120000);
       child.stdout.on('data', chunk => {
         size += chunk.length;
-        if (size > 512 * 1024 * 1024) { child.kill(); reject(new Error(t('Decoded image is too large.'))); }
+        // Raw pixels of a long scrolling capture or flowchart run past half a gigabyte.
+        if (size > (operation === 'raw' ? 1024 : 512) * 1024 * 1024) { child.kill(); reject(new Error(t('Decoded image is too large.'))); }
         else chunks.push(chunk);
       });
       child.stderr.on('data', chunk => { if (error.length < 8192) error += chunk; });
@@ -60,6 +61,10 @@ function createImageCodec({ platform = process.platform, electron = process.vers
     });
     return {
       decodeToPng: buffer => run('decode', buffer),
+      decodeToRaster: async (buffer) => {
+        const out = await run('raw', buffer);
+        return { width: out.readUInt32BE(0), height: out.readUInt32BE(4), data: out.subarray(8) };
+      },
       encodeWebp: (buffer, options) => run('encode', buffer, options),
       cropPng: async (png, rect) => { cropRect(rect); return run('crop', png, rect); },
       bitmapToPng: async (bgra, width, height) => { bitmapSize(bgra, width, height); return run('bitmap', bgra, { width, height }); },
@@ -74,6 +79,11 @@ function createImageCodec({ platform = process.platform, electron = process.vers
   return {
     async decodeToPng(buffer) {
       return sharp(buffer).autoOrient().ensureAlpha().png().toBuffer();
+    },
+    /** The same image as decodeToPng, as RGBA pixels { width, height, data }, with no PNG in between. */
+    async decodeToRaster(buffer) {
+      const { data, info } = await sharp(buffer).autoOrient().ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      return { width: info.width, height: info.height, data };
     },
     /** `rect` ({x, y, width, height}, pixels) of a PNG, as a PNG. */
     async cropPng(png, rect) {

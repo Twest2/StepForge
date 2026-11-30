@@ -2054,3 +2054,16 @@ test('the hook screenshots clicks only while recording runs', (t) => {
   service.syncPower();
   assert.equal(exists('armed'), false);
 });
+
+test('starting a session tells the app first, so background work gives the CPU to capturing', () => {
+  const service = makeService();
+  service.clickCaptureAvailable = () => false;
+  let started = 0;
+  service.onSessionStart = () => { started += 1; };
+  service.startSession('guide-session-start');
+  try {
+    assert.equal(started, 1);
+  } finally {
+    service.finishSession();
+  }
+});

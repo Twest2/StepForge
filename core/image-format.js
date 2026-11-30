@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const { pathToFileURL } = require('node:url');
 const { decodePng } = require('./png');
 const { createImageCodec } = require('./image-codec');
@@ -145,7 +146,8 @@ async function encodeWebpVerified(png, codec, webpQuality, lossless = true) {
  * every step's flowchart: Map of absolute file path (or flowchartImageKey) ->
  * PNG bytes, for the render AST to read.
  */
-async function prepareExportImages(store, guideId, { codec = activeCodec, maxSteps = 0, onlyStepIds = null } = {}) {
+async function prepareExportImages(store, guideId, { codec = activeCodec, maxSteps = 0, onlyStepIds = null, screenshots = true, cacheDir = null } = {}) {
+  const { renderKey, sha256, readCached } = require('./render-cache');
   const images = new Map();
   const guide = store.getGuide(guideId);
   const steps = store.listSteps(guideId);
@@ -154,6 +156,7 @@ async function prepareExportImages(store, guideId, { codec = activeCodec, maxSte
     .filter((step) => step && !step.hidden && !(step.skipped && guide.flags?.hideSkippedStepsInExports));
   const numbers = require('./step-outline').stepNumberMap(included);
   const stepRefs = included.map((step) => ({ stepId: step.stepId, number: numbers.get(step.stepId) }));
+  const decodes = []; // [key, bytes, sourceId], decoded together below
   for (const stepId of guide.stepsOrder) {
     const step = steps.get(stepId);
     if (!step) continue;
@@ -163,11 +166,17 @@ async function prepareExportImages(store, guideId, { codec = activeCodec, maxSte
     if (flowchart.hasFlowchart(step)) {
       // The flowchart's SVG, drawn by the same codec (Sharp reads SVG input).
       if (!codec) throw new Error(t('StepForge can\'t draw the flowchart in {stepId}.', { stepId }));
-      images.set(flowchartImageKey(stepId), await codec.decodeToPng(Buffer.from(flowchart.toSvg(step.flowchart, { steps: stepRefs }))));
+      const svg = Buffer.from(flowchart.toSvg(step.flowchart, { steps: stepRefs }));
+      const sourceId = sha256(svg);
+      // Drawn before, by core/render-pool.js: the finished picture has the same pixels and size.
+      const cached = await readCached(cacheDir, renderKey(sourceId, [], { enabled: false }));
+      if (cached) images.set(flowchartImageKey(stepId), { png: cached, sourceId });
+      else decodes.push([flowchartImageKey(stepId), svg, sourceId]);
     }
-    if (!step.image) continue;
+    // Without `screenshots`, core/render-pool.js decodes them as it draws them.
+    if (!step.image || !screenshots) continue;
     const absPath = path.join(store.stepDir(guideId, stepId), step.image.workingPath);
-    if (images.has(absPath)) continue;
+    if (decodes.some(([key]) => key === absPath)) continue;
     let handle;
     try { handle = await fs.promises.open(absPath, 'r'); }
     catch (error) { if (error.code === 'ENOENT') continue; throw error; }
@@ -177,8 +186,19 @@ async function prepareExportImages(store, guideId, { codec = activeCodec, maxSte
     if (sniffImageFormat(header) !== 'webp') continue;
     const bytes = await fs.promises.readFile(absPath);
     if (!codec) throw new Error(`StepForge can't decode the WebP screenshot in ${stepId}.`);
-    images.set(absPath, await codec.decodeToPng(bytes));
+    decodes.push([absPath, bytes]);
   }
+  // Each decode runs in its own helper process on Linux, so several at once use several cores.
+  let next = 0;
+  const lane = async () => {
+    while (next < decodes.length) {
+      const [key, bytes, sourceId] = decodes[next++];
+      if (!sourceId) images.set(key, await codec.decodeToPng(bytes));
+      else if (codec.decodeToRaster) images.set(key, { raster: await codec.decodeToRaster(bytes), sourceId });
+      else images.set(key, { png: await codec.decodeToPng(bytes), sourceId });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(decodes.length, Math.max(1, os.availableParallelism() - 1)) }, lane));
   return images;
 }
 

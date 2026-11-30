@@ -53,7 +53,8 @@ async function withApp(name, options, body) {
     throw error;
   } finally {
     if (app) await app.close();
-    if (!process.env.STEPFORGE_E2E_KEEP) fs.rmSync(env.root, { recursive: true, force: true });
+    // Retries: a helper process the app started can still be finishing a write as it quits.
+    if (!process.env.STEPFORGE_E2E_KEEP) fs.rmSync(env.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 

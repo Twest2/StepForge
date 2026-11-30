@@ -45,7 +45,7 @@ const { BrandingStore, brandTemplateDefaults, checkFileSize, cssFromFile, profil
 const { MAX_REQUEST_CHARS: MAX_BRAND_CSS_REQUEST_CHARS } = require('../core/ai-brand-css');
 const { buildSampleAst } = require('../core/branding-sample');
 const { setImageCodec, rasterToPng, sniffImageFormat, readImageSize, optimizeScreenshot, imagePreviewUrl } = require('../core/image-format');
-const { previewView, previewFrameAllowed } = require('../core/export-preview');
+const { previewFrameAllowed } = require('../core/export-preview');
 const { markdownTarget } = require('../exporters/markdown');
 const { optimizeGuideImages, convertStepsToWebp } = require('../core/image-optimize');
 const { decodePng, encodePng } = require('../core/png');
@@ -56,7 +56,7 @@ const { AI_TARGETS } = require('../core/text-intel');
 const { agentChangesSince, agentChangesStamp } = require('../core/agent-changes');
 const { runExport, EXPORTERS, FORMAT_INFO, FORMAT_ORDER } = require('../exporters');
 const { preferSmallerImages } = require('../exporters/clipboard');
-const { runExportInWorker, runPreviewInWorker } = require('./export-runner');
+const { runExportInWorker, runPreviewInWorker, warmInBackground, stopWarming } = require('./export-runner');
 const { exportGuideArchive, importGuideArchive, saveLinkedGuide, archiveArgument } = require('../core/archive');
 const {
   createSnapshot, listSnapshots, restoreSnapshot, autoSnapshotIfDue, convertZipSnapshots, compareSnapshot, snapshotFile,
@@ -225,6 +225,21 @@ let canvasZoomActive = false;
 const UI_ZOOM_LEVEL_MIN = -8;
 const UI_ZOOM_LEVEL_MAX = 8;
 
+/**
+ * Draw the guide's step images ahead (app/export-runner.js), with what an
+ * export draws them with, so Export finds them ready. Not while capturing:
+ * the screenshots get the CPU.
+ */
+function warmExportImages(guideId) {
+  if (capture?.session && !capture.session.paused) return;
+  try {
+    if (store.isCaptureDraft(store.getGuide(guideId))) return;
+  } catch {
+    return; // deleted
+  }
+  warmInBackground({ dataDir: store.root, guideId, globals: settings.getGlobalPlaceholders(), language: uiLanguage() });
+}
+
 function reindex(guideId) {
   try {
     const guide = store.getGuide(guideId);
@@ -240,6 +255,7 @@ function reindex(guideId) {
   // self-contained and never throws, so it can't affect the save either.
   autoSnapshotIfDue(store, guideId, settings);
   cloudSync?.markChanged(guideId);
+  warmExportImages(guideId);
 }
 
 function orderedSteps(guideId) {
@@ -1085,10 +1101,11 @@ function setupIpc() {
     { validate: (a) => c.id(a.guideId) && c.optionalId(a.folderId) });
 
   // guide + steps
-  h('guide:get', ({ guideId }) => ({
-    guide: store.getGuide(guideId),
-    steps: orderedSteps(guideId),
-  }), { validate: (a) => c.id(a.guideId) });
+  h('guide:get', ({ guideId }) => {
+    const opened = { guide: store.getGuide(guideId), steps: orderedSteps(guideId) };
+    warmExportImages(guideId);
+    return opened;
+  }, { validate: (a) => c.id(a.guideId) });
   // What to fix before exporting or publishing (core/quality.js).
   h('guide:quality', ({ guideId }) => runExportInWorker({ language: uiLanguage(), dataDir: store.root, guideId, task: 'quality',
     globals: settings.getGlobalPlaceholders(), reviewDays: exportReviewDays(),
@@ -2094,14 +2111,14 @@ function setupIpc() {
       globals: settings.getGlobalPlaceholders(),
       codeStyle: exportCodeStyle(), reviewDays: exportReviewDays(),
       branding: exportBranding(brandProfileId),
+      // The worker builds the preview page too, so this process never stalls on it.
+      preview: { format, site: format === 'wikijs' ? 'wikijs' : markdownTarget(options || {}) },
     });
     const result = await exportAs(format, options, previewDir);
     // Folder-style exports (image bundle, Confluence) preview as their folder.
     const target = result.previewFile || result.file;
     producedFiles.add(target);
-    return { ok: true, file: target, fileUrl: pathToFileURL(target).href,
-      // Confluence's folder holds the Word file its import reads; that's what the preview draws.
-      view: previewView(format === 'confluence' ? result.file : target, { format, site: format === 'wikijs' ? 'wikijs' : markdownTarget(options || {}) }) };
+    return { ok: true, file: target, fileUrl: pathToFileURL(target).href, view: result.view };
   }, {
     validate: (a) => c.id(a.guideId) && validFormat(a.format)
       && (a.options === undefined || security.isPlainArgs(a.options)) && validBrandChoice(a.brandProfileId),
@@ -2560,6 +2577,8 @@ if (!gotLock) {
       powerPolicy: capturePowerPolicy,
       markerColor: () => activeAnnotationColors()?.shapes,
       onRecordingSaved: convertRecordingToWebp,
+      // Drawing export images ahead stops: the screenshots get the CPU.
+      onSessionStart: () => stopWarming(),
     });
 
     // Deny-by-default permission policy. The only grant in the entire app is
@@ -2653,6 +2672,7 @@ if (!gotLock) {
 
   app.on('will-quit', () => {
     imageCodec?.close();
+    stopWarming(); // no image is written into the library after StepForge has gone
     cloudSync?.stop();
     githubPages?.cancel();
     globalShortcut.unregisterAll();

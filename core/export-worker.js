@@ -3,10 +3,13 @@
 const { GuideStore } = require('./store');
 const { buildRenderAst } = require('./renderast');
 const { runExport } = require('../exporters');
-const crypto = require('node:crypto');
 const { prepareExportImages, getImageCodec } = require('./image-format');
 const { qualityFindings } = require('./quality');
 const { stepNumberMap } = require('./step-outline');
+const { prerenderSteps } = require('./render-pool');
+const { renderCacheDir } = require('./render-cache');
+const { previewView } = require('./export-preview');
+const os = require('node:os');
 
 /**
  * Entry point for the export helper process (forked via
@@ -15,47 +18,40 @@ const { stepNumberMap } = require('./step-outline');
  * etc. rendering never blocks the UI.
  */
 
-/**
- * The preview worker stays running while the Export dialog is open, so it
- * keeps decoded screenshots (most of a preview's time) by their bytes' hash:
- * an edited screenshot has new bytes, so nothing goes stale.
- */
-const decoded = new Map(); // sha1 of the input -> decoded PNG, oldest first
-const DECODED_LIMIT = 64;
-function cachingCodec(codec) {
-  if (!codec) return codec;
-  return {
-    ...codec,
-    decodeToPng: async (input) => {
-      const key = crypto.createHash('sha1').update(input).digest('hex');
-      if (decoded.has(key)) return decoded.get(key);
-      const png = await codec.decodeToPng(input);
-      decoded.set(key, png);
-      if (decoded.size > DECODED_LIMIT) decoded.delete(decoded.keys().next().value);
-      return png;
-    },
-  };
-}
-
 // The preview worker outlives its jobs; it still ends with StepForge.
 process.on('disconnect', () => process.exit(0));
 
 process.on('message', async (job) => {
   let payload;
   try {
-    const { dataDir, guideId, format, options, outDir, globals, maxSteps, onlyStepIds = null, codeStyle, reviewDays, branding, language, task = 'export', keepAlive = false } = job;
-    if (!['export', 'quality', 'title'].includes(task)) throw new Error('Unknown render task.');
+    const { dataDir, guideId, format, options, outDir, globals, maxSteps, onlyStepIds = null, codeStyle, reviewDays, branding, language, task = 'export', preview = null } = job;
+    if (!['export', 'quality', 'title', 'warm'].includes(task)) throw new Error('Unknown render task.');
+    // Drawing ahead in the background yields the CPU to everything else; its threads and helpers inherit this.
+    if (task === 'warm') { try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* not allowed here */ } }
     const store = new GuideStore(dataDir);
-    // Decode stored screenshots in the worker through the shared codec.
-    const codec = keepAlive ? cachingCodec(getImageCodec()) : getImageCodec();
-    const images = task === 'export' ? await prepareExportImages(store, guideId, { maxSteps, onlyStepIds, codec }) : null;
-    const ast = buildRenderAst(store, guideId, { globals, maxSteps, onlyStepIds, codeStyle, reviewDays, branding, images, language });
+    const cacheDir = renderCacheDir(dataDir);
+    const build = (images) => buildRenderAst(store, guideId, { globals, maxSteps, onlyStepIds, codeStyle, reviewDays, branding, images, language });
+    const prepare = (screenshots) => prepareExportImages(store, guideId, { maxSteps, onlyStepIds, codec: getImageCodec(), screenshots, cacheDir });
+    // Flowcharts are drawn first (the guide needs their size); screenshots are decoded as they're drawn, below.
+    let ast = build(task === 'export' || task === 'warm' ? await prepare(false) : null);
     let result;
     if (task === 'quality') {
       const steps = store.listSteps(guideId);
       result = qualityFindings(ast, stepNumberMap(store.getGuide(guideId).stepsOrder.map(id => steps.get(id)).filter(Boolean)));
     } else if (task === 'title') result = ast.guide.title;
-    else result = runExport(format, ast, outDir, options || {});
+    else if (task === 'warm') result = (await prerenderSteps(ast, { cacheDir })).size;
+    else {
+      try {
+        // GIF draws every frame from the pixels, so it gets them decoded ahead, on the threads.
+        ast.prerendered = await prerenderSteps(ast, { pixels: format === 'gif', cacheDir });
+      } catch {
+        // Without the threads, the exporter draws each image itself (and reports a real drawing error).
+        ast = build(await prepare(true));
+      }
+      result = runExport(format, ast, outDir, options || {});
+      // Confluence's folder holds the Word file its import reads; that's what the preview draws.
+      if (preview) result = { ...result, view: previewView(format === 'confluence' ? result.file : (result.previewFile || result.file), preview) };
+    }
     payload = { ok: true, result };
   } catch (err) {
     payload = { ok: false, error: err && err.message ? err.message : String(err) };

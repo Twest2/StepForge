@@ -92,6 +92,24 @@ test('Obsidian links steps by heading text, with no <a id> anchors', (t) => {
   assert.ok(md.includes('See [[#2. Save all done|Step 3]] and [docs](#other).'), 'description link, other links untouched');
 });
 
+test('Other targets write contents entries with the step title as typed', (t) => {
+  const root = makeTmpDir('mdcontents');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const ast = buildRenderAst(store, guide.guideId);
+  const title = 'Run `npm` in my_dir <here> | #1';
+  ast.steps[0].title = title;
+  const entry = `- [1. ${title}](#step-1)`;
+  for (const target of ['standard', 'github', 'azure', 'mkdocs', 'docusaurus']) {
+    const { file } = exportMarkdown(ast, path.join(root, target), { target });
+    // MDX still needs its own escape for <.
+    const expected = target === 'docusaurus' ? mdxSafe(entry) : entry;
+    assert.ok(fs.readFileSync(file, 'utf8').includes(expected), target);
+  }
+  const wiki = exportWikiJs(ast, path.join(root, 'wiki'), { toc: true });
+  assert.ok(fs.readFileSync(wiki.file, 'utf8').includes(entry), 'wikijs');
+});
+
 test('Azure DevOps sizes screenshots with =WIDTHx, never wider than they are, 0 for their own size', (t) => {
   // The fixture's screenshots are 320px wide.
   assert.match(exportAs(t, { target: 'azure', imageMaxWidth: 200 }).md, /!\[[^\]]*\]\(steps-[^)]+\.png =200x\)/);

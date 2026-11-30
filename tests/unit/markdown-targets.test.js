@@ -58,6 +58,40 @@ test('Obsidian writes the alerts Obsidian shows as callouts, with screenshots be
   assert.match(md, /!\[[^\]]*\]\(steps-[^)]+\.png\)/);
 });
 
+test('Obsidian writes Important as a purple example callout titled Important, not [!IMPORTANT] (a Tip there)', (t) => {
+  const root = makeTmpDir('mdobsidiancallout');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const ast = buildRenderAst(store, guide.guideId);
+  ast.steps[0].blocks.push({ kind: 'text', level: 'error', title: 'Back up first', descriptionHtml: '<p>It overwrites.</p>' });
+  const { file } = exportMarkdown(ast, path.join(root, 'out'), { target: 'obsidian' });
+  const md = fs.readFileSync(file, 'utf8');
+  assert.ok(md.includes('> [!example] Important\n> **Back up first**\n> It overwrites.'));
+  assert.ok(!md.includes('[!IMPORTANT]'));
+  assert.ok(md.includes('> [!WARNING]\n> **Access**'), 'other callouts unchanged');
+  // GitHub keeps its own Important alert.
+  const gh = exportMarkdown(ast, path.join(root, 'gh'), { target: 'github' });
+  assert.ok(fs.readFileSync(gh.file, 'utf8').includes('> [!IMPORTANT]\n> **Back up first**'));
+});
+
+test('Obsidian links steps by heading text, with no <a id> anchors', (t) => {
+  const root = makeTmpDir('mdobsidian');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const ast = buildRenderAst(store, guide.guideId);
+  const [first, , last] = ast.steps;
+  last.title = 'Save: [all] | done';
+  first.descriptionMarkdown = `See [Step \\[3\\]](step:${last.stepId}) and [docs](#other).`;
+  const { file } = exportMarkdown(ast, path.join(root, 'out'), { target: 'obsidian', toc: true });
+  const md = fs.readFileSync(file, 'utf8');
+  assert.ok(!md.includes('<a id='), 'no HTML anchors');
+  assert.doesNotMatch(md, /\]\(#step-/, 'no Markdown step links');
+  assert.ok(md.includes('- [[#1. Open AcmeSync settings|1. Open AcmeSync settings]]'), 'contents entry');
+  assert.ok(md.includes('## 2. Save: [all] | done'), 'heading keeps its title');
+  assert.ok(md.includes('- [[#2. Save all done|2. Save: all  done]]'), 'contents entry with [ ] | in the title');
+  assert.ok(md.includes('See [[#2. Save all done|Step 3]] and [docs](#other).'), 'description link, other links untouched');
+});
+
 test('Azure DevOps sizes screenshots with =WIDTHx, never wider than they are, 0 for their own size', (t) => {
   // The fixture's screenshots are 320px wide.
   assert.match(exportAs(t, { target: 'azure', imageMaxWidth: 200 }).md, /!\[[^\]]*\]\(steps-[^)]+\.png =200x\)/);

@@ -7,7 +7,7 @@ const { DEFAULT_TEMPLATE, anchorFor, renderMarkdownGuide } = require('./markdown
  * shaped for the site it will be read on (`target`):
  *   standard    callouts as styled HTML (GitLab, Gitea, most viewers), wide screenshots capped with <img width>
  *   github      callouts as GitHub alerts (> [!TIP]), no styled HTML
- *   obsidian    the same alerts, which Obsidian shows as callouts
+ *   obsidian    the same alerts as Obsidian callouts (Important as a purple [!example]); step links as [[#heading|text]]
  *   azure       styled HTML plus the =WIDTHx image size Azure DevOps wikis use
  *   mkdocs      title front matter, !!! admonitions (MkDocs / Material)
  *   docusaurus  title front matter, ::: admonitions, MDX-safe text
@@ -44,7 +44,7 @@ function exportMarkdown(ast, outDir, template = {}) {
   const docsSite = target === 'mkdocs' || target === 'docusaurus';
   return renderMarkdownGuide(ast, outDir, template, {
     defaults: DEFAULT_TEMPLATE,
-    alertStyle: { github: 'gfm', obsidian: 'gfm', mkdocs: 'mkdocs', docusaurus: 'docusaurus' }[target] || 'html',
+    alertStyle: { github: 'gfm', obsidian: 'obsidian', mkdocs: 'mkdocs', docusaurus: 'docusaurus' }[target] || 'html',
     fileExt: '.md',
     accentBar: target === 'standard' || target === 'azure',
     frontMatter: docsSite ? titleFrontMatter : null,
@@ -54,6 +54,7 @@ function exportMarkdown(ast, outDir, template = {}) {
     brandHtml: target !== 'docusaurus',
     imageSize: { azure: 'imsize', standard: 'html' }[target] || null,
     mdx: target === 'docusaurus',
+    headingLinks: target === 'obsidian',
   });
 }
 

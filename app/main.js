@@ -56,7 +56,7 @@ const { AI_TARGETS } = require('../core/text-intel');
 const { agentChangesSince, agentChangesStamp } = require('../core/agent-changes');
 const { runExport, EXPORTERS, FORMAT_INFO, FORMAT_ORDER } = require('../exporters');
 const { preferSmallerImages } = require('../exporters/clipboard');
-const { runExportInWorker, runPreviewInWorker } = require('./export-runner');
+const { runExportInWorker, runPreviewInWorker, warmInBackground } = require('./export-runner');
 const { exportGuideArchive, importGuideArchive, saveLinkedGuide, archiveArgument } = require('../core/archive');
 const {
   createSnapshot, listSnapshots, restoreSnapshot, autoSnapshotIfDue, convertZipSnapshots, compareSnapshot, snapshotFile,
@@ -225,6 +225,21 @@ let canvasZoomActive = false;
 const UI_ZOOM_LEVEL_MIN = -8;
 const UI_ZOOM_LEVEL_MAX = 8;
 
+/**
+ * Draw the guide's step images ahead (app/export-runner.js), with what an
+ * export draws them with, so Export finds them ready. Not while capturing:
+ * the screenshots get the CPU.
+ */
+function warmExportImages(guideId) {
+  if (capture?.session && !capture.session.paused) return;
+  try {
+    if (store.isCaptureDraft(store.getGuide(guideId))) return;
+  } catch {
+    return; // deleted
+  }
+  warmInBackground({ dataDir: store.root, guideId, globals: settings.getGlobalPlaceholders(), language: uiLanguage() });
+}
+
 function reindex(guideId) {
   try {
     const guide = store.getGuide(guideId);
@@ -240,6 +255,7 @@ function reindex(guideId) {
   // self-contained and never throws, so it can't affect the save either.
   autoSnapshotIfDue(store, guideId, settings);
   cloudSync?.markChanged(guideId);
+  warmExportImages(guideId);
 }
 
 function orderedSteps(guideId) {
@@ -1085,10 +1101,11 @@ function setupIpc() {
     { validate: (a) => c.id(a.guideId) && c.optionalId(a.folderId) });
 
   // guide + steps
-  h('guide:get', ({ guideId }) => ({
-    guide: store.getGuide(guideId),
-    steps: orderedSteps(guideId),
-  }), { validate: (a) => c.id(a.guideId) });
+  h('guide:get', ({ guideId }) => {
+    const opened = { guide: store.getGuide(guideId), steps: orderedSteps(guideId) };
+    warmExportImages(guideId);
+    return opened;
+  }, { validate: (a) => c.id(a.guideId) });
   // What to fix before exporting or publishing (core/quality.js).
   h('guide:quality', ({ guideId }) => runExportInWorker({ language: uiLanguage(), dataDir: store.root, guideId, task: 'quality',
     globals: settings.getGlobalPlaceholders(), reviewDays: exportReviewDays(),

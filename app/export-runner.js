@@ -14,6 +14,8 @@ const WORKER_PATH = path.join(__dirname, '..', 'core', 'export-worker.js');
  * StepForge adds to the export is written in (core/export-text.js).
  */
 function runExportInWorker({ dataDir, guideId, format, options, outDir, globals, maxSteps, onlyStepIds = null, codeStyle, reviewDays, branding = null, language = 'en', task = 'export' }) {
+  // The export draws what's left at full speed.
+  if (task === 'export') stopWarming(guideId);
   return new Promise((resolve, reject) => {
     const worker = fork(WORKER_PATH, [], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -51,6 +53,7 @@ let previewQueue = Promise.resolve();
 const PREVIEW_IDLE_MS = 60 * 1000;
 
 function runPreviewInWorker(job) {
+  stopWarming(job.guideId);
   const run = () => new Promise((resolve, reject) => {
     if (!previewWorker) {
       const worker = fork(WORKER_PATH, [], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
@@ -86,4 +89,42 @@ function runPreviewInWorker(job) {
   return result;
 }
 
-module.exports = { runExportInWorker, runPreviewInWorker };
+/**
+ * Draw a guide's step images into the cache (core/render-cache.js) in the
+ * background shortly after it's opened or edited, so the Export dialog's
+ * preview and the export find them ready. One guide at a time, at the lowest
+ * CPU priority; a newer edit, another guide, or an export of the guide stops
+ * it (finished images stay cached). Resolves true when it finished.
+ */
+let warming = null; // { guideId, timer, worker, done }
+const WARM_DELAY_MS = 1500;
+
+function warmInBackground(job, { delay = WARM_DELAY_MS } = {}) {
+  stopWarming();
+  const state = { guideId: job.guideId, timer: null, worker: null, done: null };
+  const finished = new Promise((resolve) => { state.done = resolve; });
+  state.timer = setTimeout(() => {
+    const worker = fork(WORKER_PATH, [], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+    state.worker = worker;
+    worker.once('message', (msg) => state.done(Boolean(msg && msg.ok)));
+    worker.on('error', () => state.done(false));
+    worker.once('exit', () => {
+      if (warming === state) warming = null;
+      state.done(false);
+    });
+    worker.send({ ...job, task: 'warm' });
+  }, delay);
+  warming = state;
+  return finished;
+}
+
+/** Stop drawing ahead (only for `guideId`, when given). */
+function stopWarming(guideId = null) {
+  if (!warming || (guideId && warming.guideId !== guideId)) return;
+  clearTimeout(warming.timer);
+  warming.worker?.kill();
+  warming.done(false);
+  warming = null;
+}
+
+module.exports = { runExportInWorker, runPreviewInWorker, warmInBackground, stopWarming };

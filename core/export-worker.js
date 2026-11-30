@@ -9,6 +9,7 @@ const { stepNumberMap } = require('./step-outline');
 const { prerenderSteps } = require('./render-pool');
 const { renderCacheDir } = require('./render-cache');
 const { previewView } = require('./export-preview');
+const os = require('node:os');
 
 /**
  * Entry point for the export helper process (forked via
@@ -24,18 +25,21 @@ process.on('message', async (job) => {
   let payload;
   try {
     const { dataDir, guideId, format, options, outDir, globals, maxSteps, onlyStepIds = null, codeStyle, reviewDays, branding, language, task = 'export', preview = null } = job;
-    if (!['export', 'quality', 'title'].includes(task)) throw new Error('Unknown render task.');
+    if (!['export', 'quality', 'title', 'warm'].includes(task)) throw new Error('Unknown render task.');
+    // Drawing ahead in the background yields the CPU to everything else; its threads and helpers inherit this.
+    if (task === 'warm') { try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* not allowed here */ } }
     const store = new GuideStore(dataDir);
     const cacheDir = renderCacheDir(dataDir);
     const build = (images) => buildRenderAst(store, guideId, { globals, maxSteps, onlyStepIds, codeStyle, reviewDays, branding, images, language });
     const prepare = (screenshots) => prepareExportImages(store, guideId, { maxSteps, onlyStepIds, codec: getImageCodec(), screenshots, cacheDir });
     // Flowcharts are drawn first (the guide needs their size); screenshots are decoded as they're drawn, below.
-    let ast = build(task === 'export' ? await prepare(false) : null);
+    let ast = build(task === 'export' || task === 'warm' ? await prepare(false) : null);
     let result;
     if (task === 'quality') {
       const steps = store.listSteps(guideId);
       result = qualityFindings(ast, stepNumberMap(store.getGuide(guideId).stepsOrder.map(id => steps.get(id)).filter(Boolean)));
     } else if (task === 'title') result = ast.guide.title;
+    else if (task === 'warm') result = (await prerenderSteps(ast, { cacheDir })).size;
     else {
       try {
         // GIF draws every frame from the pixels, so it gets them decoded ahead, on the threads.

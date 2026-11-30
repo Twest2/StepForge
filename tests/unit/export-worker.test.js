@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { runExportInWorker, runPreviewInWorker } = require('../../app/export-runner');
+const { runExportInWorker, runPreviewInWorker, warmInBackground, stopWarming } = require('../../app/export-runner');
+const { renderCacheDir } = require('../../core/render-cache');
 const { buildRenderAst } = require('../../core/renderast');
 const { runExport } = require('../../exporters');
 const { buildFixtureGuide } = require('./fixture-guide');
@@ -131,4 +132,30 @@ test('previews come back with their preview page, built in the helper process', 
     outDir: path.join(root, 'out'), globals: {}, preview: { format: 'markdown', site: 'standard' } });
   assert.equal(result.view.kind, 'html');
   assert.match(fs.readFileSync(new URL(result.view.url.split('?')[0]), 'utf8'), /<img src="data:image\/png;base64,/);
+});
+
+test('drawing ahead fills the image cache, and the export after it draws nothing new', async (t) => {
+  const root = makeTmpDir('warmcache');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const cacheDir = renderCacheDir(store.root);
+  assert.equal(await warmInBackground({ dataDir: store.root, guideId: guide.guideId, globals: {} }, { delay: 0 }), true);
+  const drawn = fs.readdirSync(cacheDir).sort();
+  assert.ok(drawn.length >= 2, 'every screenshot drawn');
+  await runExportInWorker({ dataDir: store.root, guideId: guide.guideId, format: 'markdown', options: {}, outDir: path.join(root, 'out'), globals: {} });
+  assert.deepEqual(fs.readdirSync(cacheDir).sort(), drawn);
+});
+
+test('drawing ahead stops for a newer request, or an export of its guide, but not for another guide', async (t) => {
+  const root = makeTmpDir('warmstop');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const job = { dataDir: store.root, guideId: guide.guideId, globals: {} };
+  const first = warmInBackground(job, { delay: 60000 });
+  const second = warmInBackground(job, { delay: 60000 });
+  assert.equal(await first, false, 'replaced by the newer edit');
+  stopWarming('guide_other');
+  stopWarming(guide.guideId);
+  assert.equal(await second, false);
+  assert.equal(fs.existsSync(renderCacheDir(store.root)), false, 'nothing drawn');
 });

@@ -50,7 +50,7 @@
 
 ---
 
-Start a recording and do the task. Each click becomes a step which is  a screenshot
+Start a recording and do the task. Each click becomes a step which is a screenshot
 taken at the moment you clicked, a marker on the spot, and a title read off
 what you clicked like "Click Save". Tidy the steps up then export or publish with over 18 possibilities.
 
@@ -127,19 +127,19 @@ brew install --cask twest2/stepforge/stepforge
 
 - Cloud sync is available for syncing guides between multiple computers. 
 - Cloud sync runs on your own private Google Drive, OneDrive, Dropbox or Nextcloud/WebDAV server.
-- Guides, settings and branding sync between computers for consistancy between guides.
+- Guides, settings and branding sync between computers for consistency between guides.
 
 **AI**
 
 - You don't have to write your own guides and can have AI do them for you!
-- There are two options to use AI in StepForge, either MCP, local Ollama, or an API endpoint.
-- The reconmended version is MCP which can edit your guides, images, branding, and others. MCP connections to Claude or Codex have the best preformance and yeild the best results.
-- Ollama or a local API endpoint is still a good option and have simular permissions to MCP if you value Maximum privacy. 
+- There are three options to use AI in StepForge: MCP, local Ollama, or an API endpoint.
+- The recommended option is MCP which can edit your guides, images, branding, and others. MCP connections to Claude or Codex have the best performance and yield the best results.
+- Ollama or a local API endpoint is still a good option, with similar permissions to MCP, if you value maximum privacy. 
 
 **Web Sharing**
 
-- Directly inside of Stepforge, you can publish directly to varias platforms like GitHub/GitLab pages, Confluence, Wiki.js, Notion, SharePoint, BookStack, and Zendesk.
-- This is if you have a personal or a company "dock center" that all your docs are held or if you need to share a doc quickly.
+- Directly inside of StepForge, you can publish to various platforms like GitHub/GitLab pages, Confluence, Wiki.js, Notion, SharePoint, BookStack, and Zendesk.
+- This is if you have a personal or a company "doc center" that all your docs are held or if you need to share a doc quickly.
 - The non-selfhostable integrations are in beta. 
 
 
@@ -196,4 +196,4 @@ Scribe, Tango or Folge, and contains no code, branding or assets from any
 commercial documentation tool.
 
 ## Feedback
-If you like this app please let me know in discussion #188 and if you love it, please give it a star!
+If you like this app, please let me know in [discussion #188](https://github.com/Twest2/StepForge/discussions/188), and if you love it, please give it a star!

@@ -275,8 +275,9 @@ async function promptText({
       if (typeof onInput === 'function') onInput(field.value);
     });
 
-    // Select the prefilled value so typing replaces it.
-    setTimeout(() => { field.focus(); field.select(); }, 0);
+    // Select the prefilled value so typing replaces it. Now, not on a timer:
+    // a late select() would swallow what was already typed (openModal focused the field).
+    field.select();
   });
 }
 

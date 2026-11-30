@@ -2104,6 +2104,7 @@
   "Update now installs it with Chocolatey. StepForge closes while it updates and opens again when it’s done.": "Actualizar ahora la instala con Chocolatey. StepForge se cierra mientras se actualiza y se vuelve a abrir al terminar.",
   "Download the new installer from the release page. Run the installer again and keep \"Keep StepForge updated with Chocolatey\" checked to get one-click updates.": "Descarga el nuevo instalador desde la página de la versión. Vuelve a ejecutarlo y deja marcada la opción «Keep StepForge updated with Chocolatey» para tener actualizaciones con un clic.",
   "Run \"sudo dnf upgrade stepforge\", or download the new .rpm.": "Ejecuta «sudo dnf upgrade stepforge» o descarga el nuevo .rpm.",
+  "Run \"brew upgrade --cask stepforge\" in Terminal.": "Ejecuta «brew upgrade --cask stepforge» en Terminal.",
   "Run \"sudo apt update && sudo apt install --only-upgrade stepforge\", or download the new .deb.": "Ejecuta «sudo apt update && sudo apt install --only-upgrade stepforge» o descarga el nuevo .deb.",
   "Download the new version from the release page.": "Descarga la nueva versión desde la página de la versión.",
   "This build has no version number to compare.": "Esta compilación no tiene un número de versión para comparar.",

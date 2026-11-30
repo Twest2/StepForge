@@ -1,5 +1,8 @@
 # Install StepForge on a Mac with Homebrew
 
+> **Beta.** The Mac version is new and may still have rough edges. If
+> something doesn't work, [open an issue](https://github.com/Twest2/StepForge/issues).
+
 [Homebrew](https://brew.sh) installs StepForge on **macOS 12 Monterey or
 later**, on Apple silicon and Intel Macs. One command installs it, and
 `brew upgrade` keeps it up to date.

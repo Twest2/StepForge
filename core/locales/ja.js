@@ -2104,6 +2104,7 @@
   "Update now installs it with Chocolatey. StepForge closes while it updates and opens again when it’s done.": "[今すぐ更新] を選ぶと Chocolatey でインストールします。更新中は StepForge が閉じ、完了すると再び開きます。",
   "Download the new installer from the release page. Run the installer again and keep \"Keep StepForge updated with Chocolatey\" checked to get one-click updates.": "リリース ページから新しいインストーラーをダウンロードしてください。インストーラーをもう一度実行し、「Keep StepForge updated with Chocolatey」をオンのままにすると、ワンクリックで更新できるようになります。",
   "Run \"sudo dnf upgrade stepforge\", or download the new .rpm.": "「sudo dnf upgrade stepforge」を実行するか、新しい .rpm をダウンロードしてください。",
+  "Run \"brew upgrade --cask stepforge\" in Terminal.": "ターミナルで「brew upgrade --cask stepforge」を実行してください。",
   "Run \"sudo apt update && sudo apt install --only-upgrade stepforge\", or download the new .deb.": "「sudo apt update && sudo apt install --only-upgrade stepforge」を実行するか、新しい .deb をダウンロードしてください。",
   "Download the new version from the release page.": "リリース ページから新しいバージョンをダウンロードしてください。",
   "This build has no version number to compare.": "このビルドには比較できるバージョン番号がありません。",

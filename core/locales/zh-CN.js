@@ -2104,6 +2104,7 @@
   "Update now installs it with Chocolatey. StepForge closes while it updates and opens again when it’s done.": "“立即更新”会通过 Chocolatey 安装更新。更新期间 StepForge 会关闭，完成后会重新打开。",
   "Download the new installer from the release page. Run the installer again and keep \"Keep StepForge updated with Chocolatey\" checked to get one-click updates.": "请从发布页面下载新的安装程序。重新运行安装程序并保持勾选“Keep StepForge updated with Chocolatey”，即可一键更新。",
   "Run \"sudo dnf upgrade stepforge\", or download the new .rpm.": "运行“sudo dnf upgrade stepforge”，或下载新的 .rpm。",
+  "Run \"brew upgrade --cask stepforge\" in Terminal.": "在“终端”中运行“brew upgrade --cask stepforge”。",
   "Run \"sudo apt update && sudo apt install --only-upgrade stepforge\", or download the new .deb.": "运行“sudo apt update && sudo apt install --only-upgrade stepforge”，或下载新的 .deb。",
   "Download the new version from the release page.": "请从发布页面下载新版本。",
   "This build has no version number to compare.": "此版本没有可用于比较的版本号。",

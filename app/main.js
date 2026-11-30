@@ -2250,6 +2250,8 @@ function setupIpc() {
       hasCommand: (name) => ['/usr/bin', '/bin', '/usr/local/bin'].some((dir) => fs.existsSync(path.join(dir, name))),
       chocolatey: require('./windows-update').updateNowAvailable({ platform: process.platform, packaged: app.isPackaged, store }),
       store,
+      // brew keeps each installed cask in its Caskroom (Apple silicon, then Intel).
+      homebrew: process.platform === 'darwin' && ['/opt/homebrew', '/usr/local'].some((prefix) => fs.existsSync(path.join(prefix, 'Caskroom', 'stepforge'))),
       productId: PACKAGE_JSON.microsoftStore?.productId,
     });
     return lastUpdateCheck;

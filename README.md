@@ -126,7 +126,7 @@ page and hands you a link to send. It's usually online in under a minute.
 | **Ubuntu / Kubuntu 26.04** | APT repository | [Ubuntu](docs/linux/apt.md) |
 | **Fedora 44 Workstation / KDE** | DNF repository | [Fedora](docs/linux/dnf.md) |
 | **Other Linux** | Portable `.tar.gz` | [Linux overview](docs/linux/linux_install.md) |
-| **macOS 12 or later** (Apple silicon and Intel) | Homebrew | [Mac](docs/macos/homebrew.md) |
+| **macOS 12 or later** (Apple silicon and Intel, beta) | Homebrew | [Mac](docs/macos/homebrew.md) |
 
 ### Windows: get it from the Microsoft Store
 
@@ -200,7 +200,9 @@ sudo dnf install stepforge
 
 APT and DNF keep StepForge up to date along with the rest of your system.
 
-### macOS
+### macOS (beta)
+
+The Mac version is new, so expect some rough edges.
 
 ```bash
 brew install --cask twest2/stepforge/stepforge

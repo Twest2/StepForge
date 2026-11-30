@@ -245,3 +245,11 @@ test('main.js checks at startup only for installs that should', () => {
   // Every install checks, Microsoft Store ones included; only source checkouts and the setting turn it off.
   assert.match(main, /checkUpdatesOnStart: !devBuild && settings\.get\('updates\.checkOnStart'\) !== false,/);
 });
+
+test('a Mac installed with Homebrew is told to run brew upgrade', async () => {
+  const brew = await checkForUpdates({ currentVersion: '0.7.0', platform: 'darwin', homebrew: true, fetchImpl: githubReturns(release('v1.0')).fetchImpl });
+  assert.equal(brew.hint, 'Run "brew upgrade --cask stepforge" in Terminal.');
+  assert.equal(brew.updateNow, false);
+  assert.match(installHint('darwin'), /Download the new version/);
+  assert.match(installHint('linux', () => false, { homebrew: true }), /Download the new version/);
+});

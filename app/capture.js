@@ -237,9 +237,12 @@ class CaptureService {
     // (guideId, stepIds) once a recording is over: its steps saved as PNG
     // while recording, to convert to WebP (see prepareStep).
     onRecordingSaved = null,
+    // () as a recording starts, so background work gives the CPU back to capturing.
+    onSessionStart = null,
   }) {
     this.store = store;
     this.onRecordingSaved = onRecordingSaved;
+    this.onSessionStart = onSessionStart;
     this.pngSteps = new Map(); // guideId -> step ids saved as PNG to convert after the recording
     this.handOvers = new Map(); // guideId -> hand-over still waiting to collect its steps
     this.recordingSaved = Promise.resolve(); // the latest hand-over, for tests
@@ -455,6 +458,7 @@ class CaptureService {
 
   startSession(guideId, { intervalSec = null } = {}) {
     this.finishSession();
+    this.onSessionStart?.();
     this.windowFallbackNoted = false;
     this.windowMissNoted = false;
     // Default trigger: clicks when the platform supports it, otherwise the

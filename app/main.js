@@ -56,7 +56,7 @@ const { AI_TARGETS } = require('../core/text-intel');
 const { agentChangesSince, agentChangesStamp } = require('../core/agent-changes');
 const { runExport, EXPORTERS, FORMAT_INFO, FORMAT_ORDER } = require('../exporters');
 const { preferSmallerImages } = require('../exporters/clipboard');
-const { runExportInWorker, runPreviewInWorker, warmInBackground } = require('./export-runner');
+const { runExportInWorker, runPreviewInWorker, warmInBackground, stopWarming } = require('./export-runner');
 const { exportGuideArchive, importGuideArchive, saveLinkedGuide, archiveArgument } = require('../core/archive');
 const {
   createSnapshot, listSnapshots, restoreSnapshot, autoSnapshotIfDue, convertZipSnapshots, compareSnapshot, snapshotFile,
@@ -2577,6 +2577,8 @@ if (!gotLock) {
       powerPolicy: capturePowerPolicy,
       markerColor: () => activeAnnotationColors()?.shapes,
       onRecordingSaved: convertRecordingToWebp,
+      // Drawing export images ahead stops: the screenshots get the CPU.
+      onSessionStart: () => stopWarming(),
     });
 
     // Deny-by-default permission policy. The only grant in the entire app is
@@ -2670,6 +2672,7 @@ if (!gotLock) {
 
   app.on('will-quit', () => {
     imageCodec?.close();
+    stopWarming(); // no image is written into the library after StepForge has gone
     cloudSync?.stop();
     githubPages?.cancel();
     globalShortcut.unregisterAll();

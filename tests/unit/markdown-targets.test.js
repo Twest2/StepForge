@@ -110,6 +110,29 @@ test('Other targets write contents entries with the step title as typed', (t) =>
   assert.ok(fs.readFileSync(wiki.file, 'utf8').includes(entry), 'wikijs');
 });
 
+test('A title with an unmatched bracket still links in every Markdown export', (t) => {
+  const root = makeTmpDir('mdbrackets');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const ast = buildRenderAst(store, guide.guideId);
+  const cases = [
+    ['Press ] to zoom', 'Press \\] to zoom'],
+    ['Press [ to zoom', 'Press \\[ to zoom'],
+    ['[OK] then ]', '[OK] then \\]'],
+    ['Type `a]` [', 'Type `a]` \\['],
+    ['Press [OK] \\] now', 'Press [OK] \\] now'],
+  ];
+  for (const [title, written] of cases) {
+    ast.steps[0].title = title;
+    for (const target of ['standard', 'github', 'azure', 'mkdocs', 'docusaurus']) {
+      const { file } = exportMarkdown(ast, path.join(root, target), { target });
+      assert.ok(fs.readFileSync(file, 'utf8').includes(`- [1. ${written}](#step-1)`), `${target}: ${title}`);
+    }
+    const wiki = exportWikiJs(ast, path.join(root, 'wiki'), { toc: true });
+    assert.ok(fs.readFileSync(wiki.file, 'utf8').includes(`- [1. ${written}](#step-1)`), `wikijs: ${title}`);
+  }
+});
+
 test('Azure DevOps sizes screenshots with =WIDTHx, never wider than they are, 0 for their own size', (t) => {
   // The fixture's screenshots are 320px wide.
   assert.match(exportAs(t, { target: 'azure', imageMaxWidth: 200 }).md, /!\[[^\]]*\]\(steps-[^)]+\.png =200x\)/);

@@ -40,6 +40,21 @@ function markdownAlt(text) {
   return String(text || '').replace(/[\\[\]<>]/g, '\\$&');
 }
 
+/**
+ * A title used as link text: a [ or ] without its partner would break the
+ * link, so only those are escaped. Code spans and existing escapes stay as they are.
+ */
+function escapeUnmatchedBrackets(text) {
+  const open = [];
+  const unmatched = new Set();
+  for (const m of text.matchAll(/\\.|(`+)(?:[\s\S]*?[^`])?\1(?!`)|`+|[[\]]/g)) {
+    if (m[0] === '[') open.push(m.index);
+    else if (m[0] === ']' && open.pop() === undefined) unmatched.add(m.index);
+  }
+  for (const index of open) unmatched.add(index);
+  return text.replace(/[[\]]/g, (bracket, index) => (unmatched.has(index) ? `\\${bracket}` : bracket));
+}
+
 function anchorFor(step) {
   return `step-${step.number.replace(/\./g, '-')}`;
 }
@@ -68,7 +83,7 @@ function chartLinkLine(chart, ast) {
   const seen = new Set();
   const links = (chart?.links || []).filter((link) => !seen.has(link.stepId) && seen.add(link.stepId)).map((link) => {
     const target = ast.steps.find((s) => s.stepId === link.stepId);
-    return target ? `[${stepLinkText(target, ast)}](#step-${target.stepId})` : '';
+    return target ? `[${escapeUnmatchedBrackets(stepLinkText(target, ast))}](#step-${target.stepId})` : '';
   }).filter(Boolean);
   const { before, after } = goToParts(ast);
   return links.length ? [`${before}${links.join(' · ')}${after}`, ''] : [];
@@ -250,8 +265,8 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
     lines.push(`## ${tocTitle || tc('Table of contents', 'Contents')}`, '');
     for (const entry of tocEntries(ast)) {
       const indent = '  '.repeat(entry.depth);
-      // Escaped only for Obsidian, so a [ ] in a title can't hide the entry from obsidianHeadingLinks.
-      const title = headingLinks ? markdownText(entry.title) : entry.title;
+      // Obsidian escapes it all, so a [ ] in a title can't hide the entry from obsidianHeadingLinks.
+      const title = headingLinks ? markdownText(entry.title) : escapeUnmatchedBrackets(entry.title);
       lines.push(`${indent}- [${entry.number}. ${title}](#${entry.anchor})`);
     }
     lines.push('');

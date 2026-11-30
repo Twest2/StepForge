@@ -1,6 +1,7 @@
 'use strict';
 
 const zlib = require('node:zlib');
+const { knownPng, pngStream } = require('./png');
 const crypto = require('node:crypto');
 
 /**
@@ -307,6 +308,13 @@ class PdfBuilder {
    */
   image(img, x, yTop, w, h) {
     let name = this.imageCache.get(img);
+    // An 8-bit RGB PNG made already (core/render-pool.js) goes in as it is: PDF reads PNG's compressed rows.
+    const png = !name && knownPng(img) && pngStream(knownPng(img));
+    if (png && png.bitDepth === 8 && png.colorType === 2 && png.interlace === 0) {
+      name = `Im${this.images.length + 1}`;
+      this.images.push({ name, width: png.width, height: png.height, data: png.idat, smask: null, pngPredictor: true });
+      this.imageCache.set(img, name);
+    }
     if (!name) {
       name = `Im${this.images.length + 1}`;
       const n = img.width * img.height;
@@ -390,7 +398,8 @@ class PdfBuilder {
       }) : 0;
       imageIds[img.name] = addObj({
         dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} ` +
-          `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode${smaskId ? ` /SMask ${smaskId} 0 R` : ''} /Length ${img.data.length} >>`,
+          `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode${smaskId ? ` /SMask ${smaskId} 0 R` : ''}` +
+          `${img.pngPredictor ? ` /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns ${img.width} >>` : ''} /Length ${img.data.length} >>`,
         stream: img.data,
       });
     }

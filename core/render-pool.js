@@ -1,41 +1,58 @@
 'use strict';
 
+const fs = require('node:fs');
 const os = require('node:os');
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
-const { rememberPng } = require('./png');
+const { rememberPng, decodePng, pngBands, assemblePng } = require('./png');
+const { readImageSize } = require('./image-format');
+const { renderKey, sha256, readCached, writeCached, pruneCache } = require('./render-cache');
 
 /**
- * Draw every step's annotated screenshot and flowchart, and encode each as
- * PNG, on worker threads: in pure JavaScript this is nearly all of an
- * export's time, and one core per image instead of one for the whole guide
- * makes a long guide's export several times faster. The exporters pick the
- * results up through exporters/common.js.
+ * Every step's finished image for an export, made on all cores: worker
+ * threads decode each screenshot to pixels, draw its annotations and focused
+ * view, then encode the PNG in bands of rows, so even one huge scrolling
+ * capture or flowchart spreads over every thread. Finished PNGs are kept in
+ * core/render-cache.js; an image drawn before is just read back. The
+ * exporters pick the results up through exporters/common.js.
  */
 
 const bytes = (u8) => Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength);
+const shared = (data) => {
+  const sab = new SharedArrayBuffer(data.length);
+  new Uint8Array(sab).set(data);
+  return sab;
+};
 
 if (!isMainThread && workerData?.renderPool) {
-  const { renderStepImage, renderFlowchartImage } = require('./renderast');
-  const { encodePng } = require('./png');
-  // Buffers arrive here as plain Uint8Arrays.
-  const withBuffer = (image) => (image?.png ? { ...image, png: bytes(image.png) } : image);
-  parentPort.on('message', ({ i, step, pixels, png }) => {
+  const { drawStep } = require('./renderast');
+  const { encodeBand, isOpaque } = require('./png');
+  const { sniffImageFormat, getImageCodec } = require('./image-format');
+  const jobs = {
+    async render({ source, raster, annotations, focusedView }) {
+      let base;
+      if (raster) base = { width: raster.width, height: raster.height, data: bytes(raster.data) };
+      else if (sniffImageFormat(bytes(source)) === 'png') base = decodePng(bytes(source));
+      else base = await getImageCodec().decodeToRaster(bytes(source));
+      const out = drawStep(base, { annotations, focusedView });
+      return { width: out.width, height: out.height, sab: shared(out.data), opaque: isOpaque(out.data) };
+    },
+    band({ sab, width, opaque, y0, y1, last }) {
+      return encodeBand(Buffer.from(sab), width, opaque, y0, y1, last);
+    },
+    decode({ png }) {
+      return { sab: shared(decodePng(bytes(png)).data) };
+    },
+  };
+  parentPort.on('message', async ({ id, type, ...job }) => {
     try {
-      step.image = withBuffer(step.image);
-      step.flowchartImage = withBuffer(step.flowchartImage);
-      const out = {};
-      for (const [key, render] of [['img', renderStepImage], ['chart', renderFlowchartImage]]) {
-        const raster = render(step);
-        if (raster) out[key] = { width: raster.width, height: raster.height, png: png ? encodePng(raster) : null, data: pixels ? raster.data : null };
-      }
-      parentPort.postMessage({ i, out });
+      parentPort.postMessage({ id, result: await jobs[type](job) });
     } catch (error) {
-      parentPort.postMessage({ i, error: error.message });
+      parentPort.postMessage({ id, error: error.message });
     }
   });
 }
 
-// A 4K screenshot takes about 200 MB while it is drawn and encoded.
+// A 4K screenshot takes about 200 MB while it is drawn.
 const MEMORY_PER_THREAD = 256 * 1024 * 1024;
 
 function threadCount(jobs) {
@@ -43,41 +60,116 @@ function threadCount(jobs) {
   return Math.max(1, Math.min(jobs, os.availableParallelism() - 1, Math.floor(os.freemem() / MEMORY_PER_THREAD)));
 }
 
-/**
- * Map stepId -> { img, chart } rasters, each already PNG-encoded. With
- * `pixels: false` the rasters keep only their size and PNG, for exports that
- * only write the PNG files (Markdown, Wiki.js, JSON), so a long guide's
- * pixels aren't all held at once. `png: false` skips the PNG, for exports
- * that only draw the pixels (PDF, GIF).
- */
-async function prerenderSteps(ast, { pixels = true, png = true } = {}) {
-  // Largest first: one long scrolling capture can take as long as all the others together.
-  const size = (step) => (step.image?.png?.length || 0) + (step.flowchartImage?.png?.length || 0);
-  const steps = ast.steps.filter((step) => step.image || step.flowchartImage).sort((a, b) => size(b) - size(a));
-  const results = new Map();
-  if (steps.length < 2) return results;
-  let next = 0;
-  await Promise.all(Array.from({ length: threadCount(steps.length) }, () => new Promise((resolve, reject) => {
+/** Threads taking jobs from one queue; `urgent` jobs go first. */
+function createPool(size) {
+  const queue = [];
+  const idle = [];
+  const busy = new Map(); // worker -> job
+  let seq = 0;
+  let failed = null;
+  const fail = (error) => {
+    failed = failed || error;
+    for (const job of [...busy.values(), ...queue.splice(0)]) job.reject(failed);
+    busy.clear();
+  };
+  const pump = () => {
+    while (!failed && idle.length && queue.length) {
+      const worker = idle.pop();
+      const job = queue.shift();
+      busy.set(worker, job);
+      worker.postMessage(job.msg);
+    }
+  };
+  // Threads start with the first job: an export drawn before needs none.
+  let workers = null;
+  const start = () => Array.from({ length: size }, () => {
     const worker = new Worker(__filename, { workerData: { renderPool: true } });
-    const take = () => {
-      if (next >= steps.length) { worker.terminate().then(resolve, resolve); return; }
-      const i = next++;
-      const { image, annotations, focusedView, flowchartImage } = steps[i];
-      worker.postMessage({ i, step: { image, annotations, focusedView, flowchartImage }, pixels, png });
-    };
-    worker.on('message', ({ i, out, error }) => {
-      if (error) { next = steps.length; worker.terminate(); reject(new Error(error)); return; }
-      const rasters = {};
-      for (const [key, r] of Object.entries(out)) {
-        rasters[key] = { width: r.width, height: r.height, data: r.data && bytes(r.data) };
-        if (r.png) rememberPng(rasters[key], bytes(r.png));
-      }
-      results.set(steps[i].stepId, rasters);
-      take();
+    worker.on('message', ({ error, result }) => {
+      const job = busy.get(worker);
+      busy.delete(worker);
+      idle.push(worker);
+      if (error) job?.reject(new Error(error));
+      else job?.resolve(result);
+      pump();
     });
-    worker.once('error', (error) => { next = steps.length; worker.terminate(); reject(error); });
-    take();
-  })));
+    worker.once('error', fail);
+    worker.once('exit', (code) => { if (code !== 0) fail(new Error(`Image worker stopped (code ${code}).`)); });
+    idle.push(worker);
+    return worker;
+  });
+  return {
+    run(msg, urgent = false) {
+      if (failed) return Promise.reject(failed);
+      workers = workers || start();
+      return new Promise((resolve, reject) => {
+        const job = { msg: { ...msg, id: ++seq }, resolve, reject };
+        if (urgent) queue.unshift(job); else queue.push(job);
+        pump();
+      });
+    },
+    close() {
+      failed = failed || new Error('Image workers closed.');
+      return Promise.all((workers || []).map((worker) => worker.terminate()));
+    },
+  };
+}
+
+/** A finished image whose pixels, when not given, are decoded from its PNG the first time an exporter reads them. */
+function finishedRaster(width, height, png, pixels) {
+  const raster = { width, height };
+  // Exporters read data[i] in pixel loops, so it becomes a plain property, never a getter call per pixel.
+  const set = (data) => Object.defineProperty(raster, 'data', { value: data, enumerable: true, writable: true });
+  if (pixels) set(pixels);
+  else Object.defineProperty(raster, 'data', { enumerable: true, configurable: true, get: () => { const { data } = decodePng(png); set(data); return data; } });
+  rememberPng(raster, png);
+  return raster;
+}
+
+async function renderOne(pool, item, { pixels, cacheDir }) {
+  const { image, annotations, focusedView } = item;
+  const source = image.raster ? null : (image.png || await fs.promises.readFile(image.absPath));
+  const key = renderKey(image.sourceId || sha256(source), annotations, focusedView);
+  const cached = await readCached(cacheDir, key);
+  if (cached) {
+    const { width, height } = readImageSize(cached);
+    const data = pixels ? Buffer.from((await pool.run({ type: 'decode', png: cached })).sab) : null;
+    return finishedRaster(width, height, cached, data);
+  }
+  const { width, height, sab, opaque } = await pool.run({ type: 'render', source, raster: image.raster, annotations, focusedView });
+  const bands = pngBands(height);
+  const encoded = await Promise.all(bands.map(([y0, y1], i) => pool.run({ type: 'band', sab, width, opaque, y0, y1, last: i === bands.length - 1 }, true)));
+  const png = assemblePng(width, height, opaque, encoded.map((band) => ({ ...band, deflated: bytes(band.deflated) })));
+  await writeCached(cacheDir, key, png);
+  return finishedRaster(width, height, png, pixels ? Buffer.from(sab) : null);
+}
+
+/**
+ * Map stepId -> { img, chart }: each step's screenshot (or flowchart in its
+ * place) and flowchart block, finished, with its PNG known to encodePng.
+ * `pixels: true` decodes every image's pixels ahead too, for exports that
+ * draw every one (GIF); otherwise an image's pixels are decoded when read.
+ */
+async function prerenderSteps(ast, { pixels = false, cacheDir = null } = {}) {
+  const items = [];
+  for (const step of ast.steps) {
+    if (step.image) items.push({ step, slot: 'img', image: step.image, annotations: step.annotations, focusedView: step.focusedView });
+    if (step.flowchartImage) items.push({ step, slot: 'chart', image: step.flowchartImage, annotations: [], focusedView: { enabled: false } });
+  }
+  const results = new Map();
+  if (!items.length) return results;
+  // Largest first: one long capture can take as long as all the others.
+  const area = (item) => (item.image.width || 0) * (item.image.height || 0);
+  items.sort((a, b) => area(b) - area(a));
+  const pool = createPool(threadCount(items.reduce((n, item) => n + pngBands(item.image.height || 1).length, 0)));
+  try {
+    await Promise.all(items.map(async (item) => {
+      const raster = await renderOne(pool, item, { pixels, cacheDir });
+      results.set(item.step.stepId, { ...results.get(item.step.stepId), [item.slot]: raster });
+    }));
+  } finally {
+    await pool.close();
+  }
+  await pruneCache(cacheDir);
   return results;
 }
 

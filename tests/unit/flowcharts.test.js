@@ -147,7 +147,10 @@ test('exports: a main-visual flowchart replaces the screenshot; a block flowchar
   store.saveStep(guide.guideId, { ...store.getStep(guide.guideId, shot.stepId), flowchart: CHART, flowchartPlacement: 'visual' });
   store.saveStep(guide.guideId, { ...store.getStep(guide.guideId, second.stepId), flowchart: CHART, flowchartPlacement: 'block' });
   const images = await prepareExportImages(store, guide.guideId);
-  assert.ok(images.get(flowchartImageKey(shot.stepId)).length > 1000);
+  // Drawn straight to pixels, with the id core/render-cache.js keeps it under.
+  const drawn = images.get(flowchartImageKey(shot.stepId));
+  assert.ok(drawn.raster.width > 100 && drawn.raster.data.length === drawn.raster.width * drawn.raster.height * 4);
+  assert.match(drawn.sourceId, /^[a-f0-9]{64}$/);
   const ast = buildRenderAst(store, guide.guideId, { images });
   const [first, next] = ast.steps;
   assert.equal(first.image.flowchart, true);
@@ -155,7 +158,7 @@ test('exports: a main-visual flowchart replaces the screenshot; a block flowchar
   assert.match(first.altText, /^Flowchart for step 1/);
   assert.equal(next.image, null);
   assert.equal(next.blocks.at(-1).kind, 'flowchart');
-  assert.ok(next.flowchartImage.png);
+  assert.ok(next.flowchartImage.raster);
 
   const out = path.join(dir, 'out');
   fs.mkdirSync(out);

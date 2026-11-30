@@ -1,7 +1,8 @@
 'use strict';
 
-// Step images drawn and PNG-encoded on worker threads (core/render-pool.js)
-// must match the ones exporters draw themselves, byte for byte.
+// Step images drawn and PNG-encoded on worker threads (core/render-pool.js),
+// and kept in core/render-cache.js, must match the ones exporters draw
+// themselves.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -9,8 +10,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { buildRenderAst, renderStepImage } = require('../../core/renderast');
-const { encodePng } = require('../../core/png');
+const { encodePng, decodePng, knownPng } = require('../../core/png');
 const { prerenderSteps, threadCount } = require('../../core/render-pool');
+const { pruneCache } = require('../../core/render-cache');
 const { runExport } = require('../../exporters');
 const { buildFixtureGuide } = require('./fixture-guide');
 const { makeTmpDir, rmrf } = require('./helpers');
@@ -19,7 +21,7 @@ function fixture(t) {
   const root = makeTmpDir('renderpool');
   t.after(() => rmrf(root));
   const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
-  return { root, ast: () => buildRenderAst(store, guide.guideId) };
+  return { root, store, guide, ast: () => buildRenderAst(store, guide.guideId), cacheDir: path.join(root, 'cache') };
 }
 
 test('worker threads draw the same pixels and PNG as the exporter would', async (t) => {
@@ -27,43 +29,72 @@ test('worker threads draw the same pixels and PNG as the exporter would', async 
   const pooled = ast();
   const rendered = await prerenderSteps(pooled);
   const imageSteps = pooled.steps.filter((step) => step.image);
-  assert.ok(imageSteps.length >= 2, 'the fixture has enough screenshots to use the pool');
+  assert.ok(imageSteps.length >= 2, 'the fixture has several screenshots');
   assert.equal(rendered.size, imageSteps.length);
   for (const step of imageSteps) {
     const expected = renderStepImage(step);
     const { img } = rendered.get(step.stepId);
     assert.deepEqual([img.width, img.height], [expected.width, expected.height]);
-    assert.ok(Buffer.compare(img.data, expected.data) === 0, 'same pixels');
     assert.ok(Buffer.compare(encodePng(img), encodePng(expected)) === 0, 'same PNG');
+    assert.ok(Buffer.compare(img.data, expected.data) === 0, 'same pixels, decoded when read');
   }
 });
 
-test('pixels: false keeps only the PNG; png: false leaves encoding to the exporter', async (t) => {
-  const { ast } = fixture(t);
-  const a = ast();
-  const step = a.steps.find((s) => s.image);
-  const expectedPng = encodePng(renderStepImage(step));
+test('a second run reads every image back from the cache; changed annotations draw it again', async (t) => {
+  const { ast, cacheDir } = fixture(t);
+  const first = await prerenderSteps(ast(), { cacheDir });
+  const files = fs.readdirSync(cacheDir).filter((name) => name.endsWith('.png'));
+  assert.equal(files.length, first.size);
 
-  const pngOnly = (await prerenderSteps(a, { pixels: false })).get(step.stepId).img;
-  assert.equal(pngOnly.data, null);
-  assert.ok(Buffer.compare(encodePng(pngOnly), expectedPng) === 0);
+  const again = ast();
+  const second = await prerenderSteps(again, { cacheDir, pixels: true });
+  for (const [stepId, { img }] of first) {
+    assert.ok(Buffer.compare(knownPng(second.get(stepId).img), knownPng(img)) === 0);
+    assert.ok(Buffer.compare(second.get(stepId).img.data, img.data) === 0, 'pixels decoded ahead from the cached PNG');
+  }
+  assert.equal(fs.readdirSync(cacheDir).filter((name) => name.endsWith('.png')).length, files.length, 'nothing new drawn');
 
-  const pixelsOnly = (await prerenderSteps(a, { png: false })).get(step.stepId).img;
-  assert.ok(Buffer.compare(encodePng(pixelsOnly), expectedPng) === 0, 'encoded on demand from the pixels');
+  const edited = ast();
+  const step = edited.steps.find((s) => s.image);
+  step.annotations = [...step.annotations, { type: 'rect', x: 0.1, y: 0.1, w: 0.2, h: 0.2 }];
+  await prerenderSteps(edited, { cacheDir });
+  assert.equal(fs.readdirSync(cacheDir).filter((name) => name.endsWith('.png')).length, files.length + 1);
 });
 
-test('exports with pre-drawn images are byte-identical to exports without', async (t) => {
+test('the cache drops the least recently used images past its limit', async (t) => {
+  const { ast, cacheDir } = fixture(t);
+  await prerenderSteps(ast(), { cacheDir });
+  const files = fs.readdirSync(cacheDir).map((name) => path.join(cacheDir, name));
+  files.forEach((file, i) => fs.utimesSync(file, new Date(1000 * (i + 1)), new Date(1000 * (i + 1))));
+  const newest = fs.statSync(files.at(-1)).size;
+  await pruneCache(cacheDir, newest);
+  assert.deepEqual(fs.readdirSync(cacheDir), [path.basename(files.at(-1))]);
+});
+
+test('exports with pre-drawn images match exports without', async (t) => {
   const { root, ast } = fixture(t);
-  for (const [format, options] of [['markdown', { pixels: false }], ['docx', {}], ['pdf', { png: false }]]) {
+  for (const format of ['markdown', 'docx']) {
     const plain = runExport(format, ast(), path.join(root, `${format}-plain`));
     const pooled = ast();
-    pooled.prerendered = await prerenderSteps(pooled, options);
+    pooled.prerendered = await prerenderSteps(pooled);
     const fast = runExport(format, pooled, path.join(root, `${format}-pooled`));
     assert.ok(Buffer.compare(fs.readFileSync(plain.file), fs.readFileSync(fast.file)) === 0, `${format} matches`);
   }
 });
 
-test('the pool uses at least one thread and never more than there are images', () => {
+test('PDF puts a known RGB PNG in as it is, which reads back as the same pixels', async (t) => {
+  const { root, ast } = fixture(t);
+  const pooled = ast();
+  pooled.prerendered = await prerenderSteps(pooled);
+  const pdf = fs.readFileSync(runExport('pdf', pooled, path.join(root, 'pdf')).file).toString('latin1');
+  assert.match(pdf, /\/DecodeParms << \/Predictor 15 \/Colors 3 \/BitsPerComponent 8 \/Columns \d+ >>/);
+  // The stream is the PNG's own IDAT: decoding it as a PNG gives the drawn screenshot.
+  const step = pooled.steps.find((s) => s.image);
+  const png = knownPng(pooled.prerendered.get(step.stepId).img);
+  assert.ok(Buffer.compare(decodePng(png).data, renderStepImage(step).data) === 0);
+});
+
+test('the pool uses at least one thread and never more than there are jobs', () => {
   assert.equal(threadCount(1), 1);
   assert.ok(threadCount(1000) >= 1);
   assert.ok(threadCount(3) <= 3);

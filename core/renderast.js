@@ -155,16 +155,17 @@ function buildRenderAst(store, guideId, { globals = {}, now = new Date(), maxSte
       const absPath = path.join(store.stepDir(guideId, step.stepId), step.image.workingPath);
       if (fs.existsSync(absPath)) {
         ast.image = { absPath, width: step.image.size.width, height: step.image.size.height };
-        if (images && images.has(absPath)) ast.image.png = images.get(absPath);
+        if (images && images.has(absPath)) Object.assign(ast.image, imageSource(images.get(absPath)));
       }
     }
     // A flowchart (drawn by prepareExportImages) either replaces the
     // screenshot or is a block at the position chosen for it (after the
     // screenshot unless moved), like a text block.
-    const chartPng = hasFlowchart(step) && images ? images.get(flowchartImageKey(step.stepId)) : null;
-    if (chartPng) {
-      const { width, height } = readImageSize(chartPng);
-      const chart = { png: chartPng, width, height, flowchart: true };
+    const chartSource = hasFlowchart(step) && images ? images.get(flowchartImageKey(step.stepId)) : null;
+    if (chartSource) {
+      const source = imageSource(chartSource);
+      const { width, height } = source.raster || readImageSize(source.png);
+      const chart = { ...source, width, height, flowchart: true };
       if (step.flowchartPlacement === 'block') {
         ast.flowchartImage = chart;
         ast.blocks.push({ kind: 'flowchart', id: 'flowchart', position: step.flowchartPosition || 'after-image', order: Number.MAX_SAFE_INTEGER });
@@ -253,8 +254,23 @@ function buildRenderAst(store, guideId, { globals = {}, now = new Date(), maxSte
 }
 
 /** A step's flowchart block as an RGBA raster image, or null when it has none. */
+/**
+ * An image prepareExportImages made: a PNG, or { png } or { raster } (RGBA
+ * pixels), with the `sourceId` that names it in core/render-cache.js.
+ */
+function imageSource(value) {
+  return Buffer.isBuffer(value) ? { png: value } : value;
+}
+
 function renderFlowchartImage(astStep) {
-  return astStep.flowchartImage ? decodePng(astStep.flowchartImage.png) : null;
+  const chart = astStep.flowchartImage;
+  if (!chart) return null;
+  return chart.raster || decodePng(chart.png);
+}
+
+/** A step's decoded screenshot with its annotations and focused view drawn in. */
+function drawStep(base, { annotations, focusedView }) {
+  return applyFocusedView(renderAnnotations(base, annotations), focusedView);
 }
 
 /**
@@ -263,13 +279,12 @@ function renderFlowchartImage(astStep) {
  */
 function renderStepImage(astStep) {
   if (!astStep.image) return null;
+  if (astStep.image.raster) return drawStep(astStep.image.raster, astStep);
   const bytes = astStep.image.png || fs.readFileSync(astStep.image.absPath);
   if (sniffImageFormat(bytes) === 'webp') {
     throw new Error('A WebP screenshot was not prepared for export (prepareExportImages).');
   }
-  const base = decodePng(bytes);
-  const annotated = renderAnnotations(base, astStep.annotations);
-  return applyFocusedView(annotated, astStep.focusedView);
+  return drawStep(decodePng(bytes), astStep);
 }
 
-module.exports = { buildRenderAst, renderStepImage, renderFlowchartImage, screenshotAltText, flowchartAltText };
+module.exports = { buildRenderAst, renderStepImage, renderFlowchartImage, drawStep, screenshotAltText, flowchartAltText };

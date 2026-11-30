@@ -327,7 +327,7 @@ an item to go to that step, or export anyway.
 
 For **Markdown**, choose **Write for** under *Compatibility* to match where the
 page will live: **GitHub** (callouts as GitHub alerts), **Obsidian** (the same
-alerts, which Obsidian shows as callouts, and step links Obsidian can follow), **Azure DevOps wiki**, **MkDocs**
+alerts as Obsidian callouts, with Important in purple, and step links Obsidian can follow), **Azure DevOps wiki**, **MkDocs**
 (`!!!` admonitions and a title in front matter) or **Docusaurus** (`:::`
 admonitions, front matter, and text that is safe for MDX). **Standard Markdown**
 writes callouts as styled HTML.

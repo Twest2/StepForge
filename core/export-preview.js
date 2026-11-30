@@ -132,7 +132,8 @@ h1, h2 { border: 0; padding: 0; } h1 { font-size: 1.802em; font-weight: 700; } h
 .callout.info { background: rgba(8,109,221,.1); } .callout.info .callout-label { color: #086ddd; }
 .callout.tip { background: rgba(0,191,188,.1); } .callout.tip .callout-label { color: #00a8a5; }
 .callout.warn { background: rgba(236,117,0,.1); } .callout.warn .callout-label { color: #ec7500; }
-.callout.danger { background: rgba(233,49,71,.1); } .callout.danger .callout-label { color: #e93147; }`,
+.callout.danger { background: rgba(233,49,71,.1); } .callout.danger .callout-label { color: #e93147; }
+.callout.example { background: rgba(120,82,238,.1); } .callout.example .callout-label { color: #7852ee; }`,
   mkdocs: `body { max-width: 61rem; font: 16px/1.6 Roboto, -apple-system, "Helvetica Neue", Arial, sans-serif; color: rgba(0,0,0,.87); }
 h1, h2 { border: 0; padding: 0; font-weight: 300; color: rgba(0,0,0,.54); } h1 { font-size: 2em; letter-spacing: -.01em; } h2 { font-size: 1.5625em; font-weight: 400; color: inherit; }
 a { color: #4051b5; } pre { background: #f5f5f5; border-radius: .1rem; }
@@ -193,7 +194,9 @@ function outsideCode(text, fn) {
 }
 function calloutsAfter(html) {
   return html
-    .replace(/<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/g, (m, kind) => `<blockquote class="callout ${CALLOUT_KIND[kind.toLowerCase()]}"><p class="callout-label">${capitalize(kind)}</p><p>`);
+    .replace(/<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/g, (m, kind) => `<blockquote class="callout ${CALLOUT_KIND[kind.toLowerCase()]}"><p class="callout-label">${capitalize(kind)}</p><p>`)
+    // Obsidian's titled example callout, which its export uses for Important.
+    .replace(/<blockquote>\s*<p>\[!example\] ([^<\n]+)/g, (m, title) => `<blockquote class="callout example"><p class="callout-label">${title.trim()}</p><p>`);
 }
 
 /** The Markdown export as a plain web page beside it (preview.html), for the preview only. */

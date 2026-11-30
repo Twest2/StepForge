@@ -256,3 +256,13 @@ test('the Word and PowerPoint previews keep code indentation and repeated spaces
   assert.match(slides.replace(/<[^>]+>/g, ''), /    run\(\)   # note/, 'slides keep them too');
   assert.match(slides, /\.shape span \{ white-space: pre-wrap; \}/);
 });
+
+test('an Obsidian preview shows the Important callout purple, under its own title', (t) => {
+  const dir = makeTmpDir('previewobsidian');
+  t.after(() => rmrf(dir));
+  const file = path.join(dir, 'guide.md');
+  fs.writeFileSync(file, '> [!example] Important\n> **Back up first**\n> It overwrites.\n');
+  const html = fs.readFileSync(fileURLToPath(previewView(file, { format: 'markdown', site: 'obsidian' }).url.split('?')[0]), 'utf8');
+  assert.match(html, /<blockquote class="callout example"><p class="callout-label">Important<\/p>/);
+  assert.match(html, /\.callout\.example \{ background: rgba\(120,82,238,\.1\)/);
+});

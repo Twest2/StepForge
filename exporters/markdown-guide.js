@@ -115,9 +115,11 @@ function emitBlock(lines, tb, { alertStyle = 'gfm', ast = null } = {}) {
     return;
   }
 
-  // GitHub only knows the English alert names (> [!NOTE]).
+  // GitHub only knows the English alert names (> [!NOTE]). Obsidian shows
+  // [!important] as a Tip, so Important is its purple example callout, titled.
   const label = LEVEL_LABEL[tb.level] || 'Note';
-  lines.push(`> [!${label.toUpperCase()}]`);
+  if (alertStyle === 'obsidian' && tb.level === 'error') lines.push(`> [!example] ${levelLabel('error', ast)}`);
+  else lines.push(`> [!${label.toUpperCase()}]`);
   if (tb.title) lines.push(`> **${tb.title}**`);
   if (body) lines.push(`> ${quoteBody(body)}`);
   lines.push('');

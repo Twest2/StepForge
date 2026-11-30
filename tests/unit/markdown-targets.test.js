@@ -58,6 +58,22 @@ test('Obsidian writes the alerts Obsidian shows as callouts, with screenshots be
   assert.match(md, /!\[[^\]]*\]\(steps-[^)]+\.png\)/);
 });
 
+test('Obsidian writes Important as a purple example callout titled Important, not [!IMPORTANT] (a Tip there)', (t) => {
+  const root = makeTmpDir('mdobsidiancallout');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const ast = buildRenderAst(store, guide.guideId);
+  ast.steps[0].blocks.push({ kind: 'text', level: 'error', title: 'Back up first', descriptionHtml: '<p>It overwrites.</p>' });
+  const { file } = exportMarkdown(ast, path.join(root, 'out'), { target: 'obsidian' });
+  const md = fs.readFileSync(file, 'utf8');
+  assert.ok(md.includes('> [!example] Important\n> **Back up first**\n> It overwrites.'));
+  assert.ok(!md.includes('[!IMPORTANT]'));
+  assert.ok(md.includes('> [!WARNING]\n> **Access**'), 'other callouts unchanged');
+  // GitHub keeps its own Important alert.
+  const gh = exportMarkdown(ast, path.join(root, 'gh'), { target: 'github' });
+  assert.ok(fs.readFileSync(gh.file, 'utf8').includes('> [!IMPORTANT]\n> **Back up first**'));
+});
+
 test('Obsidian links steps by heading text, with no <a id> anchors', (t) => {
   const root = makeTmpDir('mdobsidian');
   t.after(() => rmrf(root));

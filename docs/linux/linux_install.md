@@ -1,87 +1,76 @@
 # StepForge on Linux
 
-StepForge ships native packages for **Ubuntu 26.04 and 26.10, Kubuntu 26.04** and **Fedora 44
-Workstation / KDE Plasma Desktop** on 64-bit Intel/AMD (x86_64), with
-**GNOME 50 or 51, or KDE Plasma 6, on Wayland**.
+StepForge has packages for Ubuntu, Kubuntu and Fedora, and a portable build
+for everything else.
+
+> [!NOTE]
+> Click recording is supported on **GNOME 50/51 or KDE Plasma 6, on Wayland**,
+> on 64-bit Intel/AMD: Ubuntu 26.04 and 26.10, Kubuntu 26.04, and Fedora 44
+> Workstation or KDE. X11 sessions work too, using `xinput`.
 
 ## Choose how to install
 
-| Method | Best for | Updates | Guide |
-| --- | --- | --- | --- |
-| **APT repository** | Ubuntu | With `apt upgrade` | [Ubuntu](apt.md) |
-| **DNF repository** | Fedora | With `dnf upgrade` | [Fedora](dnf.md) |
-| `.deb` / `.rpm` from Releases | A specific version, or offline machines | With `apt upgrade` / `dnf upgrade` (adds the repository) | [Ubuntu](apt.md#alternative-install-a-downloaded-deb) · [Fedora](dnf.md#alternative-install-a-downloaded-rpm) |
-| Portable `.tar.gz` | Trying StepForge without installing | Manual | [Below](#portable-archive) |
-| From source | Contributors | `git pull` | [Contributing](../CONTRIBUTING.md#run-stepforge-from-source) |
+| Method | Use it for | Guide |
+| --- | --- | --- |
+| APT repository | Ubuntu and Kubuntu | [Ubuntu](apt.md) |
+| DNF repository | Fedora | [Fedora](dnf.md) |
+| `.deb` / `.rpm` from Releases | A specific version, or an offline machine | [Ubuntu](apt.md#alternative-install-a-downloaded-deb) · [Fedora](dnf.md#alternative-install-a-downloaded-rpm) |
+| Portable `.tar.gz` | Trying it without installing | [Below](#portable-archive) |
+| From source | Contributing | [Contributing](../CONTRIBUTING.md#run-stepforge-from-source) |
 
-The package repositories are recommended: StepForge then updates alongside
-the rest of your system, and the packages install the desktop integration that
-click recording needs. For Plasma, see [KDE Plasma recording](kde-plasma.md).
+Use a package if you can. It updates with your system and installs the
+pieces click recording needs on Wayland. For KDE, also read
+[KDE Plasma](kde-plasma.md).
 
 ## Recording on GNOME Wayland
 
-Wayland deliberately stops apps from watching the screen or the mouse without
-permission. StepForge works within those rules using three pieces, all
-installed by the `.deb` and `.rpm` packages:
+Wayland stops apps from watching the screen or mouse without permission, so
+StepForge uses three pieces, all installed by the package:
 
 - **XDG Desktop Portal** asks you which screens StepForge may capture.
 - **PipeWire** delivers the screen images.
-- **The StepForge GNOME extension** reports where you clicked so each click
-  becomes a step with an accurate marker.
+- **The StepForge GNOME extension** reports where you clicked.
 
-**Before your first recording, log out and back in** so GNOME loads the
-extension. This is also needed after an update that changes the extension.
+1. Log out and back in after installing, and after any update that changes
+   the extension, so GNOME loads it.
+2. Start a recording. If GNOME asks, allow the StepForge extension.
+3. Pick every monitor you'll click on.
+4. Click through your task. **● StepForge REC** shows at the top right.
+5. Click **● StepForge REC → Stop recording** to finish.
 
-Then, to record:
+Good to know:
 
-1. Open or create a guide and start a capture session.
-2. If GNOME asks, allow the StepForge extension.
-3. Choose the monitors to share. Pick every monitor you'll click on.
-4. StepForge minimizes and **● StepForge REC** appears at the top right of
-   the screen.
-5. Click through your task. Each click becomes a step.
-6. To stop, click **● StepForge REC**, then **Stop recording**. StepForge
-   comes back with your steps.
-
-**Good to know**
-
-- Clicks on a monitor you didn't share are reported as an error rather than
+- A click on a monitor you didn't share is reported as an error, never
   captured from the wrong screen.
-- GNOME reports button state every few milliseconds, so an extremely quick tap
-  or a moment when GNOME Shell is frozen can occasionally be missed.
-- If your desktop can't report clicks at all, open
-  **Settings → Capture → When clicks can't be detected** and capture with the
-  hotkey (**Ctrl+Shift+1**) or on a timer instead.
-- On an **X11** session StepForge detects clicks with `xinput`, which the
-  packages install as a recommended dependency.
+- GNOME reports button state every few milliseconds, so a very quick tap, or
+  one while GNOME Shell is frozen, can be missed.
+- If your desktop can't report clicks, use **Settings → Capture → When clicks
+  can't be detected** to capture by hotkey or timer.
 
 ## Portable archive
 
-Every release includes a portable build for trying StepForge without
-installing anything:
+Download `stepforge_<version>_linux-x64.tar.gz` from the
+[latest release](https://github.com/Twest2/StepForge/releases/latest), then:
 
 ```bash
 tar -xzf stepforge_<version>_linux-x64.tar.gz
 ./usr/bin/stepforge
 ```
 
-Download it from the [latest release](https://github.com/Twest2/StepForge/releases/latest).
-The archive bundles StepForge and its runtime, but not the system libraries or
-the GNOME extension, so click recording on Wayland needs the full package. On
-Ubuntu or Fedora the `.deb` or `.rpm` is the better choice for everyday use.
+It bundles StepForge's runtime but not system libraries or the GNOME
+extension, so Wayland click recording needs the real package.
 
 ## Uninstall
 
 | | Remove StepForge | Also remove the repository |
 | --- | --- | --- |
-| **Ubuntu** | `sudo apt remove stepforge` | [See the Ubuntu guide](apt.md#uninstall) |
-| **Fedora** | `sudo dnf remove stepforge` | [See the Fedora guide](dnf.md#uninstall) |
+| Ubuntu | `sudo apt remove stepforge` | [Ubuntu guide](apt.md#uninstall) |
+| Fedora | `sudo dnf remove stepforge` | [Fedora guide](dnf.md#uninstall) |
 
-Uninstalling leaves your guides and settings in `~/.local/share/stepforge`,
-so reinstalling picks up where you left off. Delete that folder to remove them
-too.
+Your guides stay in `~/.local/share/stepforge`. Delete that folder to remove
+them too.
 
-## Building packages yourself
+## Troubleshooting
 
-Building `.deb` and `.rpm` packages from source is covered in the
-[contributing guide](../CONTRIBUTING.md#build-installable-packages).
+Screen sharing errors: see [Linux screen sharing](../LINUX_PORTAL_TROUBLESHOOTING.md).
+Building packages yourself: see [Contributing](../CONTRIBUTING.md#build-installable-packages).

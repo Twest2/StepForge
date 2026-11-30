@@ -1,5 +1,6 @@
 # Publish guides to Confluence
 
+> [!NOTE]
 > **Beta.** Publishing to Confluence is new and may still change.
 
 StepForge can publish a guide as a Confluence page, with its screenshots

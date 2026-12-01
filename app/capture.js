@@ -128,6 +128,9 @@ const SESSION_STOP_CLICK_RADIUS_PX = 8;
 // Per-click diagnostics, enabled with STEPFORGE_CAPTURE_LOG=1. Cheap enough
 // to leave in: one line per click/frame decision, nothing per frame-loop tick.
 const CAPTURE_LOG = Boolean(process.env.STEPFORGE_CAPTURE_LOG);
+// Width (DIP) of the blue line around an area recording's area.
+const AREA_OUTLINE_PX = 3;
+
 function clog(...args) {
   if (CAPTURE_LOG) console.log('[capture]', ...args);
 }
@@ -660,6 +663,8 @@ class CaptureService {
       this.stopFrameLoop();
       this.stopClickFrameBackend();
     }
+    if (this.session.area && !this.session.paused) this.showAreaOutline(this.session.area);
+    else this.hideAreaOutline();
     // Recording only while unpaused: this is the one place tray/second-instance
     // pauses previously bypassed, leaking the power blocker. syncPower owns it.
     this.syncPower();
@@ -673,6 +678,35 @@ class CaptureService {
     if (resuming && !this.session.area && this.settings.get('capture.mode') === 'region') return this.recordArea();
     this.togglePause(force);
     return true;
+  }
+
+  /**
+   * A click-through blue outline drawn just outside the recorded area, so
+   * people can see it; being outside, it never shows in the cropped steps.
+   * Not on Wayland, where an app can't place its own windows.
+   */
+  showAreaOutline(area) {
+    if (this.areaOutline || this.onWayland()) return;
+    const x = Math.floor(area.x) - AREA_OUTLINE_PX;
+    const y = Math.floor(area.y) - AREA_OUTLINE_PX;
+    const win = this.areaOutline = new BrowserWindow({
+      x, y,
+      width: Math.ceil(area.x + area.width) + AREA_OUTLINE_PX - x,
+      height: Math.ceil(area.y + area.height) + AREA_OUTLINE_PX - y,
+      show: false, frame: false, transparent: true, hasShadow: false, roundedCorners: false,
+      resizable: false, movable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    win.setIgnoreMouseEvents(true);
+    win.setAlwaysOnTop(true, 'screen-saver');
+    require('./security').installWindowSecurity(win, 'areaOutline');
+    win.once('ready-to-show', () => { if (!win.isDestroyed()) win.showInactive(); });
+    win.loadFile(path.join(__dirname, 'renderer', 'area-outline.html')).catch(() => {});
+  }
+
+  hideAreaOutline() {
+    if (this.areaOutline && !this.areaOutline.isDestroyed()) this.areaOutline.destroy();
+    this.areaOutline = null;
   }
 
   /**
@@ -765,6 +799,7 @@ class CaptureService {
   }
 
   finishSession({ bringToFront = false } = {}) {
+    this.hideAreaOutline();
     if (this.intervalTimer) {
       clearInterval(this.intervalTimer);
       this.intervalTimer = null;

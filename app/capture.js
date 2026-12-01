@@ -130,6 +130,8 @@ const SESSION_STOP_CLICK_RADIUS_PX = 8;
 const CAPTURE_LOG = Boolean(process.env.STEPFORGE_CAPTURE_LOG);
 // Width (DIP) of the blue line around an area recording's area.
 const AREA_OUTLINE_PX = 3;
+// How often the outline is raised back above other always-on-top windows.
+const AREA_OUTLINE_RAISE_MS = 500;
 
 function clog(...args) {
   if (CAPTURE_LOG) console.log('[capture]', ...args);
@@ -699,12 +701,19 @@ class CaptureService {
     });
     win.setIgnoreMouseEvents(true);
     win.setAlwaysOnTop(true, 'screen-saver');
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    // Other always-on-top windows (menus, the taskbar, other apps) can rise above it; keep raising it back.
+    this.areaOutlineTimer = setInterval(() => {
+      if (!win.isDestroyed()) win.moveTop();
+    }, AREA_OUTLINE_RAISE_MS);
     require('./security').installWindowSecurity(win, 'areaOutline');
     win.once('ready-to-show', () => { if (!win.isDestroyed()) win.showInactive(); });
     win.loadFile(path.join(__dirname, 'renderer', 'area-outline.html')).catch(() => {});
   }
 
   hideAreaOutline() {
+    clearInterval(this.areaOutlineTimer);
+    this.areaOutlineTimer = null;
     if (this.areaOutline && !this.areaOutline.isDestroyed()) this.areaOutline.destroy();
     this.areaOutline = null;
   }

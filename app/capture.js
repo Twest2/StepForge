@@ -128,6 +128,11 @@ const SESSION_STOP_CLICK_RADIUS_PX = 8;
 // Per-click diagnostics, enabled with STEPFORGE_CAPTURE_LOG=1. Cheap enough
 // to leave in: one line per click/frame decision, nothing per frame-loop tick.
 const CAPTURE_LOG = Boolean(process.env.STEPFORGE_CAPTURE_LOG);
+// Width (DIP) of the blue line around an area recording's area.
+const AREA_OUTLINE_PX = 3;
+// How often the outline is raised back above other always-on-top windows.
+const AREA_OUTLINE_RAISE_MS = 500;
+
 function clog(...args) {
   if (CAPTURE_LOG) console.log('[capture]', ...args);
 }
@@ -366,7 +371,7 @@ class CaptureService {
    */
   recorderMode() {
     const mode = this.settings.get('capture.mode') || 'fullscreen';
-    if (mode === 'region') return 'fullscreen';
+    if (mode === 'region' || (this.session && this.session.area)) return 'fullscreen';
     return mode === 'window' && this.cropsWindowsFromScreen() ? 'fullscreen' : mode;
   }
 
@@ -384,6 +389,7 @@ class CaptureService {
         // image encode, save). The bar and tray count them straight away.
         pending: this.session.pending || 0,
         intervalSec: this.session.intervalSec || 0,
+        area: Boolean(this.session.area),
         // clickCapture reflects any live global click source (xinput/evdev/
         // Windows hook), not just the spawned-process watcher — evdev has no
         // child process, so the old Boolean(this.clickWatcher) reported false
@@ -505,7 +511,7 @@ class CaptureService {
     const controls = this.recordingControls = new RecordingControls({
       settings: this.settings,
       getState: () => this.state(),
-      onPause: () => this.togglePause(),
+      onPause: () => this.toggleRecording(),
       onFinish: () => this.finishSession({ bringToFront: true }),
       onGesture: () => this.noteUiStopGesture(),
       onUnavailable: () => {
@@ -541,7 +547,7 @@ class CaptureService {
           { label: t('Capture now'), click: () => this.sessionCapture('manual').then(rebuild).catch(() => {}) },
           {
             label: this.session && this.session.paused ? t('Resume capturing') : t('Pause capturing'),
-            click: () => { this.noteUiStopGesture(); this.togglePause(); rebuild(); },
+            click: () => { this.noteUiStopGesture(); this.toggleRecording(); rebuild(); },
           },
           {
             label: t('Open StepForge (pauses capture)'),
@@ -659,11 +665,82 @@ class CaptureService {
       this.stopFrameLoop();
       this.stopClickFrameBackend();
     }
+    if (this.session.area && !this.session.paused) this.showAreaOutline(this.session.area);
+    else this.hideAreaOutline();
     // Recording only while unpaused: this is the one place tray/second-instance
     // pauses previously bypassed, leaking the power blocker. syncPower owns it.
     this.syncPower();
     if (this.rebuildTrayMenu) this.rebuildTrayMenu();
     this.notify('capture:state', this.state());
+  }
+
+  /** Pause or resume. Resuming in Region mode with no area yet asks for one first. */
+  async toggleRecording(force) {
+    const resuming = Boolean(this.session && this.session.paused) && force !== true;
+    if (resuming && !this.session.area && this.settings.get('capture.mode') === 'region') return this.recordArea();
+    this.togglePause(force);
+    return true;
+  }
+
+  /**
+   * A click-through blue outline drawn just outside the recorded area, so
+   * people can see it; being outside, it never shows in the cropped steps.
+   * Not on Wayland, where an app can't place its own windows.
+   */
+  showAreaOutline(area) {
+    if (this.areaOutline || this.onWayland()) return;
+    const x = Math.floor(area.x) - AREA_OUTLINE_PX;
+    const y = Math.floor(area.y) - AREA_OUTLINE_PX;
+    const win = this.areaOutline = new BrowserWindow({
+      x, y,
+      width: Math.ceil(area.x + area.width) + AREA_OUTLINE_PX - x,
+      height: Math.ceil(area.y + area.height) + AREA_OUTLINE_PX - y,
+      show: false, frame: false, transparent: true, hasShadow: false, roundedCorners: false,
+      resizable: false, movable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    win.setIgnoreMouseEvents(true);
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    // Other always-on-top windows (menus, the taskbar, other apps) can rise above it; keep raising it back.
+    this.areaOutlineTimer = setInterval(() => {
+      if (!win.isDestroyed()) win.moveTop();
+    }, AREA_OUTLINE_RAISE_MS);
+    require('./security').installWindowSecurity(win, 'areaOutline');
+    win.once('ready-to-show', () => { if (!win.isDestroyed()) win.showInactive(); });
+    win.loadFile(path.join(__dirname, 'renderer', 'area-outline.html')).catch(() => {});
+  }
+
+  hideAreaOutline() {
+    clearInterval(this.areaOutlineTimer);
+    this.areaOutlineTimer = null;
+    if (this.areaOutline && !this.areaOutline.isDestroyed()) this.areaOutline.destroy();
+    this.areaOutline = null;
+  }
+
+  /**
+   * Start a paused session as an area recording (#383): the user drags a
+   * rectangle over the live screen, then only clicks inside it are recorded
+   * and each step is cut down to it. Resolves false when nothing was picked.
+   */
+  async recordArea() {
+    if (!this.session || !this.session.paused) return false;
+    const win = this.getWindow();
+    const shown = Boolean(win && !win.isDestroyed() && win.isVisible());
+    if (shown) {
+      win.hide();
+      await new Promise((r) => setTimeout(r, 350)); // let the compositor repaint
+    }
+    const display = this.screen.getDisplayNearestPoint(this.screen.getCursorScreenPoint());
+    // Picked against the display's own DIP size, so the rect comes back in DIP.
+    const rect = await this.pickRegion(display, { width: display.bounds.width, height: display.bounds.height });
+    if (!rect || !this.session || !this.session.paused) {
+      if (shown && !win.isDestroyed()) win.show();
+      return false;
+    }
+    this.session.area = { x: display.bounds.x + rect.x, y: display.bounds.y + rect.y, width: rect.width, height: rect.height };
+    this.togglePause(false);
+    return true;
   }
 
   /**
@@ -731,6 +808,7 @@ class CaptureService {
   }
 
   finishSession({ bringToFront = false } = {}) {
+    this.hideAreaOutline();
     if (this.intervalTimer) {
       clearInterval(this.intervalTimer);
       this.intervalTimer = null;
@@ -890,17 +968,18 @@ class CaptureService {
       const guideId = this.session.guideId;
       // Window mode on Windows: find the active window first, so the frame
       // comes from the monitor it is on.
-      const windowMode = this.windowModeCrops();
+      const area = this.session.area;
+      const windowMode = !area && this.windowModeCrops();
       const windowBounds = windowMode ? await this.activeWindowBounds() : null;
       const frame = await this.streamBackend.frameForClick({
-        clickPos: windowBounds ? this.windowAnchor(windowBounds) : null,
+        clickPos: area || windowBounds ? this.windowAnchor(area || windowBounds) : null,
         clickAt: Date.now(),
         strict: false, // no pre/post-click constraint for timed captures
         leadMs: 0,
         failable: false, // a slow timed-capture encode must not kill the stream
       }).catch(() => null);
       if (frame) {
-        const shot = windowMode ? await this.windowFrame(frame, windowBounds) : frame;
+        const shot = area ? await this.areaFrame(frame, area) : windowMode ? await this.windowFrame(frame, windowBounds) : frame;
         const result = await this.storeFrameAsStep(guideId, shot.mode, shot);
         if (result.ok) this.noteStepAdded(result.step, trigger);
         clog(trigger, 'capture stored from stream; total', this.session && this.session.count);
@@ -926,7 +1005,8 @@ class CaptureService {
     this.shooting = true;
     try {
       const mode = this.settings.get('capture.mode') || 'fullscreen';
-      const grabMode = mode === 'region' ? 'fullscreen' : mode;
+      const area = this.session.area;
+      const grabMode = mode === 'region' || area ? 'fullscreen' : mode;
       const finalResult = await this.shoot({
         guideId: this.session.guideId,
         mode: grabMode,
@@ -935,7 +1015,8 @@ class CaptureService {
         refocus: false, // don't steal focus from the app the user is documenting
         clickPos,
         // The clicked window, not whichever is active by the time this runs.
-        ...(trigger === 'click' && this.windowModeCrops() ? { windowBounds: clickMeta ? clickMeta.windowBounds : null } : {}),
+        ...(trigger === 'click' && !area && this.windowModeCrops() ? { windowBounds: clickMeta ? clickMeta.windowBounds : null } : {}),
+        ...(area ? { area } : {}),
       });
       if (finalResult.ok) {
         this.settlePendingClick(clickMeta, false);
@@ -947,8 +1028,9 @@ class CaptureService {
     }
   }
 
-  /** The frame a click stores: in Window mode on Windows, the clicked window cut from the screen. */
+  /** The frame a click stores: its recording's area, or in Window mode on Windows, the clicked window cut from the screen. */
   async clickShot(frame, clickMeta) {
+    if (clickMeta && clickMeta.area) return await this.areaFrame(frame, clickMeta.area);
     return this.windowModeCrops() ? this.windowFrame(frame, clickMeta ? clickMeta.windowBounds : null) : frame;
   }
 
@@ -2296,6 +2378,13 @@ ${WINDOW_BOUNDS_CS}
       this._pendingWindowContext = null;
       return;
     }
+    // An area recording only records clicks inside its area (a click with no
+    // known position can't be placed, so it is left out too).
+    if (this.session.area && !(clickPos && pointInBounds(clickPos, this.session.area))) {
+      clog('click@', clickAt, button, 'ignored — outside the recorded area');
+      this._pendingWindowContext = null;
+      return;
+    }
     // Leading-edge debounce: ignore a click that lands within the debounce
     // window of the last accepted click of the same button. This makes fast
     // / accidental repeat clicks register once, while two deliberate clicks
@@ -2445,6 +2534,8 @@ ${WINDOW_BOUNDS_CS}
     if (osPoint) {
       clickMeta.osPoint = { x: osPoint.x, y: osPoint.y };
     }
+    // The area pins to the click, like the guide id, for queued clicks.
+    if (this.session && this.session.area) clickMeta.area = this.session.area;
     // DIP bounds of the clicked window, for Window mode on Windows.
     if (this.pendingClickWindow !== undefined) clickMeta.windowBounds = this.pendingClickWindow;
     this.pendingClickWindow = undefined;
@@ -2598,6 +2689,12 @@ ${WINDOW_BOUNDS_CS}
     if (cropped) return cropped;
     this.noteWindowNotFound();
     return frame;
+  }
+
+  /** A full-screen frame cut down to an area recording's area. */
+  async areaFrame(frame, area) {
+    const cropped = await this.cropFrameToBounds(frame, area);
+    return cropped ? { ...cropped, mode: 'region' } : frame;
   }
 
   async cropFrameToBounds(frame, bounds) {
@@ -2936,6 +3033,8 @@ ${WINDOW_BOUNDS_CS}
     // Window mode on Windows: the clicked window's DIP bounds (null: none).
     // Left undefined, the active window is shown.
     windowBounds = undefined,
+    // An area recording's area (DIP): the step keeps only that part.
+    area = null,
   }) {
     const delay = delayMs == null ? this.settings.get('capture.delayMs') || 0 : delayMs;
     if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
@@ -2950,6 +3049,7 @@ ${WINDOW_BOUNDS_CS}
     } catch (err) {
       return { ok: false, reason: err.message };
     }
+    if (area) frame = await this.areaFrame(frame, area);
     return this.storeFrameAsStep(guideId, frame.mode || mode, frame, clickPos);
   }
 
@@ -2983,7 +3083,7 @@ ${WINDOW_BOUNDS_CS}
       return { ok: false, reason: err.message };
     }
     const { image, display } = grabbed;
-    const rect = await this.pickRegion(display, image);
+    const rect = await this.pickRegion(display, image.getSize());
     if (!rect) return { ok: false, reason: t('selection cancelled') };
 
     const cropped = image.crop(rect);
@@ -3051,17 +3151,17 @@ ${WINDOW_BOUNDS_CS}
     return { x, y, width: w, height: h };
   }
 
-  /** Fullscreen overlay window that resolves with a crop rect (image px). */
-  async pickRegion(display, image) {
+  /** Fullscreen overlay window that resolves with a crop rect (px of an image `imgSize` big). */
+  async pickRegion(display, imgSize) {
     const restoreControls = this.recordingControls ? this.recordingControls.suspend() : () => {};
     try {
-      return await this.pickRegionOverlay(display, image);
+      return await this.pickRegionOverlay(display, imgSize);
     } finally {
       restoreControls();
     }
   }
 
-  pickRegionOverlay(display, image) {
+  pickRegionOverlay(display, imgSize) {
     return new Promise((resolve) => {
       const overlay = new BrowserWindow({
         x: display.bounds.x,
@@ -3100,7 +3200,7 @@ ${WINDOW_BOUNDS_CS}
       const onPick = (event, rect) => {
         if (event.sender !== overlay.webContents) return;
         if (!rect) return finish(null);
-        finish(this.overlayRectToImageRect(rect, display, image.getSize()));
+        finish(this.overlayRectToImageRect(rect, display, imgSize));
       };
       ipcMain.on('region:picked', onPick);
       overlay.on('closed', () => finish(null));

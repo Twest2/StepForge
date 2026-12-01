@@ -156,6 +156,7 @@ class StepForgeApp {
       onToast: (msg, opts) => toast(msg, opts),
       onOpenSettings: (section) => this.openSettings(section),
       onStartRecording: () => this.startRecording(),
+      onRecordArea: () => this.recordArea(),
       onBack: async (reason) => {
         if (reason === 'new') {
           await this.createGuide();
@@ -530,6 +531,18 @@ class StepForgeApp {
     if (!s.paused) return s;
     if (!s.count && !await this.confirmRecordingReminder()) return s;
     return this.sendCaptureSession({ action: 'resume' });
+  }
+
+  // Record only a dragged area of the screen (#383): clicks outside it are
+  // skipped and each step is cut down to it.
+  async recordArea() {
+    let s = this.captureState || {};
+    if (!s.active || (this.editor.guideId && s.guideId !== this.editor.guideId)) {
+      s = await this.sendCaptureSession({ action: 'start', guideId: this.editor.guideId });
+    }
+    if (!s.paused || s.count) return s;
+    if (!await this.confirmRecordingReminder()) return s;
+    return this.sendCaptureSession({ action: 'area' });
   }
 
   async confirmRecordingReminder() {

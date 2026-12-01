@@ -736,8 +736,8 @@ function registerHotkeys() {
       });
     }
     if (pauseAccel) {
-      globalShortcut.register(pauseAccel, () => {
-        capture.togglePause();
+      globalShortcut.register(pauseAccel, async () => {
+        await capture.toggleRecording();
         sendToRenderer('capture:state', capture.state());
       });
     }
@@ -1866,7 +1866,9 @@ function setupIpc() {
     } else if (action === 'pause') {
       capture.togglePause(true);
     } else if (action === 'resume') {
-      capture.togglePause(false);
+      await capture.toggleRecording(false);
+    } else if (action === 'area') {
+      await capture.recordArea();
     } else if (action === 'finish') {
       capture.finishSession();
     } else if (action === 'interval') {
@@ -1876,7 +1878,7 @@ function setupIpc() {
     sendToRenderer('capture:state', state);
     return state;
   }, {
-    validate: (a) => c.oneOf(a.action, ['start', 'pause', 'resume', 'finish', 'interval'])
+    validate: (a) => c.oneOf(a.action, ['start', 'pause', 'resume', 'area', 'finish', 'interval'])
       && (a.action !== 'start' || c.id(a.guideId))
       && c.optionalNumber(a.intervalSec, 0, 86400),
   });

@@ -798,11 +798,10 @@ function showSettingsDialog({
     language.addEventListener('change', syncLanguageBeta);
     syncLanguageBeta();
     const delayMs = makeInput(settings.capture?.delayMs ?? 0, 'number', { min: 0, step: 50 });
-    // An older settings file may still hold 'region', which recording always
-    // treated as fullscreen. Show what actually happens.
-    const captureMode = makeSelect(settings.capture?.mode === 'window' ? 'window' : 'fullscreen', [
+    const captureMode = makeSelect(['window', 'region'].includes(settings.capture?.mode) ? settings.capture.mode : 'fullscreen', [
       { value: 'fullscreen', label: t('Fullscreen') },
       { value: 'window', label: t('Window') },
+      { value: 'region', label: t('Region') },
     ]);
     const recordingControls = makeSelect(settings.capture?.recordingControls === 'tray' ? 'tray' : 'floating', [
       { value: 'floating', label: t('Floating bar') },
@@ -1192,7 +1191,7 @@ function showSettingsDialog({
       { id: 'capture', label: t('Capture'), description: t('How StepForge records steps.'), content: [
         settingsCard(t('Recording'),
           recordingControlsRow,
-          settingRow(t('Default mode'), t('Record the whole screen or the active window. For one region screenshot, use Capture → Region screenshot.'), captureMode),
+          settingRow(t('Default mode'), t('Record the whole screen, the active window, or a region you drag when recording starts. Only clicks inside the region are recorded.'), captureMode),
           settingRow(t('Delay'), t('Milliseconds to wait before each screenshot.'), delayMs),
           settingRow(t('Click marker'), t('Draw a marker where you clicked.'), makeSwitch(clickMarker, t('Click marker'))),
           settingRow(t('Capture outside clicks'), t('Record clicks in other apps while a capture session is running.'), makeSwitch(captureOutside, t('Capture outside clicks')))),

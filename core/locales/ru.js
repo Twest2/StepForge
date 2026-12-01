@@ -51,6 +51,8 @@
   'every {seconds}s': 'каждые {seconds} с',
   'hotkey only': 'только по сочетанию клавиш',
   'Start recording': 'Начать запись',
+  'Record an area': 'Записать область',
+  'Drag a rectangle. Only clicks inside it are recorded.': 'Выделите прямоугольник. Записываются только щелчки внутри него.',
   'Stop recording': 'Остановить запись',
   'Recording - stopped': 'Запись — остановлена',
   'ready': 'готово',

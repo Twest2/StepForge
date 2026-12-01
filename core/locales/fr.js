@@ -51,6 +51,8 @@
   'every {seconds}s': 'toutes les {seconds} s',
   'hotkey only': 'raccourci uniquement',
   'Start recording': 'Démarrer l’enregistrement',
+  'Record an area': 'Enregistrer une zone',
+  'Drag a rectangle. Only clicks inside it are recorded.': 'Tracez un rectangle. Seuls les clics à l’intérieur sont enregistrés.',
   'Stop recording': 'Arrêter l’enregistrement',
   'Recording - stopped': 'Enregistrement - arrêté',
   'ready': 'prêt',

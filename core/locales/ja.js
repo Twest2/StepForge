@@ -51,6 +51,8 @@
   'every {seconds}s': '{seconds} 秒ごと',
   'hotkey only': 'ホットキーのみ',
   'Start recording': '録画を開始',
+  'Record an area': '範囲を録画',
+  'Drag a rectangle. Only clicks inside it are recorded.': '四角形をドラッグします。その中のクリックだけが記録されます。',
   'Stop recording': '録画を停止',
   'Recording - stopped': '録画 - 停止中',
   'ready': '準備完了',

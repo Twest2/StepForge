@@ -51,6 +51,8 @@
   'every {seconds}s': '每 {seconds} 秒',
   'hotkey only': '仅快捷键',
   'Start recording': '开始录制',
+  'Record an area': '录制区域',
+  'Drag a rectangle. Only clicks inside it are recorded.': '拖出一个矩形。只记录其中的点击。',
   'Stop recording': '停止录制',
   'Recording - stopped': '录制 - 已停止',
   'ready': '就绪',

@@ -532,6 +532,18 @@ class StepForgeApp {
     return this.sendCaptureSession({ action: 'resume' });
   }
 
+  // Record only a dragged area of the screen (#383): clicks outside it are
+  // skipped and each step is cut down to it.
+  async recordArea() {
+    let s = this.captureState || {};
+    if (!s.active || (this.editor.guideId && s.guideId !== this.editor.guideId)) {
+      s = await this.sendCaptureSession({ action: 'start', guideId: this.editor.guideId });
+    }
+    if (!s.paused || s.count) return s;
+    if (!await this.confirmRecordingReminder()) return s;
+    return this.sendCaptureSession({ action: 'area' });
+  }
+
   async confirmRecordingReminder() {
     if (this.state.settings?.capture?.recordingReminder === false) return true;
     const answer = await dialogs.showRecordingReminder();
@@ -619,6 +631,7 @@ class StepForgeApp {
           disabled: Boolean(this.startingCaptureSession),
           onClick: () => this.startRecording(),
         }, this.startingCaptureSession ? t('Starting…') : t('Start recording')),
+        this.recordAreaButton(),
       );
       return;
     }
@@ -648,7 +661,17 @@ class StepForgeApp {
       // Native append() prints null as "null", so leave the note out instead.
       ...(s.modeNote ? [el('span.capture-mode-note', { title: s.modeNote }, t('Full screen (window capture unavailable)'))] : []),
       pauseBtn,
+      ...(notStarted ? [this.recordAreaButton()] : []),
     );
+  }
+
+  recordAreaButton() {
+    return el('button', {
+      type: 'button',
+      disabled: Boolean(this.startingCaptureSession),
+      title: t('Drag a rectangle. Only clicks inside it are recorded.'),
+      onClick: () => this.recordArea(),
+    }, t('Record an area'));
   }
 
   renderTopbar() {

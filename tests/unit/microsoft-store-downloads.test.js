@@ -13,7 +13,7 @@ const {
   FIRST_DAY,
   readCredentials,
   getAccessToken,
-  totalAcquisitions,
+  totalInstalls,
   badgeJson,
   writeBadge,
 } = require('../../scripts/microsoft-store-downloads');
@@ -35,7 +35,7 @@ const ENV = {
 
 const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 
-/** Answers the token request, then the given acquisition pages in order. */
+/** Answers the token request, then the given install pages in order. */
 function partnerCenter(pages) {
   const requests = [];
   const fetchImpl = async (url, options = {}) => {
@@ -69,39 +69,39 @@ test('a refused sign-in reports the status and error code, never the secret', as
   assert.throws(() => readCredentials({ ...ENV, MICROSOFT_STORE_CLIENT_SECRET: ' ' }), /^Error: Set MICROSOFT_STORE_CLIENT_SECRET to read/);
 });
 
-test('every acquisition since before launch is added up, across pages', async () => {
+test('every successful install since before launch is added up, across pages', async () => {
   const { fetchImpl, requests } = partnerCenter([
-    { Value: [{ date: '2026-10-01', acquisitionQuantity: 12 }, { date: '2026-11-01', acquisitionQuantity: 3 }], '@nextLink': 'appacquisitions?applicationId=9NDH81CF1HGV&skip=2', TotalCount: 3 },
-    { value: [{ date: '2026-12-01', acquisitionQuantity: 4 }], TotalCount: 3 },
+    { Value: [{ date: '2026-10-01', successfulInstallCount: 12 }, { date: '2026-11-01', successfulInstallCount: 3 }], '@nextLink': 'installs?applicationId=9NDH81CF1HGV&skip=2', TotalCount: 3 },
+    { value: [{ date: '2026-12-01', successfulInstallCount: 4 }], TotalCount: 3 },
   ]);
-  const total = await totalAcquisitions({ token: 'tok', productId: '9NDH81CF1HGV', today: new Date('2026-12-15T10:00:00Z'), fetchImpl });
+  const total = await totalInstalls({ token: 'tok', productId: '9NDH81CF1HGV', today: new Date('2026-12-15T10:00:00Z'), fetchImpl });
   assert.equal(total, 19);
 
   const first = new URL(requests[0].url);
-  assert.equal(first.origin + first.pathname, 'https://manage.devcenter.microsoft.com/v1.0/my/analytics/appacquisitions');
+  assert.equal(first.origin + first.pathname, 'https://manage.devcenter.microsoft.com/v1.0/my/analytics/installs');
   assert.deepEqual(Object.fromEntries(first.searchParams), {
     applicationId: '9NDH81CF1HGV', startDate: FIRST_DAY, endDate: '2026-12-15', aggregationLevel: 'month', top: '10000',
   });
   assert.equal(requests[0].options.headers.Authorization, 'Bearer tok');
   // A relative next link continues from the same endpoint.
-  assert.equal(requests[1].url, 'https://manage.devcenter.microsoft.com/v1.0/my/analytics/appacquisitions?applicationId=9NDH81CF1HGV&skip=2');
+  assert.equal(requests[1].url, 'https://manage.devcenter.microsoft.com/v1.0/my/analytics/installs?applicationId=9NDH81CF1HGV&skip=2');
   assert.ok(FIRST_DAY < '2026-10-01', 'the range starts before StepForge was in the Store');
 });
 
-test('an app without acquisitions counts zero; a bad row or failed page aborts', async () => {
-  assert.equal(await totalAcquisitions({ token: 't', productId: 'X', fetchImpl: partnerCenter([{ Value: [] }]).fetchImpl }), 0);
+test('an app without installs counts zero; a bad row or failed page aborts', async () => {
+  assert.equal(await totalInstalls({ token: 't', productId: 'X', fetchImpl: partnerCenter([{ Value: [] }]).fetchImpl }), 0);
   await assert.rejects(
-    totalAcquisitions({ token: 't', productId: 'X', fetchImpl: partnerCenter([{ Value: [{ acquisitionQuantity: 'many' }] }]).fetchImpl }),
-    /Unexpected acquisition row/,
+    totalInstalls({ token: 't', productId: 'X', fetchImpl: partnerCenter([{ Value: [{ successfulInstallCount: 'many' }] }]).fetchImpl }),
+    /Unexpected install row/,
   );
-  await assert.rejects(totalAcquisitions({ token: 't', productId: 'X', fetchImpl: async () => json(403, {}) }), /HTTP 403/);
+  await assert.rejects(totalInstalls({ token: 't', productId: 'X', fetchImpl: async () => json(403, {}) }), /HTTP 403/);
 });
 
 test('the badge file is a shields.io endpoint badge for the Store ID in identity.json', async () => {
   assert.deepEqual(badgeJson(42), { schemaVersion: 1, label: 'Microsoft Store downloads', message: '42', color: 'blue' });
   const dir = makeTmpDir('store-downloads');
   try {
-    const { fetchImpl, requests } = partnerCenter([{ Value: [{ acquisitionQuantity: 8 }] }]);
+    const { fetchImpl, requests } = partnerCenter([{ Value: [{ successfulInstallCount: 8 }] }]);
     const output = path.join(dir, 'badges', BADGE_FILE);
     assert.equal(await writeBadge(output, { env: ENV, fetchImpl }), 8);
     assert.deepEqual(JSON.parse(fs.readFileSync(output, 'utf8')), badgeJson(8));

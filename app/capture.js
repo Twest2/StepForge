@@ -506,7 +506,7 @@ class CaptureService {
     const controls = this.recordingControls = new RecordingControls({
       settings: this.settings,
       getState: () => this.state(),
-      onPause: () => this.togglePause(),
+      onPause: () => this.toggleRecording(),
       onFinish: () => this.finishSession({ bringToFront: true }),
       onGesture: () => this.noteUiStopGesture(),
       onUnavailable: () => {
@@ -542,7 +542,7 @@ class CaptureService {
           { label: t('Capture now'), click: () => this.sessionCapture('manual').then(rebuild).catch(() => {}) },
           {
             label: this.session && this.session.paused ? t('Resume capturing') : t('Pause capturing'),
-            click: () => { this.noteUiStopGesture(); this.togglePause(); rebuild(); },
+            click: () => { this.noteUiStopGesture(); this.toggleRecording(); rebuild(); },
           },
           {
             label: t('Open StepForge (pauses capture)'),
@@ -665,6 +665,14 @@ class CaptureService {
     this.syncPower();
     if (this.rebuildTrayMenu) this.rebuildTrayMenu();
     this.notify('capture:state', this.state());
+  }
+
+  /** Pause or resume. Resuming in Region mode with no area yet asks for one first. */
+  async toggleRecording(force) {
+    const resuming = Boolean(this.session && this.session.paused) && force !== true;
+    if (resuming && !this.session.area && this.settings.get('capture.mode') === 'region') return this.recordArea();
+    this.togglePause(force);
+    return true;
   }
 
   /**

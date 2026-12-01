@@ -458,3 +458,26 @@ test('Record an area picks the area in DIP on the cursor’s monitor and starts 
   assert.equal(await service.recordArea(), false, 'cancelled');
   assert.equal(service.session.area, undefined);
 });
+
+test('Start recording in Region mode asks for the area once, then just resumes', async () => {
+  const { service } = windowsService({ settings: { 'capture.mode': 'region' } });
+  service.session = { guideId: 'g', paused: true, count: 0, intervalSec: 0 };
+  let picks = 0;
+  service.recordArea = async () => { picks += 1; service.session.area = { x: 0, y: 0, width: 10, height: 10 }; service.session.paused = false; return true; };
+  service.togglePause = (force) => { service.session.paused = typeof force === 'boolean' ? force : !service.session.paused; };
+  await service.toggleRecording(false);
+  assert.equal(picks, 1);
+  await service.toggleRecording(); // pause
+  await service.toggleRecording(); // resume keeps the area
+  assert.equal(picks, 1);
+  assert.equal(service.session.paused, false);
+});
+
+test('Start recording in Fullscreen mode never asks for an area', async () => {
+  const { service } = windowsService({ settings: { 'capture.mode': 'fullscreen' } });
+  service.session = { guideId: 'g', paused: true, count: 0, intervalSec: 0 };
+  service.recordArea = async () => assert.fail('asked for an area');
+  service.togglePause = (force) => { service.session.paused = force; };
+  await service.toggleRecording(false);
+  assert.equal(service.session.paused, false);
+});

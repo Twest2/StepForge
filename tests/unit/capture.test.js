@@ -1935,27 +1935,29 @@ test('a window frame without captureBounds gets no click marker', async () => {
   assert.deepEqual(added[0].annotations, []);
 });
 
-test('Settings no longer offers a Region default mode that recording ignores', () => {
+test('Settings offers Region next to Fullscreen and Window (it records an area, #383)', () => {
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../app/renderer/dialogs.js'), 'utf8');
   const start = source.indexOf('const captureMode = makeSelect');
   const block = source.slice(start, source.indexOf(']);', start));
   assert.match(block, /'window'/);
-  assert.doesNotMatch(block, /region/i);
+  assert.match(block, /value: 'region'/);
 });
 
-test('an old settings file holding the dropped Region default loads as Fullscreen', (t) => {
+test('Region is a capture mode, and an unknown mode loads as Fullscreen', (t) => {
   const fs = require('node:fs');
   const os = require('node:os');
   const path = require('node:path');
   const { Settings } = require('../../core/settings');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-region-mode-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ capture: { mode: 'region', delayMs: 250 } }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ capture: { mode: 'area', delayMs: 250 } }));
   const settings = new Settings(dir);
   assert.equal(settings.get('capture.mode'), 'fullscreen');
   assert.equal(settings.get('capture.delayMs'), 250, 'the rest of the capture settings are kept');
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ capture: { mode: 'window' } }));
   assert.equal(new Settings(dir).get('capture.mode'), 'window');
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ capture: { mode: 'region' } }));
+  assert.equal(new Settings(dir).get('capture.mode'), 'region');
 });
 
 test('the click marker on a window frame is placed by captureBounds', async () => {

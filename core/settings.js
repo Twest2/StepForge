@@ -39,7 +39,7 @@ const DEFAULT_SETTINGS = {
     recordingControls: 'floating', // floating | tray (Windows only)
     recordingBarPosition: null, // DIP coordinates; local to this device.
     delayMs: 0,
-    mode: 'fullscreen', // fullscreen | window ('region' in old files loads as fullscreen)
+    mode: 'fullscreen', // fullscreen | window | region (asks for an area when recording starts)
     clickMarker: true,
     focusAmount: 1.25, // Zoom for new automatically focused captures: 1–2 in 0.05 increments.
     smartCropping: true, // Automatically focus recorded clicks; keep original pixels.
@@ -247,9 +247,7 @@ class Settings {
     const mermaidWidth = Number(data.editor.mermaidWidth);
     data.editor.mermaidWidth = Number.isFinite(mermaidWidth) ? Math.round(Math.min(1600, Math.max(200, mermaidWidth))) : 340;
     if (!data.capture || typeof data.capture !== 'object' || Array.isArray(data.capture)) data.capture = deepClone(DEFAULT_SETTINGS.capture);
-    // 'region' (and anything else unknown) was offered once but always
-    // recorded the full screen; say so in the file too.
-    if (data.capture && !['fullscreen', 'window'].includes(data.capture.mode)) data.capture.mode = 'fullscreen';
+    if (data.capture && !['fullscreen', 'window', 'region'].includes(data.capture.mode)) data.capture.mode = 'fullscreen';
     if (!['floating', 'tray'].includes(data.capture.recordingControls)) data.capture.recordingControls = 'floating';
     if (!data.images || typeof data.images !== 'object') data.images = deepClone(DEFAULT_SETTINGS.images);
     if (!['webp', 'png'].includes(data.images.format)) data.images.format = DEFAULT_SETTINGS.images.format;

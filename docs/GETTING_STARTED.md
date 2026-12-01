@@ -18,9 +18,10 @@ Not installed yet? See [Install](../README.md#install).
 3. Do the task. Each click becomes a step.
 4. [Stop recording](#stop-recording). StepForge comes back with your steps.
 
-To record only part of the screen, choose **Record an area** instead of
-**Start recording** and drag a rectangle. Only clicks inside it become steps,
-and each screenshot shows just that area.
+To record only part of the screen, choose **Capture → Record an area** and
+drag a rectangle. Only clicks inside it become steps, and each screenshot shows
+just that area. To do this every time, set **Settings → Capture → Default
+mode** to **Region**; **Start recording** then asks for the area first.
 
 On Linux, the first recording asks which monitors to share. Pick every
 monitor you'll click on. Clicks on a monitor you didn't share are reported as

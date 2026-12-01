@@ -736,8 +736,8 @@ function registerHotkeys() {
       });
     }
     if (pauseAccel) {
-      globalShortcut.register(pauseAccel, () => {
-        capture.togglePause();
+      globalShortcut.register(pauseAccel, async () => {
+        await capture.toggleRecording();
         sendToRenderer('capture:state', capture.state());
       });
     }
@@ -1866,7 +1866,7 @@ function setupIpc() {
     } else if (action === 'pause') {
       capture.togglePause(true);
     } else if (action === 'resume') {
-      capture.togglePause(false);
+      await capture.toggleRecording(false);
     } else if (action === 'area') {
       await capture.recordArea();
     } else if (action === 'finish') {

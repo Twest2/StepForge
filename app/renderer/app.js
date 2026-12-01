@@ -156,6 +156,7 @@ class StepForgeApp {
       onToast: (msg, opts) => toast(msg, opts),
       onOpenSettings: (section) => this.openSettings(section),
       onStartRecording: () => this.startRecording(),
+      onRecordArea: () => this.recordArea(),
       onBack: async (reason) => {
         if (reason === 'new') {
           await this.createGuide();
@@ -631,7 +632,6 @@ class StepForgeApp {
           disabled: Boolean(this.startingCaptureSession),
           onClick: () => this.startRecording(),
         }, this.startingCaptureSession ? t('Starting…') : t('Start recording')),
-        this.recordAreaButton(),
       );
       return;
     }
@@ -661,17 +661,7 @@ class StepForgeApp {
       // Native append() prints null as "null", so leave the note out instead.
       ...(s.modeNote ? [el('span.capture-mode-note', { title: s.modeNote }, t('Full screen (window capture unavailable)'))] : []),
       pauseBtn,
-      ...(notStarted ? [this.recordAreaButton()] : []),
     );
-  }
-
-  recordAreaButton() {
-    return el('button', {
-      type: 'button',
-      disabled: Boolean(this.startingCaptureSession),
-      title: t('Drag a rectangle. Only clicks inside it are recorded.'),
-      onClick: () => this.recordArea(),
-    }, t('Record an area'));
   }
 
   renderTopbar() {

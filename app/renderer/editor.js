@@ -326,7 +326,7 @@ function zoomShortcutFromEvent(e) {
 }
 
 class GuideEditor {
-  constructor({ root, onMetaChange = () => {}, onToast = toast, onBack = () => {}, onOpenSettings = () => {}, onPublish = null, onStartRecording = () => {} } = {}) {
+  constructor({ root, onMetaChange = () => {}, onToast = toast, onBack = () => {}, onOpenSettings = () => {}, onPublish = null, onStartRecording = () => {}, onRecordArea = () => {} } = {}) {
     this.root = root;
     this.onMetaChange = onMetaChange;
     this.onToast = onToast;
@@ -334,6 +334,7 @@ class GuideEditor {
     this.openSettings = onOpenSettings;
     this.onPublish = onPublish; // (format) => Share → Publish to the web ('web'), Confluence or Wiki.js for this guide
     this.onStartRecording = onStartRecording;
+    this.onRecordArea = onRecordArea;
 
     this.guideId = null;
     this.guide = null;
@@ -4455,6 +4456,7 @@ class GuideEditor {
       { label: t('Full-screen screenshot'), action: () => this.captureStep('fullscreen') },
       { label: t('Window screenshot'), action: () => this.captureStep('window') },
       { label: t('Region screenshot'), action: () => this.captureStep('region') },
+      { label: t('Record an area'), action: () => this.onRecordArea() },
       'sep',
       { label: t('Paste image as step'), action: () => this.pasteClipboardStep() },
       { label: t('Import images'), action: () => this.importImageSteps() },

@@ -2493,6 +2493,6 @@
   "{minutes} min": "{minutes} min",
   "Estimated time: {time}": "Durée estimée : {time}",
   "Estimated time": "Durée estimée",
-  "Recording fills this in, rounded up to the next 5 minutes. Leave it empty to leave it out.": "L’enregistrement remplit ce champ, arrondi aux 5 minutes supérieures. Laissez-le vide pour ne pas l’afficher.",
+  "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "L’enregistrement remplit ce champ, arrondi aux 5 minutes supérieures, jusqu’à ce que vous le modifiiez. Laissez-le vide pour ne pas l’afficher.",
   "min": "min",
 });

@@ -73,7 +73,7 @@ card.
 (paused time doesn't count), rounded up to the next 5 minutes: 12 minutes of
 recording shows as 15 min. It appears next to the step count and in exports.
 Type your own number of minutes to replace it, or empty the field to leave it
-out.
+out. Once you change it, recording the guide again leaves your value alone.
 
 ### Placeholders
 

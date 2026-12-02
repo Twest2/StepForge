@@ -2493,6 +2493,6 @@
   "{minutes} min": "{minutes} мин",
   "Estimated time: {time}": "Примерное время: {time}",
   "Estimated time": "Примерное время",
-  "Recording fills this in, rounded up to the next 5 minutes. Leave it empty to leave it out.": "Запись заполняет это поле, округляя вверх до 5 минут. Оставьте пустым, чтобы не показывать.",
+  "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "Пока вы его не измените, запись заполняет это поле, округляя вверх до 5 минут. Оставьте пустым, чтобы не показывать.",
   "min": "мин",
 });

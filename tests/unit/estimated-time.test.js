@@ -13,6 +13,8 @@ const { makeTmpDir, rmrf } = require('./helpers');
 test('guide.json keeps only valid Estimated time fields', () => {
   const { recordedSeconds, estimatedMinutes } = createGuide().metadata;
   assert.deepEqual({ recordedSeconds, estimatedMinutes }, { recordedSeconds: 0, estimatedMinutes: null });
+  assert.equal(createGuide().metadata.estimateSetByUser, false);
+  assert.equal(createGuide({ metadata: { estimateSetByUser: 'yes' } }).metadata.estimateSetByUser, false);
   const bad = createGuide({ metadata: { recordedSeconds: -5, estimatedMinutes: '10' } }).metadata;
   assert.equal(bad.recordedSeconds, 0);
   assert.equal(bad.estimatedMinutes, null);
@@ -26,7 +28,8 @@ test('recording fills in Estimated time rounded up to 5 minutes; a typed number 
   const id = guide.guideId;
   const minutes = () => store.getGuide(id).metadata.estimatedMinutes;
   const lines = () => guideMetaLines(buildRenderAst(store, id));
-  const setMinutes = (value) => { const g = store.getGuide(id); store.saveGuide({ ...g, metadata: { ...g.metadata, estimatedMinutes: value } }); };
+  // What Guide information saves when the user changes the field.
+  const setMinutes = (value) => { const g = store.getGuide(id); store.saveGuide({ ...g, metadata: { ...g.metadata, estimatedMinutes: value, estimateSetByUser: true } }); };
   assert.ok(!lines().some((line) => line.startsWith('Estimated time')), 'nothing before anything is recorded');
 
   store.addRecordedTime(id, 20);
@@ -45,7 +48,22 @@ test('recording fills in Estimated time rounded up to 5 minutes; a typed number 
   assert.ok(lines().includes('Estimated time: 8 min'));
 
   setMinutes(null);
-  assert.ok(!lines().some((line) => line.startsWith('Estimated time')), 'emptied in Guide information: left out of exports');
+  store.addRecordedTime(id, 60);
+  assert.equal(minutes(), null, 'emptied in Guide information stays empty');
+  assert.ok(!lines().some((line) => line.startsWith('Estimated time')), 'and is left out of exports');
+});
+
+test('a typed estimate stays even when the recording time catches up with it', (t) => {
+  const root = makeTmpDir('estimated-time-catch-up');
+  t.after(() => rmrf(root));
+  const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
+  const id = guide.guideId;
+  store.addRecordedTime(id, 60);
+  const g = store.getGuide(id);
+  store.saveGuide({ ...g, metadata: { ...g.metadata, estimatedMinutes: 10, estimateSetByUser: true } });
+  store.addRecordedTime(id, 5 * 60); // 6 min recorded: the recording would also say 10
+  store.addRecordedTime(id, 5 * 60); // 11 min: the recording would say 15
+  assert.equal(store.getGuide(id).metadata.estimatedMinutes, 10);
 });
 
 test('recording time adds up each stretch of recording, leaving out paused time', () => {

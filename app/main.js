@@ -2661,6 +2661,7 @@ if (!gotLock) {
     // Stop new clicks from being queued, then wait for the queue to settle.
     capture.stopClickWatcher();
     capture.closeRecordingControls();
+    capture.saveRecordedTime(); // quitting mid-recording still counts toward Estimated time
     cloudSync?.stop();
     // Electron quits even with active worker threads. Let durable archive
     // writes and the stopped cloud cycle finish before terminating workers.

@@ -208,9 +208,15 @@ test('Estimated time shows the saved minutes, saves a new number, and saves empt
   edited.minutes.value = '20';
   await edited.save();
   assert.equal(edited.saved.estimatedMinutes, 20);
+  assert.equal(edited.saved.estimateSetByUser, true, 'recording stops filling it in');
+
+  const untouched = open({ estimatedMinutes: 15 });
+  await untouched.save();
+  assert.equal(untouched.saved.estimateSetByUser, false, 'recording keeps filling it in');
 
   const cleared = open({ estimatedMinutes: 15 });
   cleared.minutes.value = '';
   await cleared.save();
   assert.equal(cleared.saved.estimatedMinutes, null);
+  assert.equal(cleared.saved.estimateSetByUser, true);
 });

@@ -2284,7 +2284,7 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
         labeledRow(t('Organization'), organizationInput),
         labeledRow(t('Estimated time'), el('div.row', {}, estimateInput, el('span', {}, t('min')))),
         el('div.muted', { style: { marginTop: '-4px', marginBottom: '12px' } },
-          t('Recording fills this in, rounded up to the next 5 minutes. Leave it empty to leave it out.')),
+          t('Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.')),
         el('div.form-row.stacked.guide-description', {},
           el('label', { htmlFor: descriptionId }, t('Description')),
           el('div.muted.guide-description-help', { id: descriptionHelpId },
@@ -2316,6 +2316,8 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
               guideVersion: guideVersionInput.value.trim(),
               softwareVersion: versionInput.value.trim(),
               estimatedMinutes: readEstimate(),
+              // Recording stops filling it in once the user changes it (store.addRecordedTime).
+              estimateSetByUser: values.estimateSetByUser === true || readEstimate() !== (values.estimatedMinutes || null),
               lastVerified: review.normalizeDateOnly(verifiedInput.value),
               reviewAfterDays: readReviewDays(),
               description: descriptionInput.value.trim(),

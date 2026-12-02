@@ -98,8 +98,10 @@ function createGuide(fields = {}) {
       softwareVersion: typeof fields.metadata?.softwareVersion === 'string' ? fields.metadata.softwareVersion.slice(0, 200) : '',
       reviewAfterDays: normalizeReviewDays(fields.metadata?.reviewAfterDays),
       // Seconds spent recording, and the Estimated time it fills in (store.addRecordedTime); null shows none.
+      // Once the user sets or empties it in Guide information, recording leaves it alone.
       recordedSeconds: positiveInt(fields.metadata?.recordedSeconds) || 0,
       estimatedMinutes: positiveInt(fields.metadata?.estimatedMinutes, 100000),
+      estimateSetByUser: fields.metadata?.estimateSetByUser === true,
     },
     flags: {
       focusedViewDefault: false,

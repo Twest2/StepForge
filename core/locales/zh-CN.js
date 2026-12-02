@@ -2493,6 +2493,6 @@
   "{minutes} min": "{minutes} 分钟",
   "Estimated time: {time}": "预计用时：{time}",
   "Estimated time": "预计用时",
-  "Recording fills this in, rounded up to the next 5 minutes. Leave it empty to leave it out.": "录制时会自动填写此项，向上取整到 5 分钟。留空则不显示。",
+  "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "在你修改之前，录制时会自动填写此项，向上取整到 5 分钟。留空则不显示。",
   "min": "分钟",
 });

@@ -69,6 +69,12 @@ short description shown at the top of exports. The description takes the
 same Markdown as step descriptions. GIF and PowerPoint leave it off the title
 card.
 
+**Estimated time** comes from how long you spent recording the guide (paused
+time doesn't count), rounded up to the next 5 minutes: 12 minutes of
+recording shows as 15 min. It appears next to the step count and in exports.
+Type your own number of minutes to replace it, or untick **Show in the guide
+and exports** to leave it out.
+
 ### Placeholders
 
 Define a placeholder in **Settings → Placeholders**, for example `Product` →

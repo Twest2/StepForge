@@ -2236,6 +2236,15 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
     const authorInput = makeInput(values.author || '', 'text', { placeholder: t('e.g. Jane Doe') });
     const coAuthorsInput = makeInput(values.coAuthors || '', 'text', { placeholder: t('e.g. Alex Lee, Sam Patel') });
     const organizationInput = makeInput(values.organization || '', 'text', { placeholder: t('e.g. Acme Corp') });
+    // Estimated time: empty uses the recording time, rounded up to 5 minutes.
+    const recordedMinutes = review.estimatedMinutes({ recordedSeconds: values.recordedSeconds });
+    const estimateInput = makeInput(values.estimatedMinutes > 0 ? String(values.estimatedMinutes) : '', 'number',
+      { min: 1, max: 100000, step: 1, placeholder: recordedMinutes ? String(recordedMinutes) : '', style: { width: '90px' } });
+    const showEstimateInput = el('input', { type: 'checkbox', checked: values.showEstimatedTime !== false });
+    const readEstimate = () => {
+      const minutes = Math.round(Number(estimateInput.value));
+      return estimateInput.value.trim() && minutes >= 1 ? Math.min(minutes, 100000) : null;
+    };
     const descriptionId = `guide-description-${++guideInfoDialogId}`;
     const descriptionHelpId = `${descriptionId}-help`;
     const descriptionInput = el('textarea', {
@@ -2250,6 +2259,8 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
       organization: organizationInput.value,
       guideVersion: guideVersionInput.value,
       softwareVersion: versionInput.value,
+      estimatedMinutes: estimateInput.value,
+      showEstimatedTime: showEstimateInput.checked,
       lastVerified: verifiedInput.value,
       reviewAfterDays: readReviewDays(),
       description: descriptionInput.value,
@@ -2275,6 +2286,11 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
         labeledRow(t('Author'), authorInput),
         labeledRow(t('Co-authors'), coAuthorsInput),
         labeledRow(t('Organization'), organizationInput),
+        labeledRow(t('Estimated time'), el('div.row', {}, estimateInput, el('span', {}, t('min')),
+          el('label', {}, showEstimateInput, ' ', t('Show in the guide and exports')))),
+        el('div.muted', { style: { marginTop: '-4px', marginBottom: '12px' } }, recordedMinutes
+          ? t('Leave empty to use the recording time, rounded up to the next 5 minutes ({minutes} min).', { minutes: recordedMinutes })
+          : t('Leave empty to use the recording time, rounded up to the next 5 minutes.')),
         el('div.form-row.stacked.guide-description', {},
           el('label', { htmlFor: descriptionId }, t('Description')),
           el('div.muted.guide-description-help', { id: descriptionHelpId },
@@ -2305,6 +2321,8 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
               organization: organizationInput.value.trim(),
               guideVersion: guideVersionInput.value.trim(),
               softwareVersion: versionInput.value.trim(),
+              estimatedMinutes: readEstimate(),
+              showEstimatedTime: showEstimateInput.checked,
               lastVerified: review.normalizeDateOnly(verifiedInput.value),
               reviewAfterDays: readReviewDays(),
               description: descriptionInput.value.trim(),

@@ -217,6 +217,13 @@ class GuideStore {
     return this.saveGuide(guide, { touch: false });
   }
 
+  /** Add a recording's length to the guide; its Estimated time is worked out from the total. */
+  addRecordedTime(guideId, seconds) {
+    const guide = this.getGuide(guideId);
+    guide.metadata = { ...guide.metadata, recordedSeconds: guide.metadata.recordedSeconds + seconds };
+    return this.saveGuide(guide, { touch: false });
+  }
+
   /** Move a guide directory into trash (recoverable until purged). */
   deleteGuide(guideId) {
     const dir = this.guideDir(guideId);

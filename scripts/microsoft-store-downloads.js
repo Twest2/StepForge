@@ -2,7 +2,7 @@
 'use strict';
 
 // Writes the README's Microsoft Store downloads badge: a shields.io endpoint
-// file with StepForge's total Store acquisitions. Microsoft publishes no
+// file with StepForge's total successful Store installs. Microsoft publishes no
 // public count, so this reads Partner Center's analytics API with the Entra
 // app the release uses (MICROSOFT_STORE_TENANT_ID, MICROSOFT_STORE_CLIENT_ID,
 // MICROSOFT_STORE_CLIENT_SECRET). The sort-download-badges workflow runs it
@@ -19,8 +19,10 @@ const BADGE_BRANCH = 'badges';
 const BADGE_FILE = 'microsoft-store-downloads.json';
 const LABEL = 'Microsoft Store downloads';
 const RESOURCE = 'https://manage.devcenter.microsoft.com';
-const ACQUISITIONS_URL = `${RESOURCE}/v1.0/my/analytics/appacquisitions`;
-// Before StepForge was in the Store, so the range covers every acquisition.
+// Installs, not appacquisitions: an acquisition is a Store license grant, so
+// installs through winget or without a Microsoft account never show up there.
+const INSTALLS_URL = `${RESOURCE}/v1.0/my/analytics/installs`;
+// Before StepForge was in the Store, so the range covers every install.
 const FIRST_DAY = '2026-01-01';
 
 const CREDENTIALS = ['MICROSOFT_STORE_TENANT_ID', 'MICROSOFT_STORE_CLIENT_ID', 'MICROSOFT_STORE_CLIENT_SECRET'];
@@ -51,8 +53,8 @@ function prop(object, name) {
   return key === undefined ? undefined : object[key];
 }
 
-/** Every Store acquisition of the app, summed over monthly rows. */
-async function totalAcquisitions({ token, productId, today = new Date(), fetchImpl = fetch }) {
+/** Every successful Store install of the app, summed over monthly rows. */
+async function totalInstalls({ token, productId, today = new Date(), fetchImpl = fetch }) {
   const params = new URLSearchParams({
     applicationId: productId,
     startDate: FIRST_DAY,
@@ -60,16 +62,16 @@ async function totalAcquisitions({ token, productId, today = new Date(), fetchIm
     aggregationLevel: 'month',
     top: '10000',
   });
-  let url = `${ACQUISITIONS_URL}?${params}`;
+  let url = `${INSTALLS_URL}?${params}`;
   let total = 0;
   for (let page = 0; url; page += 1) {
-    if (page >= 100) throw new Error('Partner Center kept returning more acquisition pages.');
+    if (page >= 100) throw new Error('Partner Center kept returning more install pages.');
     const response = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
-    if (!response.ok) throw new Error(`Reading Microsoft Store acquisitions failed: HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`Reading Microsoft Store installs failed: HTTP ${response.status}`);
     const body = await response.json();
     for (const row of prop(body, 'Value') || []) {
-      const quantity = prop(row, 'acquisitionQuantity');
-      if (!Number.isFinite(quantity) || quantity < 0) throw new Error(`Unexpected acquisition row: ${JSON.stringify(row)}`);
+      const quantity = prop(row, 'successfulInstallCount');
+      if (!Number.isFinite(quantity) || quantity < 0) throw new Error(`Unexpected install row: ${JSON.stringify(row)}`);
       total += quantity;
     }
     const next = prop(body, '@nextLink');
@@ -87,7 +89,7 @@ async function writeBadge(output, { env = process.env, fetchImpl = fetch, today,
   const credentials = readCredentials(env);
   const productId = readProductId(identityFile);
   const token = await getAccessToken(credentials, fetchImpl);
-  const count = await totalAcquisitions({ token, productId, today, fetchImpl });
+  const count = await totalInstalls({ token, productId, today, fetchImpl });
   fs.mkdirSync(path.dirname(output), { recursive: true });
   fs.writeFileSync(output, `${JSON.stringify(badgeJson(count))}\n`);
   return count;
@@ -116,7 +118,7 @@ module.exports = {
   FIRST_DAY,
   readCredentials,
   getAccessToken,
-  totalAcquisitions,
+  totalInstalls,
   badgeJson,
   writeBadge,
 };

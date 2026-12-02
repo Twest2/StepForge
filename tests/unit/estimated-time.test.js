@@ -48,40 +48,22 @@ test('recording fills in Estimated time rounded up to 5 minutes; a typed number 
   assert.ok(!lines().some((line) => line.startsWith('Estimated time')), 'emptied in Guide information: left out of exports');
 });
 
-test('recording time counts each stretch that took steps, once its queued clicks are stored', async () => {
+test('recording time adds up each stretch of recording, leaving out paused time', () => {
   const added = [];
   const svc = new CaptureService({ store: { addRecordedTime: (id, s) => added.push([id, s]) }, settings: { get: () => null },
     getWindow: () => null, notify: () => {} });
   svc.armRecording = () => {};
   svc.session = { guideId: 'guide-1', paused: true, count: 0 };
-  const stretch = (ms, steps = 0) => {
-    svc.togglePause(false);
-    svc.session.stretch.since -= ms;
-    // Clicks are stored one after another on the click queue, as in a real recording.
-    for (let i = 0; i < steps; i += 1) svc.clickQueue = svc.clickQueue.then(() => svc.noteStepAdded({}, 'click', 'guide-1'));
-  };
-
-  stretch(90_000);
-  svc.togglePause(true);
-  stretch(60_000, 2);
-  svc.togglePause(true);
-  stretch(300_000); // resumed after steps were taken, but took none itself
-  svc.togglePause(true);
-  await svc.clickQueue;
-  await new Promise(setImmediate);
-  assert.deepEqual(added, [['guide-1', 60]], 'only the stretch with steps counts');
-
-  // Finishing while the stretch's only click is still being stored keeps its time.
-  stretch(125_000);
-  let store;
-  const saving = new Promise((resolve) => { store = resolve; });
-  svc.clickQueue = svc.clickQueue.then(() => saving).then(() => svc.noteStepAdded({}, 'click', 'guide-1'));
   svc.finishSession();
-  assert.equal(svc.session, null);
-  await new Promise(setImmediate);
-  assert.equal(added.length, 1, 'waits for the click still being stored');
-  store();
-  await svc.clickQueue;
-  await new Promise(setImmediate);
+  assert.deepEqual(added, [], 'a session set up but never started adds nothing');
+
+  svc.session = { guideId: 'guide-1', paused: true, count: 0 };
+  svc.togglePause(false);
+  svc.session.recordingSince -= 60_000;
+  svc.togglePause(true);
+  svc.togglePause(true); // pausing again adds nothing
+  svc.togglePause(false);
+  svc.session.recordingSince -= 125_000;
+  svc.finishSession();
   assert.deepEqual(added, [['guide-1', 60], ['guide-1', 125]]);
 });

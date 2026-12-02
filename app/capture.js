@@ -300,7 +300,6 @@ class CaptureService {
     this._pendingClickWindow = undefined; // WIN line from the Windows hook, consumed by its CLICK
     this.pendingClickWindow = undefined; // that window's DIP bounds (null: none), for enqueueClickCapture
     this.clickQueue = Promise.resolve();
-    this.stepsAdded = 0; // every step stored, across sessions: tells whether a recording stretch took any
     this.preparing = 0;       // clicks being prepared now (CLICK_PREPARE_SLOTS)
     this.prepareWaiting = []; // clicks waiting for a slot, oldest first
     this.frameLoopInFlight = false;
@@ -659,9 +658,7 @@ class CaptureService {
     // recorder that serves click captures. Pausing stops it and discards
     // buffered frames, so a resume can never serve a pre-pause screen.
     if (wasPaused && !this.session.paused) {
-      const stretch = this.session.stretch = { since: Date.now(), stepsBefore: 0 };
-      // Counted on the click queue, after clicks from before the pause are stored.
-      this.clickQueue = this.clickQueue.then(() => { stretch.stepsBefore = this.stepsAdded; });
+      this.session.recordingSince = Date.now();
       if (this.recordingControls) void this.recordingControls.start();
       this.armRecording();
     } else if (!wasPaused && this.session.paused) {
@@ -839,30 +836,23 @@ class CaptureService {
   }
 
   /**
-   * Add the time since recording last started (paused time doesn't count) to
-   * the guide, for its Estimated time. Clicks from this stretch may still be
-   * saving, so it decides once they have: a stretch that took no steps
-   * (armed, then stopped) isn't time spent on the guide.
+   * Add the time since recording last started to the guide, for its
+   * Estimated time. Paused time doesn't count; a session that was set up but
+   * never started adds nothing, since sessions start paused.
    */
   saveRecordedTime() {
-    const stretch = this.session?.stretch;
-    if (!stretch) return null;
-    const { guideId } = this.session;
-    const seconds = Math.round((Date.now() - stretch.since) / 1000);
-    this.session.stretch = null;
-    if (!seconds) return null;
-    // On the click queue itself, so it runs after this stretch's clicks and before the next one's.
-    this.clickQueue = this.clickQueue.then(() => {
-      if (this.stepsAdded === stretch.stepsBefore) return;
-      try {
-        this.store.addRecordedTime(guideId, seconds);
-        // The open editor reloads on this, so the new time shows.
-        this.notify('capture:added', { guideId });
-      } catch (error) {
-        clog('saving the recording time failed:', error.message);
-      }
-    });
-    return this.clickQueue;
+    const session = this.session;
+    if (!session?.recordingSince) return;
+    const seconds = Math.round((Date.now() - session.recordingSince) / 1000);
+    session.recordingSince = null;
+    if (!seconds) return;
+    try {
+      this.store.addRecordedTime(session.guideId, seconds);
+      // The open editor reloads on this, so the new time shows.
+      this.notify('capture:added', { guideId: session.guideId });
+    } catch (error) {
+      clog('saving the recording time failed:', error.message);
+    }
   }
 
   /**
@@ -1083,7 +1073,6 @@ class CaptureService {
   }
 
   noteStepAdded(step, trigger, guideId = null) {
-    this.stepsAdded += 1;
     // Steps from queued clicks can land after the session object is gone.
     if (this.session) this.session.count += 1;
     if (this.recordingControls) this.recordingControls.update();

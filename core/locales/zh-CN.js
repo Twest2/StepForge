@@ -2493,8 +2493,6 @@
   "{minutes} min": "{minutes} 分钟",
   "Estimated time: {time}": "预计用时：{time}",
   "Estimated time": "预计用时",
+  "Recording fills this in, rounded up to the next 5 minutes. Leave it empty to leave it out.": "录制时会自动填写此项，向上取整到 5 分钟。留空则不显示。",
   "min": "分钟",
-  "Show in the guide and exports": "在指南和导出中显示",
-  "Leave empty to use the recording time, rounded up to the next 5 minutes ({minutes} min).": "留空则使用录制时长，向上取整到 5 分钟（{minutes} 分钟）。",
-  "Leave empty to use the recording time, rounded up to the next 5 minutes.": "留空则使用录制时长，向上取整到 5 分钟。",
 });

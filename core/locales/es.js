@@ -2493,8 +2493,6 @@
   "{minutes} min": "{minutes} min",
   "Estimated time: {time}": "Tiempo estimado: {time}",
   "Estimated time": "Tiempo estimado",
+  "Recording fills this in, rounded up to the next 5 minutes. Leave it empty to leave it out.": "La grabación rellena este campo, redondeado hacia arriba a los siguientes 5 minutos. Déjalo vacío para no mostrarlo.",
   "min": "min",
-  "Show in the guide and exports": "Mostrar en la guía y en las exportaciones",
-  "Leave empty to use the recording time, rounded up to the next 5 minutes ({minutes} min).": "Déjalo vacío para usar el tiempo de grabación, redondeado hacia arriba a los siguientes 5 minutos ({minutes} min).",
-  "Leave empty to use the recording time, rounded up to the next 5 minutes.": "Déjalo vacío para usar el tiempo de grabación, redondeado hacia arriba a los siguientes 5 minutos.",
 });

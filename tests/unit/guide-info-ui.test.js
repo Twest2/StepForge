@@ -195,26 +195,22 @@ test('Last verified repeats the chosen date in the app’s date format', async (
   assert.match(shown.textContent, /^\d\d-[A-Z][a-z]{2}-\d{4}$/);
 });
 
-test('Estimated time shows the rounded recording time, saves the user’s number, and can be hidden', async () => {
+test('Estimated time shows the saved minutes, saves a new number, and saves empty as none', async () => {
   const open = (values) => {
     const u = ui(); const result = {};
     u.context.window.StepForgeDialogs.showGuideInfoDialog({ values, onSave: async value => { result.saved = value; } });
-    const find = (tag, type) => u.all(u.root).find(n => n.tag === tag && n.type === type);
-    result.minutes = find('input', 'number');
-    result.show = find('input', 'checkbox');
+    result.minutes = u.all(u.root).find(n => n.tag === 'input' && n.type === 'number');
     result.save = () => u.all(u.all(u.root).find(n => n.tag === 'footer')).find(n => n.textContent === 'Save').listeners.click();
     return result;
   };
-  const untouched = open({ recordedSeconds: 12 * 60 });
-  assert.equal(untouched.minutes.placeholder, '15');
-  await untouched.save();
-  assert.equal(untouched.saved.estimatedMinutes, null);
-  assert.equal(untouched.saved.showEstimatedTime, true);
-
-  const edited = open({ recordedSeconds: 12 * 60 });
+  const edited = open({ estimatedMinutes: 15 });
+  assert.equal(edited.minutes.value, '15');
   edited.minutes.value = '20';
-  edited.show.checked = false;
   await edited.save();
   assert.equal(edited.saved.estimatedMinutes, 20);
-  assert.equal(edited.saved.showEstimatedTime, false);
+
+  const cleared = open({ estimatedMinutes: 15 });
+  cleared.minutes.value = '';
+  await cleared.save();
+  assert.equal(cleared.saved.estimatedMinutes, null);
 });

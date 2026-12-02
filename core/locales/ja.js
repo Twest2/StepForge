@@ -2493,8 +2493,6 @@
   "{minutes} min": "{minutes}分",
   "Estimated time: {time}": "所要時間の目安：{time}",
   "Estimated time": "所要時間の目安",
+  "Recording fills this in, rounded up to the next 5 minutes. Leave it empty to leave it out.": "録画すると、5分単位で切り上げた値が自動で入ります。空欄にすると表示されません。",
   "min": "分",
-  "Show in the guide and exports": "ガイドとエクスポートに表示",
-  "Leave empty to use the recording time, rounded up to the next 5 minutes ({minutes} min).": "空欄にすると、録画時間を5分単位で切り上げた値を使います（{minutes}分）。",
-  "Leave empty to use the recording time, rounded up to the next 5 minutes.": "空欄にすると、録画時間を5分単位で切り上げた値を使います。",
 });

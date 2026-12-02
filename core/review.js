@@ -77,15 +77,6 @@
    * Where a guide stands. Null when reviews are off for it. Otherwise
    * { days, fromGuide, since, sinceKind ('saved' | 'verified'), due, dueDate, overdue }.
    */
-  /**
-   * A guide's Estimated time in minutes: the user's own number, else the time
-   * spent recording it rounded up to the next 5 minutes (12 min → 15). 0 = none yet.
-   */
-  function estimatedMinutes(metadata) {
-    if (metadata?.estimatedMinutes > 0) return metadata.estimatedMinutes;
-    return metadata?.recordedSeconds > 0 ? Math.ceil(metadata.recordedSeconds / 300) * 5 : 0;
-  }
-
   function reviewStatus(guide, defaultDays = DEFAULT_REVIEW_DAYS, now = Date.now()) {
     if (!guide) return null;
     const own = normalizeReviewDays(guide.metadata?.reviewAfterDays);
@@ -119,6 +110,5 @@
     parseTime,
     intervalLabel,
     reviewStatus,
-    estimatedMinutes,
   };
 });

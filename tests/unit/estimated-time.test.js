@@ -3,7 +3,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { estimatedMinutes } = require('../../core/review');
 const { createGuide } = require('../../core/schema');
 const { buildRenderAst } = require('../../core/renderast');
 const { guideMetaLines } = require('../../exporters/document-layout');
@@ -11,47 +10,42 @@ const CaptureService = require('../../app/capture');
 const { buildFixtureGuide } = require('./fixture-guide');
 const { makeTmpDir, rmrf } = require('./helpers');
 
-test('Estimated time rounds the recording time up to the next 5 minutes; the user’s own number wins', () => {
-  assert.equal(estimatedMinutes({ recordedSeconds: 12 * 60 }), 15);
-  assert.equal(estimatedMinutes({ recordedSeconds: 15 * 60 }), 15);
-  assert.equal(estimatedMinutes({ recordedSeconds: 15 * 60 + 1 }), 20);
-  assert.equal(estimatedMinutes({ recordedSeconds: 20 }), 5);
-  assert.equal(estimatedMinutes({ recordedSeconds: 0 }), 0);
-  assert.equal(estimatedMinutes({ recordedSeconds: 12 * 60, estimatedMinutes: 7 }), 7);
-  assert.equal(estimatedMinutes(undefined), 0);
-});
-
 test('guide.json keeps only valid Estimated time fields', () => {
-  assert.deepEqual(
-    (({ recordedSeconds, estimatedMinutes: m, showEstimatedTime }) => ({ recordedSeconds, m, showEstimatedTime }))(createGuide().metadata),
-    { recordedSeconds: 0, m: null, showEstimatedTime: true });
-  const bad = createGuide({ metadata: { recordedSeconds: -5, estimatedMinutes: '10', showEstimatedTime: 0 } }).metadata;
+  const { recordedSeconds, estimatedMinutes } = createGuide().metadata;
+  assert.deepEqual({ recordedSeconds, estimatedMinutes }, { recordedSeconds: 0, estimatedMinutes: null });
+  const bad = createGuide({ metadata: { recordedSeconds: -5, estimatedMinutes: '10' } }).metadata;
   assert.equal(bad.recordedSeconds, 0);
   assert.equal(bad.estimatedMinutes, null);
-  assert.equal(bad.showEstimatedTime, true);
   assert.equal(createGuide({ metadata: { estimatedMinutes: 2.5 } }).metadata.estimatedMinutes, null);
-  assert.equal(createGuide({ metadata: { showEstimatedTime: false } }).metadata.showEstimatedTime, false);
 });
 
-test('exports show Estimated time from the recording, the user’s number, or not at all', (t) => {
+test('recording fills in Estimated time rounded up to 5 minutes; a typed number is kept; empty shows none', (t) => {
   const root = makeTmpDir('estimated-time');
   t.after(() => rmrf(root));
   const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
-  const lines = () => guideMetaLines(buildRenderAst(store, guide.guideId));
+  const id = guide.guideId;
+  const minutes = () => store.getGuide(id).metadata.estimatedMinutes;
+  const lines = () => guideMetaLines(buildRenderAst(store, id));
+  const setMinutes = (value) => { const g = store.getGuide(id); store.saveGuide({ ...g, metadata: { ...g.metadata, estimatedMinutes: value } }); };
   assert.ok(!lines().some((line) => line.startsWith('Estimated time')), 'nothing before anything is recorded');
 
-  store.addRecordedTime(guide.guideId, 7 * 60);
-  store.addRecordedTime(guide.guideId, 5 * 60);
-  assert.equal(store.getGuide(guide.guideId).metadata.recordedSeconds, 12 * 60);
+  store.addRecordedTime(id, 20);
+  assert.equal(minutes(), 5);
+  store.addRecordedTime(id, 12 * 60 - 20);
+  assert.equal(minutes(), 15, '12 minutes of recording → 15');
   assert.ok(lines().includes('Estimated time: 15 min'));
+  store.addRecordedTime(id, 3 * 60);
+  assert.equal(minutes(), 15, '15 minutes exactly stays 15');
+  store.addRecordedTime(id, 1);
+  assert.equal(minutes(), 20);
 
-  const g = store.getGuide(guide.guideId);
-  store.saveGuide({ ...g, metadata: { ...g.metadata, estimatedMinutes: 8 } });
+  setMinutes(8);
+  store.addRecordedTime(id, 10 * 60);
+  assert.equal(minutes(), 8, 'the user’s own number survives another recording');
   assert.ok(lines().includes('Estimated time: 8 min'));
 
-  const h = store.getGuide(guide.guideId);
-  store.saveGuide({ ...h, metadata: { ...h.metadata, showEstimatedTime: false } });
-  assert.ok(!lines().some((line) => line.startsWith('Estimated time')));
+  setMinutes(null);
+  assert.ok(!lines().some((line) => line.startsWith('Estimated time')), 'emptied in Guide information: left out of exports');
 });
 
 test('recording time counts only while recording, and only once steps were taken', () => {

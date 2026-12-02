@@ -217,10 +217,18 @@ class GuideStore {
     return this.saveGuide(guide, { touch: false });
   }
 
-  /** Add a recording's length to the guide; its Estimated time is worked out from the total. */
+  /**
+   * Add a recording's length to the guide and fill in its Estimated time: the
+   * total rounded up to the next 5 minutes (12 min → 15). A number the user
+   * typed in Guide information is kept.
+   */
   addRecordedTime(guideId, seconds) {
     const guide = this.getGuide(guideId);
-    guide.metadata = { ...guide.metadata, recordedSeconds: guide.metadata.recordedSeconds + seconds };
+    const { recordedSeconds, estimatedMinutes } = guide.metadata;
+    const fromRecording = (total) => Math.ceil(total / 300) * 5;
+    const total = recordedSeconds + seconds;
+    const keep = estimatedMinutes && estimatedMinutes !== fromRecording(recordedSeconds);
+    guide.metadata = { ...guide.metadata, recordedSeconds: total, estimatedMinutes: keep ? estimatedMinutes : fromRecording(total) };
     return this.saveGuide(guide, { touch: false });
   }
 

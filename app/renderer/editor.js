@@ -1708,7 +1708,7 @@ class GuideEditor {
     this.stepListGuideId = this.guideId;
     let selectedItem = null;
     clearNode(this.dom.stepsList);
-    const minutes = this.guide?.metadata?.showEstimatedTime === false ? 0 : window.StepForgeReview?.estimatedMinutes(this.guide?.metadata);
+    const minutes = this.guide?.metadata?.estimatedMinutes;
     this.dom.stepCount.textContent = [tn(this.steps.length, '{count} step', '{count} steps'), minutes && t('{minutes} min', { minutes })]
       .filter(Boolean).join(' · ');
     this.dom.selectStepsBtn.className = this.stepSelectMode ? 'primary' : '';

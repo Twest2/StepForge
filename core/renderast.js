@@ -11,7 +11,7 @@ const { hasFlowchart, linkAreas } = require('./flowchart');
 const { renderAnnotations, applyFocusedView } = require('./raster');
 const { orderedBlocks, blockText } = require('./blocks');
 const { DEFAULT_CODE_STYLE } = require('./code-highlight');
-const { DEFAULT_REVIEW_DAYS, reviewStatus, estimatedMinutes } = require('./review');
+const { DEFAULT_REVIEW_DAYS, reviewStatus } = require('./review');
 const { loadBranding } = require('./branding');
 const { exportTranslator } = require('./export-text');
 
@@ -244,7 +244,7 @@ function buildRenderAst(store, guideId, { globals = {}, now = new Date(), maxSte
         lastVerified: guide.metadata?.lastVerified || '',
         guideVersion: expand(guide.metadata?.guideVersion || ''),
         softwareVersion: expand(guide.metadata?.softwareVersion || ''),
-        estimatedMinutes: guide.metadata?.showEstimatedTime === false ? 0 : estimatedMinutes(guide.metadata),
+        estimatedMinutes: guide.metadata?.estimatedMinutes || 0,
         // Only for guides someone has verified, so other exports don't pick
         // up a review date nobody chose.
         reviewAgainOn: guide.metadata?.lastVerified ? reviewStatus(guide, reviewDays, now.getTime())?.dueDate || '' : '',

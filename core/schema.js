@@ -97,11 +97,9 @@ function createGuide(fields = {}) {
       guideVersion: typeof fields.metadata?.guideVersion === 'string' ? fields.metadata.guideVersion.slice(0, 50) : '',
       softwareVersion: typeof fields.metadata?.softwareVersion === 'string' ? fields.metadata.softwareVersion.slice(0, 200) : '',
       reviewAfterDays: normalizeReviewDays(fields.metadata?.reviewAfterDays),
-      // Estimated time (core/review.js estimatedMinutes): seconds spent recording, the
-      // user's own minutes (null = from the recording), and whether guides and exports show it.
+      // Seconds spent recording, and the Estimated time it fills in (store.addRecordedTime); null shows none.
       recordedSeconds: positiveInt(fields.metadata?.recordedSeconds) || 0,
       estimatedMinutes: positiveInt(fields.metadata?.estimatedMinutes, 100000),
-      showEstimatedTime: fields.metadata?.showEstimatedTime !== false,
     },
     flags: {
       focusedViewDefault: false,

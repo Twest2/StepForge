@@ -197,6 +197,16 @@ Packages contain only what's needed at runtime: the app, the bundled Electron
 runtime, production dependencies, the launcher, and the Linux integration.
 Docs, prompts, tests, and dev dependencies are left out.
 
+## Release
+
+If you want to write the release text yourself, do this before you run the
+workflow. Without it, the release gets GitHub's generated notes.
+
+1. Create a `release/<tag>` branch, such as `release/v1.9.0`, and point the release's pull requests at it.
+2. Open a pull request from that branch into `main`. Keep the pull request template, and add the text under a `## What's new` heading. Use `###` for headings inside it.
+3. Put the `Closes #N` lines in this pull request. GitHub doesn't close issues from pull requests into other branches.
+4. Merge it, then run **Actions → Release → Run workflow** and enter the same tag.
+
 ## Testing on Ubuntu and GNOME Wayland
 
 The main Linux target is **Ubuntu 26.04 with GNOME Shell 50 on Wayland** (GNOME Shell 51 on Ubuntu 26.10 is also supported). Click

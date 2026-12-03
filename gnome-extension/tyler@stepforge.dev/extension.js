@@ -14,6 +14,7 @@ const XML = `<node><interface name="${IFACE}">
   <method name="GetInfo"><arg type="s" direction="out"/></method>
   <method name="Start"><arg type="s" direction="out"/></method>
   <method name="Stop"/>
+  <method name="Outline"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
   <signal name="Click"><arg type="s"/></signal>
   <signal name="Stopped"><arg type="s"/></signal>
 </interface></node>`;
@@ -100,6 +101,38 @@ export default class StepForgeCapture extends Extension {
         invocation.return_value(null);
     }
 
+    // The recorded area's outline. A Wayland app cannot place a window, so the Shell draws it.
+    OutlineAsync([x, y, width, height], invocation) {
+        if (!this._owner || invocation.get_sender() !== this._owner) {
+            invocation.return_dbus_error(`${IFACE}.NotOwner`, 'This connection does not own the recording.');
+            return;
+        }
+        this._removeOutline();
+        // Four strips outside the area, so the line never lands in a cropped
+        // step. The 1px gap keeps fractional-scale rounding from catching it.
+        const line = 3, out = line + 1;
+        this._outline = [
+            [x - out, y - out, width + 2 * out, line],
+            [x - out, y + height + 1, width + 2 * out, line],
+            [x - out, y - 1, line, height + 2],
+            [x + width + 1, y - 1, line, height + 2],
+        ].map(([left, top, wide, high]) => {
+            const strip = new St.Widget({style: 'background-color: #2563eb;', x: left, y: top, width: wide, height: high});
+            // Not reactive, so clicks pass through to whatever is underneath.
+            Main.layoutManager.addTopChrome(strip);
+            return strip;
+        });
+        invocation.return_value(null);
+    }
+
+    _removeOutline() {
+        for (const strip of this._outline ?? []) {
+            Main.layoutManager.removeChrome(strip);
+            strip.destroy();
+        }
+        this._outline = null;
+    }
+
     _signal(name, value) {
         if (this._owner)
             Gio.DBus.session.emit_signal(this._owner, PATH, IFACE, name,
@@ -116,6 +149,7 @@ export default class StepForgeCapture extends Extension {
         this._indicator?.destroy();
         this._indicator = null;
         this._buttons = null;
+        this._removeOutline();
     }
 
     disable() {

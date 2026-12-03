@@ -92,13 +92,14 @@ class PortalBackend extends EventEmitter {
     }
   }
 
-  async arm() {
+  // `area` is an area recording's rectangle, for the desktop to outline.
+  async arm(area) {
     if (!this.active) throw new Error(t('Screen sharing is not ready.'));
     await new Promise((resolve, reject) => {
       this.armTimer = setTimeout(() => { this.armResolve = this.armReject = null; reject(new Error(this.desktop === 'plasma' ? t('KWin did not start recording clicks.') : t('GNOME extension did not start.'))); }, 5000);
       this.armResolve = () => { clearTimeout(this.armTimer); resolve(); };
       this.armReject = reject;
-      this.send({ type: 'arm' });
+      this.send({ type: 'arm', area });
     });
   }
 

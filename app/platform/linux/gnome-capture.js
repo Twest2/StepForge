@@ -91,7 +91,7 @@ class GnomeCaptureService extends CaptureService {
       if (win && !win.isDestroyed()) this.hideRecordingWindow(win);
       await delay(Math.max(150, Number(this.settings.get('capture.postHideSettleMs')) || 0));
       if (!current()) return;
-      await backend.arm();
+      await backend.arm(session.area);
       if (!current()) return;
       this.clickSource = this.armedClickSource;
       this.warmingUp = false;

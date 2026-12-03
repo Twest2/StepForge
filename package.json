@@ -35,6 +35,10 @@
     "sharp": "^0.35.5",
     "tesseract.js": "^7.0.0"
   },
+  "overrides": {
+    "tar": "^8.1.0",
+    "minimatch@>=7.4.0 <11.0.8": "^11.0.10"
+  },
   "devDependencies": {
     "electron": "^44.9.3",
     "electron-builder": "^26.15.3"

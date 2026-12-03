@@ -242,6 +242,7 @@ test('Record an area asks for a new area every time, even after the session reco
     else if (payload.action === 'area') { capture.session.area = picks.shift(); capture.togglePause(false); }
     return capture.state();
   } });
+  f.capture.showAreaOutline = () => {}; // a real window off Wayland; this test is about the flow
   t.after(() => f.capture.finishSession());
   await f.ui.recordArea();
   assert.deepEqual(f.capture.session.area, { x: 0, y: 0, width: 100, height: 100 });

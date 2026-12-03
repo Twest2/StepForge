@@ -66,6 +66,20 @@ test('a typed estimate stays even when the recording time catches up with it', (
   assert.equal(store.getGuide(id).metadata.estimatedMinutes, 10);
 });
 
+test('recording time alone does not publish an empty capture draft', (t) => {
+  const root = makeTmpDir('estimated-time-draft');
+  t.after(() => rmrf(root));
+  const { store } = buildFixtureGuide(path.join(root, 'data'));
+  const draft = store.createGuide({ title: 'Untitled capture' }, { captureDraft: true });
+  store.addRecordedTime(draft.guideId, 90); // e.g. screen sharing was cancelled
+  assert.equal(store.isCaptureDraft(store.getGuide(draft.guideId)), true);
+  assert.ok(!store.listGuides().some((g) => g.guideId === draft.guideId), 'no empty "Untitled capture" in the library');
+  const g = store.getGuide(draft.guideId);
+  store.saveGuide({ ...g, title: 'Real guide' });
+  assert.equal(store.isCaptureDraft(store.getGuide(draft.guideId)), false, 'a real edit still publishes it');
+  assert.equal(store.getGuide(draft.guideId).metadata.recordedSeconds, 90, 'and keeps the recorded time');
+});
+
 test('recording time adds up each stretch of recording, leaving out paused time', () => {
   const added = [];
   const svc = new CaptureService({ store: { addRecordedTime: (id, s) => added.push([id, s]) }, settings: { get: () => null },

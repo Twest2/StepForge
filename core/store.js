@@ -224,10 +224,13 @@ class GuideStore {
    */
   addRecordedTime(guideId, seconds) {
     const guide = this.getGuide(guideId);
+    const draft = this.isCaptureDraft(guide);
     const { recordedSeconds, estimatedMinutes, estimateSetByUser } = guide.metadata;
     const total = recordedSeconds + seconds;
     guide.metadata = { ...guide.metadata, recordedSeconds: total,
       estimatedMinutes: estimateSetByUser ? estimatedMinutes : Math.ceil(total / 300) * 5 };
+    // Timing alone isn't content: keep an empty capture draft a draft (saveGuide publishes on any change).
+    if (draft) writeJsonSync(path.join(this.guideDir(guideId), 'capture-draft.json'), guide);
     return this.saveGuide(guide, { touch: false });
   }
 

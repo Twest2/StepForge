@@ -12,6 +12,10 @@ on:
         description: 'Release tag, e.g. v0.4 or v0.4.0.1 (short numeric versions are normalized to x.y.0 for packages)'
         required: true
         type: string
+      notes:
+        description: "What's new text (Markdown, type \\n for a new line). Leave blank for GitHub's generated notes"
+        required: false
+        type: string
       prerelease:
         description: 'Mark this release as a pre-release'
         required: false
@@ -385,6 +389,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.version }}
           PRERELEASE: ${{ inputs.prerelease }}
+          NOTES: ${{ inputs.notes }}
         run: |
           set -euo pipefail
 
@@ -399,14 +404,22 @@ jobs:
             flags+=(--prerelease)
           fi
 
-          # Shown above the generated notes, for people who land here first.
+          # Shown above the release text, for people who land here first.
           store_note='**On Windows, [get StepForge from the Microsoft Store](https://apps.microsoft.com/detail/9NDH81CF1HGV).** Microsoft checks and signs every version, Windows installs it without warnings, and it updates itself. Only use the `.exe` below if your PC can'"'"'t use the Store.'$'\n\n''**On a Mac, install StepForge with [Homebrew](https://brew.sh):** `brew install --cask twest2/stepforge/stepforge`'
+
+          if [ -n "$NOTES" ]; then
+            # The Run workflow form is single-line, so a typed \n becomes a line break.
+            # shortcut: a literal \n can't appear in the text; edit the release if you need one.
+            notes=${NOTES//\\n/$'\n'}
+            body_flags=(--notes "$store_note"$'\n\n'"## What's new"$'\n\n'"$notes")
+          else
+            body_flags=(--notes "$store_note" --generate-notes)
+          fi
 
           gh release create "$TAG" \
             --title "StepForge $TAG" \
             --target "${{ github.sha }}" \
-            --notes "$store_note" \
-            --generate-notes \
+            "${body_flags[@]}" \
             "${flags[@]}"
 
       # GitHub Release uploads occasionally finish server-side even when the

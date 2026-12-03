@@ -231,3 +231,15 @@ test('a GNOME area is picked by the Shell across monitors and must fit on one', 
   assert.equal(await service.pickArea(), null, 'extension older than the app');
   assert.match(service.captureError, /log out and back in/);
 });
+
+test('a GNOME area pick minimizes the window, since minimizing a hidden one shows it again', async () => {
+  const calls = [];
+  const win = { isDestroyed: () => false, isVisible: () => true, isMinimized: () => false,
+    minimize: () => calls.push('minimize'), hide: () => calls.push('hide') };
+  const { service } = fixture({ getWindow: () => win });
+  service.session.paused = true;
+  service.pickArea = async () => ({ x: 0, y: 0, width: 100, height: 100 });
+  service.togglePause = () => calls.push('record');
+  assert.equal(await service.recordArea(), true);
+  assert.deepEqual(calls, ['minimize', 'record']);
+});

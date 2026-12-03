@@ -731,18 +731,21 @@ class CaptureService {
     const win = this.getWindow();
     const shown = Boolean(win && !win.isDestroyed() && win.isVisible());
     if (shown) {
-      win.hide();
+      this.hideRecordingWindow(win);
       await new Promise((r) => setTimeout(r, 350)); // let the compositor repaint
     }
     const area = await this.pickArea();
     if (!area || !this.session || !this.session.paused) {
-      if (shown && !win.isDestroyed()) win.show();
+      if (shown) this.showWindow();
       return false;
     }
     this.session.area = area;
     this.togglePause(false);
     return true;
   }
+
+  // GNOME minimizes instead: on Wayland, minimizing an already hidden window shows it again.
+  hideRecordingWindow(win) { win.hide(); }
 
   /** The area to record, in global DIP, or null when cancelled. */
   async pickArea() {

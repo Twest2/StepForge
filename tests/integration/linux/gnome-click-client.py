@@ -13,6 +13,7 @@ loop = GLib.MainLoop()
 events = []
 shots = {}
 picked = []
+dims = []
 other_events = []
 other_bus = Gio.DBusConnection.new_for_address_sync(os.environ['DBUS_SESSION_BUS_ADDRESS'],
     Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
@@ -78,6 +79,13 @@ def shot(name):
     strips = [blue(500, 350), blue(805, 350), blue(650, 247), blue(650, 452)]
     shots[name] = (inside, strips)
 
+def pixel(name, x, y):
+    path = os.path.join(os.environ['XDG_CACHE_HOME'], name + '.png')
+    call('/org/stepforge/Test', 'org.stepforge.Test', 'Screenshot', GLib.Variant('(s)', (path,)))
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file(path)
+    at = y * pixbuf.get_rowstride() + x * pixbuf.get_n_channels()
+    return sum(pixbuf.get_pixels()[at:at + 3])
+
 def done():
     call('/org/stepforge/Capture', 'org.stepforge.Capture1', 'Stop')
     GLib.timeout_add(400, lambda: (shot('stopped'), select(), GLib.SOURCE_REMOVE)[2])
@@ -91,8 +99,10 @@ def select():
         except GLib.Error as error:
             picked.append(error.message)
         loop.quit()
+    before = pixel('before-pick', 50, 50)
     bus.call('org.gnome.Shell', '/org/stepforge/Capture', 'org.stepforge.Capture1', 'SelectArea',
              None, None, Gio.DBusCallFlags.NONE, 5000, None, answered)
+    GLib.timeout_add(150, lambda: (dims.append((before, pixel('picking', 50, 50))), GLib.SOURCE_REMOVE)[1])
     GLib.timeout_add(300, lambda: (call('/org/stepforge/Test', 'org.stepforge.Test', 'Drag',
         GLib.Variant('(iiii)', [100, 120, 400, 320])), GLib.SOURCE_REMOVE)[1])
 
@@ -109,6 +119,7 @@ assert all(e['x'] == 500 and e['y'] == 350 and e['button'] == 1 for e in events)
 assert shots.get('outline') == (0, [True] * 4), f'Area outline missing or inside the area: {shots}'
 assert shots.get('stopped') == (0, [False] * 4), f'Area outline left after Stop: {shots}'
 assert picked == [(100, 120, 301, 201)], f'Area picker returned {picked}'
-print('GNOME area picker: a drag returns its global rectangle.')
+assert dims and dims[0][1] < dims[0][0] * 0.85, f'Screen not dimmed while picking: {dims}'
+print('GNOME area picker: dims the screen; a drag returns its global rectangle.')
 print('GNOME area outline: drawn outside the area, click-through, removed on Stop.')
 print('GNOME native Wayland click integration: 5/5 clicks, exact sampled coordinates; GTK received all clicks.')

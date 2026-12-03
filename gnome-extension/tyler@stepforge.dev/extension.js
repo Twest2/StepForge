@@ -136,7 +136,10 @@ export default class StepForgeCapture extends Extension {
         }
         this._selecting = true;
         try {
-            const rect = await new SelectArea().selectAsync();
+            const picker = new SelectArea();
+            // Dim the screen while picking, like StepForge's own region overlay.
+            picker.style = 'background-color: rgba(0, 0, 0, 0.25);';
+            const rect = await picker.selectAsync();
             if (!rect) throw new Error('cancelled');
             invocation.return_value(new GLib.Variant('(iiii)', [rect.x, rect.y, rect.width, rect.height]));
         } catch {

@@ -5,14 +5,15 @@ screenshots you recorded. It's off by default. Without it, StepForge still
 titles steps by reading the text you clicked.
 
 There are two ways to use it. Claude or Codex (MCP) is recommended: it writes
-the best guides. Choose Ollama if your screenshots must stay private.
+the best guides. You can also use Ollama or any OpenAI-compatible API. Choose
+Ollama on your computer if your screenshots must stay private.
 
-| | [Claude or Codex](#claude-or-codex) (recommended) | [Ollama](#ollama) |
+| | [Claude or Codex](#claude-or-codex) (recommended) | [Ollama or OpenAI-compatible API](#ollama-or-openai-compatible-api) |
 | --- | --- | --- |
-| Runs | With Anthropic or OpenAI | On your computer (or your own AI server) |
-| Your screenshots go to | The agent's AI provider | Nowhere |
+| Runs | With Anthropic or OpenAI | On your computer, your own server, or an API provider |
+| Your screenshots go to | The agent's AI provider | Nowhere with local Ollama, otherwise the server you set |
 | You use it from | A chat with your agent | The **AI ▾** menu in StepForge |
-| Cost | Your agent's plan | Free |
+| Cost | Your agent's plan | Free locally, otherwise your provider's price |
 
 > [!NOTE]
 > AI gets things wrong. Read what it wrote before you share a guide.
@@ -90,7 +91,12 @@ Full detail is in the [privacy policy](PRIVACY.md#optional-ai-agents).
 | The guide on screen didn't change | Close and reopen it. |
 | You moved or reinstalled StepForge | Copy the setup command again. |
 
-## Ollama
+<a id="ollama"></a>
+
+## Ollama or OpenAI-compatible API
+
+Use Ollama with the steps below, or connect an
+[OpenAI-compatible API](#use-your-own-ai-server).
 
 ### Setup
 
@@ -170,9 +176,9 @@ works.
 
 ### Use your own AI server
 
-If your organization runs an OpenAI-compatible server (vLLM, LM Studio,
-LocalAI, LiteLLM Proxy), use it instead of Ollama in **Settings → AI → AI
-model**:
+StepForge works with OpenAI-compatible APIs, from a provider or your own
+server (vLLM, LM Studio, LocalAI, LiteLLM Proxy). To use one instead of Ollama,
+go to **Settings → AI → AI model**:
 
 1. Set **Provider** to **OpenAI-compatible server**.
 2. Set **Server URL** to the address before `/chat/completions`, for example

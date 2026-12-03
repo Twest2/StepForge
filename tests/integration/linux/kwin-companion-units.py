@@ -153,23 +153,28 @@ outline = object.__new__(kc.KWinCompanion)
 outline.outline_plugin = 'stepforge-outline-1'
 outline.outline_file = None
 outline.readers = []
-compositing = ['qpainter']
+compositing = {'active': False, 'compositingType': 'segfault'}
 outline.kwin_call = lambda path, iface, method, args: calls.append((path, method, args and args.unpack())) or (
-    (compositing[0],) if method == 'Get' else (7,))
+    (compositing[args.unpack()[1]],) if method == 'Get' else (7,))
 runtime = tempfile.mkdtemp()
 os.environ['XDG_RUNTIME_DIR'] = runtime
 outline.outline({'x': 10, 'y': 20, 'width': 100, 'height': 50})
-check('without OpenGL compositing the outline is never loaded (it would crash KWin)',
-      ([method for _, method, _ in calls], outline.outline_file), (['Get'], None))
+check('with compositing off, compositingType is never read (KWin 6.8 crashes on it)',
+      ([args[1] for _, _, args in calls], outline.outline_file), (['active'], None))
 calls.clear()
-compositing[0] = 'gl2'
+compositing.update(active=True, compositingType='qpainter')
+outline.outline({'x': 10, 'y': 20, 'width': 100, 'height': 50})
+check('without OpenGL compositing the outline is never loaded (it would crash KWin)',
+      ([method for _, method, _ in calls], outline.outline_file), (['Get', 'Get'], None))
+calls.clear()
+compositing['compositingType'] = 'gl2'
 outline.outline({'x': 10.5, 'y': 20, 'width': 100, 'height': 50.2})
 written = open(outline.outline_file, encoding='utf-8').read()
 check('outline QML has the area, widened to whole pixels',
       json.loads(written.split('readonly property var area: ', 1)[1].split('\n', 1)[0]),
       {'x': 10, 'y': 20, 'width': 101, 'height': 51})
 check('outline is loaded into KWin and run', [(path, method) for path, method, _ in calls],
-      [('/Compositor', 'Get'), ('/Scripting', 'loadDeclarativeScript'), ('/Scripting/Script7', 'run')])
+      [('/Compositor', 'Get'), ('/Compositor', 'Get'), ('/Scripting', 'loadDeclarativeScript'), ('/Scripting/Script7', 'run')])
 check('outline file is one a later helper can clean up', bool(kc.STALE_SCRIPT.fullmatch(os.path.basename(outline.outline_file))), True)
 path = outline.outline_file
 outline.disarm()

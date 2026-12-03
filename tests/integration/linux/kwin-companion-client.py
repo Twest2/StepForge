@@ -137,8 +137,7 @@ def probe():
 
 # Headless KWin without a GPU composites with QPainter: there the outline must
 # be skipped, since Qt Quick would abort KWin (the probe answering proves it lived).
-compositing = companion.kwin_call('/Compositor', 'org.freedesktop.DBus.Properties', 'Get',
-    GLib.Variant('(ss)', ['org.kde.kwin.Compositing', 'compositingType']))[0]
+compositing = companion.compositing()
 companion.outline({'x': 200, 'y': 150, 'width': 300, 'height': 200})
 pump(1)
 drawn = probe()

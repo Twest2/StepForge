@@ -342,8 +342,7 @@ class KWinCompanion:
         try:
             # Qt Quick in KWin needs OpenGL: under software (QPainter) compositing
             # it aborts KWin, which ends the whole Plasma session.
-            kind = self.kwin_call('/Compositor', 'org.freedesktop.DBus.Properties', 'Get',
-                                  GLib.Variant('(ss)', ['org.kde.kwin.Compositing', 'compositingType']))[0]
+            kind = self.compositing()
             if not kind.startswith('gl'):
                 raise RuntimeError(f'KWin is compositing with {kind}, not OpenGL.')
             with open(OUTLINE_SOURCE, encoding='utf-8') as handle:
@@ -357,6 +356,14 @@ class KWinCompanion:
         except (GLib.Error, RuntimeError) as error:
             # Only cosmetic: recording works without it.
             print(f'Area outline unavailable: {error}', file=sys.stderr)
+
+    def compositing(self):
+        """KWin's compositing type: gl2, gles, qpainter or none."""
+        def get(name):
+            return self.kwin_call('/Compositor', 'org.freedesktop.DBus.Properties', 'Get',
+                                  GLib.Variant('(ss)', ['org.kde.kwin.Compositing', name]))[0]
+        # KWin 6.8 segfaults reading compositingType when its compositor never started.
+        return get('compositingType') if get('active') else 'none'
 
     def remove_outline(self):
         if not self.outline_file:

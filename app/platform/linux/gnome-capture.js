@@ -101,6 +101,8 @@ class GnomeCaptureService extends CaptureService {
     const current = () => this.session === session && !session.paused && this.captureGen === gen;
     this.captureError = '';
     this.warmingUp = true;
+    // Estimated time starts once armed: not while picking a monitor to share, nor after a cancel.
+    session.recordingSince = null;
     this.notify('capture:state', this.state());
     const start = async () => {
       await this.ensureCompanion();
@@ -118,6 +120,7 @@ class GnomeCaptureService extends CaptureService {
       if (!current()) return;
       this.clickSource = this.armedClickSource;
       this.warmingUp = false;
+      session.recordingSince = Date.now();
       this.notify('capture:state', this.state());
     };
     this.starting = start().catch((error) => { if (current()) this.recordingFailed(error.message); });

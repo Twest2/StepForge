@@ -188,6 +188,33 @@ test('a click frame asks for the pointer on the click; a region frame asks for n
   assert.equal(requests[1].pointer ?? null, null, 'no pointer is drawn on a region');
 });
 
+test('Estimated time counts from when recording is armed, not from the screen-sharing dialog', async () => {
+  const added = [];
+  let share;
+  const { service, backend } = fixture();
+  service.store.addRecordedTime = (guideId, seconds) => added.push(seconds);
+  service.settings.get = () => 0;
+  backend.on = () => {};
+  backend.start = () => new Promise((resolve, reject) => { share = { resolve, reject }; });
+  service.session.paused = true;
+  service.togglePause(false);
+  await new Promise(setImmediate);
+  assert.equal(service.session.recordingSince, null, 'not while the dialog is open');
+  share.resolve(true);
+  await service.starting;
+  assert.ok(service.session.recordingSince > 0, 'counting once armed');
+  service.session.recordingSince -= 60_000;
+  service.togglePause(true);
+  assert.deepEqual(added, [60]);
+
+  service.togglePause(false);
+  await new Promise(setImmediate);
+  share.reject(new Error('Screen sharing was cancelled.'));
+  await service.starting;
+  assert.equal(service.session.paused, true);
+  assert.deepEqual(added, [60], 'a cancelled dialog adds no time');
+});
+
 test('a GNOME area recording hands its area to the capture helper to be outlined', async () => {
   const armed = [];
   const { service, backend } = fixture();

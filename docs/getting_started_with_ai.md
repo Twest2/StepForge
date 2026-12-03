@@ -4,17 +4,91 @@ AI can write your step titles, descriptions and callouts from the
 screenshots you recorded. It's off by default. Without it, StepForge still
 titles steps by reading the text you clicked.
 
-There are two ways to use it:
+There are two ways to use it. Claude or Codex (MCP) is recommended: it writes
+the best guides. Choose Ollama if your screenshots must stay private.
 
-| | [Ollama](#ollama) | [Claude or Codex](#claude-or-codex) |
+| | [Claude or Codex](#claude-or-codex) (recommended) | [Ollama](#ollama) |
 | --- | --- | --- |
-| Runs | On your computer (or your own AI server) | With Anthropic or OpenAI |
-| Your screenshots go to | Nowhere | The agent's AI provider |
-| You use it from | The **AI ▾** menu in StepForge | A chat with your agent |
-| Cost | Free | Your agent's plan |
+| Runs | With Anthropic or OpenAI | On your computer (or your own AI server) |
+| Your screenshots go to | The agent's AI provider | Nowhere |
+| You use it from | A chat with your agent | The **AI ▾** menu in StepForge |
+| Cost | Your agent's plan | Free |
 
 > [!NOTE]
 > AI gets things wrong. Read what it wrote before you share a guide.
+
+## Claude or Codex
+
+Claude Code, Codex, Claude Desktop, Cursor and other MCP apps can connect to
+StepForge and edit your guides from a chat. You record the steps; the agent
+looks at each screenshot and writes the text.
+
+> [!WARNING]
+> The agent sends what it reads, including screenshots, to its AI provider
+> (Anthropic for Claude, OpenAI for Codex). Your blurs are filled in first, and
+> it never gets text you typed while recording.
+
+### Setup
+
+1. In StepForge, open **Settings → AI** and turn on **Let AI agents edit your
+   guides**.
+2. Under **MCP**, choose **Copy** next to your agent.
+3. Connect it:
+   - **Claude Code or Codex:** paste the command into a terminal and run it
+     once.
+   - **Claude Desktop, Cursor and others:** paste the JSON into the app's MCP
+     settings (Claude Desktop: **Settings → Developer → Edit Config**), then
+     restart the app.
+
+The copied command contains StepForge's location on this computer. If you
+move or reinstall StepForge, copy it again. The Microsoft Store version uses
+the `stepforge.exe` command, which survives updates.
+
+### Use it
+
+Record a guide as usual, then ask your agent, for example:
+
+> Write the StepForge guide "Untitled guide": give every step a clear title
+> and description, add a warning where something can go wrong, group steps
+> that belong together as substeps, and finish with a title and short
+> introduction.
+
+The guide updates on screen within a couple of seconds if it's open. If you
+and the agent change the same thing at once, your edit wins.
+
+An agent can read, create and rewrite guides and steps, reorder and nest
+steps, draw annotations, add flowcharts and placeholders, and replace
+screenshots with PNG files you point it to. It **can't** delete or see under
+blurs, change a placeholder you already have, or read files outside your
+library other than ones you give it.
+
+To also let it set up [brand profiles](BRANDING.md#let-an-ai-agent-set-up-your-brand),
+turn on **Let AI agents edit brand profiles**.
+
+### Undo what an agent did
+
+Before an agent deletes, moves or adds a step, changes a screenshot or
+flowchart, or deletes blocks or annotations, StepForge snapshots the guide
+(for example "before agent deletes step 3"). To undo, open **More → Backups &
+snapshots** and restore the one before it.
+
+Rewriting text, changing nesting, adding placeholders and drawing
+annotations don't snapshot. Make one yourself first if you want a way back.
+A guide an agent deletes goes to the Trash.
+
+Turning off **Let AI agents edit your guides** cuts off every agent at once.
+Full detail is in the [privacy policy](PRIVACY.md#optional-ai-agents).
+
+### Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| Agent says access is turned off | Turn on **Settings → AI → Let AI agents edit your guides**. |
+| Agent says it can't edit brand profiles | Turn on **Let AI agents edit brand profiles**. |
+| Agent can't find StepForge's tools | Run the setup command again and restart the agent. In Claude Code, `claude mcp list` shows whether `stepforge` is connected. |
+| Agent can't see screenshots | Turn on **Agents can see screenshots**, and use a model that reads images. |
+| The guide on screen didn't change | Close and reopen it. |
+| You moved or reinstalled StepForge | Copy the setup command again. |
 
 ## Ollama
 
@@ -142,76 +216,3 @@ is in the [privacy policy](PRIVACY.md#optional-ai).
 | "This model doesn't accept a temperature" | Set **Temperature** to **Model default**. |
 | AI ▾ items are greyed out | Turn on **Settings → AI → Enable AI**, and select a step for the step actions. |
 | Descriptions are vague | Use a model that reads screenshots, or a larger one. |
-
-## Claude or Codex
-
-Claude Code, Codex, Claude Desktop, Cursor and other MCP apps can connect to
-StepForge and edit your guides from a chat. You record the steps; the agent
-looks at each screenshot and writes the text.
-
-> [!WARNING]
-> The agent sends what it reads, including screenshots, to its AI provider
-> (Anthropic for Claude, OpenAI for Codex). Your blurs are filled in first, and
-> it never gets text you typed while recording.
-
-### Setup
-
-1. In StepForge, open **Settings → AI** and turn on **Let AI agents edit your
-   guides**.
-2. Under **MCP**, choose **Copy** next to your agent.
-3. Connect it:
-   - **Claude Code or Codex:** paste the command into a terminal and run it
-     once.
-   - **Claude Desktop, Cursor and others:** paste the JSON into the app's MCP
-     settings (Claude Desktop: **Settings → Developer → Edit Config**), then
-     restart the app.
-
-The copied command contains StepForge's location on this computer. If you
-move or reinstall StepForge, copy it again. The Microsoft Store version uses
-the `stepforge.exe` command, which survives updates.
-
-### Use it
-
-Record a guide as usual, then ask your agent, for example:
-
-> Write the StepForge guide "Untitled guide": give every step a clear title
-> and description, add a warning where something can go wrong, group steps
-> that belong together as substeps, and finish with a title and short
-> introduction.
-
-The guide updates on screen within a couple of seconds if it's open. If you
-and the agent change the same thing at once, your edit wins.
-
-An agent can read, create and rewrite guides and steps, reorder and nest
-steps, draw annotations, add flowcharts and placeholders, and replace
-screenshots with PNG files you point it to. It **can't** delete or see under
-blurs, change a placeholder you already have, or read files outside your
-library other than ones you give it.
-
-To also let it set up [brand profiles](BRANDING.md#let-an-ai-agent-set-up-your-brand),
-turn on **Let AI agents edit brand profiles**.
-
-### Undo what an agent did
-
-Before an agent deletes, moves or adds a step, changes a screenshot or
-flowchart, or deletes blocks or annotations, StepForge snapshots the guide
-(for example "before agent deletes step 3"). To undo, open **More → Backups &
-snapshots** and restore the one before it.
-
-Rewriting text, changing nesting, adding placeholders and drawing
-annotations don't snapshot. Make one yourself first if you want a way back.
-A guide an agent deletes goes to the Trash.
-
-Turning off **Let AI agents edit your guides** cuts off every agent at once.
-Full detail is in the [privacy policy](PRIVACY.md#optional-ai-agents).
-
-### Troubleshooting
-
-| Problem | Fix |
-| --- | --- |
-| Agent says access is turned off | Turn on **Settings → AI → Let AI agents edit your guides**. |
-| Agent says it can't edit brand profiles | Turn on **Let AI agents edit brand profiles**. |
-| Agent can't find StepForge's tools | Run the setup command again and restart the agent. In Claude Code, `claude mcp list` shows whether `stepforge` is connected. |
-| Agent can't see screenshots | Turn on **Agents can see screenshots**, and use a model that reads images. |
-| The guide on screen didn't change | Close and reopen it. |
-| You moved or reinstalled StepForge | Copy the setup command again. |

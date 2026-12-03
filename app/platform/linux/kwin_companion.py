@@ -339,10 +339,16 @@ class KWinCompanion:
         x, y = math.floor(area['x']), math.floor(area['y'])
         rect = {'x': x, 'y': y, 'width': math.ceil(area['x'] + area['width']) - x,
                 'height': math.ceil(area['y'] + area['height']) - y}
-        with open(OUTLINE_SOURCE, encoding='utf-8') as handle:
-            source = handle.read().replace('@AREA@', json.dumps(rect))
-        self.outline_file = self.write_script(source, '.qml')
         try:
+            # Qt Quick in KWin needs OpenGL: under software (QPainter) compositing
+            # it aborts KWin, which ends the whole Plasma session.
+            kind = self.kwin_call('/Compositor', 'org.freedesktop.DBus.Properties', 'Get',
+                                  GLib.Variant('(ss)', ['org.kde.kwin.Compositing', 'compositingType']))[0]
+            if not kind.startswith('gl'):
+                raise RuntimeError(f'KWin is compositing with {kind}, not OpenGL.')
+            with open(OUTLINE_SOURCE, encoding='utf-8') as handle:
+                source = handle.read().replace('@AREA@', json.dumps(rect))
+            self.outline_file = self.write_script(source, '.qml')
             script_id = self.kwin_call(SCRIPTING_PATH, SCRIPTING_IFACE, 'loadDeclarativeScript',
                                        GLib.Variant('(ss)', [self.outline_file, self.outline_plugin]))[0]
             if script_id < 0:

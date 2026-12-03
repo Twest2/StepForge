@@ -135,11 +135,17 @@ def probe():
     os.unlink(path)
     return reports[0] if reports else fail('the probe script never reported')
 
+# Headless KWin without a GPU composites with QPainter: there the outline must
+# be skipped, since Qt Quick would abort KWin (the probe answering proves it lived).
+compositing = companion.kwin_call('/Compositor', 'org.freedesktop.DBus.Properties', 'Get',
+    GLib.Variant('(ss)', ['org.kde.kwin.Compositing', 'compositingType']))[0]
 companion.outline({'x': 200, 'y': 150, 'width': 300, 'height': 200})
 pump(1)
 drawn = probe()
-print('outline', drawn)
+print('outline', compositing, drawn)
 expected = sorted([[196, 146, 308, 3], [196, 351, 308, 3], [196, 149, 3, 202], [501, 149, 3, 202]])
+if not compositing.startswith('gl'):
+    expected = []
 if drawn['strips'] != expected:
     fail(f'outline strips {drawn["strips"]}, expected {expected}')
 if not drawn['above'] or drawn['active'] != TITLE:

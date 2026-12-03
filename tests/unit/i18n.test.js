@@ -11,9 +11,9 @@ const { DEFAULT_SETTINGS } = require('../../core/settings');
 
 const placeholders = (text) => [...String(text).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
-test('the six interface languages, English first, each with a Store language tag', () => {
-  assert.deepEqual(LANGUAGES.map((l) => l.code), ['en', 'fr', 'es', 'ru', 'zh-CN', 'ja']);
-  assert.deepEqual(LANGUAGES.map((l) => l.store), ['en-US', 'fr-FR', 'es-ES', 'ru-RU', 'zh-CN', 'ja-JP']);
+test('the eight interface languages, English first, each with a Store language tag', () => {
+  assert.deepEqual(LANGUAGES.map((l) => l.code), ['en', 'de', 'fr', 'es', 'pt-BR', 'ru', 'zh-CN', 'ja']);
+  assert.deepEqual(LANGUAGES.map((l) => l.store), ['en-US', 'de-DE', 'fr-FR', 'es-ES', 'pt-BR', 'ru-RU', 'zh-CN', 'ja-JP']);
   assert.deepEqual(Object.keys(LOCALES).sort(), LANGUAGES.slice(1).map((l) => l.code).sort());
   assert.equal(DEFAULT_SETTINGS.language, 'system');
 });
@@ -27,14 +27,17 @@ test('system locales map to the closest language StepForge has', () => {
   assert.equal(matchLocale('zh-TW'), null, 'Traditional Chinese is not translated');
   assert.equal(matchLocale('zh-Hant-HK'), null);
   assert.equal(matchLocale('ja-JP'), 'ja');
-  assert.equal(matchLocale('de-DE'), null);
+  assert.equal(matchLocale('de-AT'), 'de');
+  assert.equal(matchLocale('pt_BR'), 'pt-BR');
+  assert.equal(matchLocale('pt-PT'), 'pt-BR');
+  assert.equal(matchLocale('it-IT'), null);
   assert.equal(matchLocale(''), null);
 });
 
 test('a chosen language wins; System default takes the first supported OS language, else English', () => {
   assert.equal(resolveLanguage('ja', ['fr-FR']), 'ja');
-  assert.equal(resolveLanguage('system', ['de-DE', 'es-ES', 'fr-FR']), 'es');
-  assert.equal(resolveLanguage('system', ['de-DE']), 'en');
+  assert.equal(resolveLanguage('system', ['it-IT', 'es-ES', 'fr-FR']), 'es');
+  assert.equal(resolveLanguage('system', ['it-IT']), 'en');
   assert.equal(resolveLanguage('system', []), 'en');
   assert.equal(resolveLanguage('klingon', ['ru-RU']), 'ru', 'an unknown setting acts like System default');
 });

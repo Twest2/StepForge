@@ -25,7 +25,7 @@ const DEFAULT_SETTINGS = {
   schemaVersion: 1,
   appearance: 'system', // system | light | dark
   // Interface language: 'system' follows the OS, or a code from LANGUAGES in
-  // core/i18n.js. Exported guides stay in English.
+  // core/i18n.js. It also sets the text added to exports and what AI writes.
   language: 'system',
   // Explicit opt-in; credentials live in OS-encrypted storage. `provider` is the
   // service that syncs: google | onedrive | dropbox | webdav.

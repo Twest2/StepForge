@@ -1101,7 +1101,7 @@
   'Flag guides for review': '标记需要审阅的指南',
   'Guides that haven’t been saved or marked verified for this long show “May need review” in the library. Each guide can change this in Guide information.': '在此时长内未保存或未标记为已验证的指南，会在指南库中显示“可能需要审阅”。每个指南都可以在“指南信息”中更改此设置。',
   'Language': '语言',
-  'The language of StepForge’s menus, buttons and messages. Exported guides stay in English.': 'StepForge 菜单、按钮和消息使用的语言。导出的指南仍为英文。',
+  'The language of StepForge’s menus, buttons and messages, the text it adds to exported guides, and AI writing.': 'StepForge 菜单、按钮和消息、导出指南中由它添加的文字以及 AI 写作使用的语言。',
   'Branding': '品牌',
   'Customize how exported guides appear.': '自定义导出指南的外观。',
   'Capture': '捕获',

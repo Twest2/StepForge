@@ -33,8 +33,10 @@
   // interface language (core/text-intel.js).
   const LANGUAGES = [
     { code: 'en', name: 'English', store: 'en-US', english: 'English' },
+    { code: 'de', name: 'Deutsch', store: 'de-DE', english: 'German' },
     { code: 'fr', name: 'Français', store: 'fr-FR', english: 'French' },
     { code: 'es', name: 'Español', store: 'es-ES', english: 'Spanish' },
+    { code: 'pt-BR', name: 'Português (Brasil)', store: 'pt-BR', english: 'Brazilian Portuguese' },
     { code: 'ru', name: 'Русский', store: 'ru-RU', english: 'Russian' },
     { code: 'zh-CN', name: '简体中文', store: 'zh-CN', english: 'Simplified Chinese' },
     { code: 'ja', name: '日本語', store: 'ja-JP', english: 'Japanese' },
@@ -50,6 +52,8 @@
     const [base] = tag.split('-');
     // Only Simplified Chinese is translated: Traditional Chinese readers get English.
     if (base === 'zh') return /-(hant|tw|hk|mo)(-|$)/.test(tag) ? null : 'zh-CN';
+    // The only Portuguese there is, so pt-PT readers get it rather than English.
+    if (base === 'pt') return 'pt-BR';
     return CODES.find((code) => code === base) || null;
   }
 

@@ -79,6 +79,16 @@ class GnomeCompanion:
     def disarm(self):
         self.call('Stop')
 
+    def outline(self, area):
+        x, y = math.floor(area['x']), math.floor(area['y'])
+        size = (math.ceil(area['x'] + area['width']) - x, math.ceil(area['y'] + area['height']) - y)
+        try:
+            self.bus.call_sync(self.owner, EXT_PATH, EXT_IFACE, 'Outline', GLib.Variant('(iiii)', (x, y, *size)),
+                None, Gio.DBusCallFlags.NONE, 3000, None)
+        except GLib.Error as error:
+            # Only cosmetic: GNOME keeps running an older extension until the next login.
+            print(f'Area outline unavailable: {error.message}', file=sys.stderr)
+
     def context(self, done, _failed):
         done(self.call('GetInfo'))
 
@@ -409,6 +419,9 @@ class Capture:
                     raise RuntimeError('Screen stream is not ready.')
                 self.companion.arm()
                 self.armed = True
+                # KWin has no outline.
+                if value.get('area') and hasattr(self.companion, 'outline'):
+                    self.companion.outline(value['area'])
                 emit({'type': 'armed'})
             elif kind == 'frame':
                 self.frame(value)

@@ -172,3 +172,23 @@ test('a click frame asks for the pointer on the click; a region frame asks for n
   assert.deepEqual(requests[1].clickPos, { x: -1500, y: 100 }, 'the region corner still picks the monitor');
   assert.equal(requests[1].pointer ?? null, null, 'no pointer is drawn on a region');
 });
+
+test('a GNOME area recording hands its area to the capture helper to be outlined', async () => {
+  const armed = [];
+  const { service, backend } = fixture();
+  service.settings.get = () => 0;
+  backend.on = () => {};
+  backend.arm = async (area) => { armed.push(area); };
+  service.session.area = { x: 10, y: 20, width: 300, height: 200 };
+  service.armRecording();
+  await service.starting;
+  assert.deepEqual(armed, [{ x: 10, y: 20, width: 300, height: 200 }]);
+
+  const sent = [];
+  const real = new PortalBackend();
+  real.active = true;
+  real.send = (value) => { sent.push(JSON.parse(JSON.stringify(value))); real.receive({ type: 'armed' }); };
+  await real.arm({ x: 1, y: 2, width: 3, height: 4 });
+  await real.arm();
+  assert.deepEqual(sent, [{ type: 'arm', area: { x: 1, y: 2, width: 3, height: 4 } }, { type: 'arm' }]);
+});

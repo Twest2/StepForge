@@ -21,7 +21,8 @@ Not installed yet? See [Install](../README.md#install).
 To record only part of the screen, choose **Capture → Record an area** and
 drag a rectangle. A blue line marks the area while you record (on Wayland,
 only on GNOME; after updating StepForge, log out and back in first). Only clicks
-inside it become steps, and each screenshot shows just that area. To do this every time, set **Settings → Capture → Default
+inside it become steps, and each screenshot shows just that area. To switch to a
+different area, choose **Record an area** again. To do this every time, set **Settings → Capture → Default
 mode** to **Region**; **Start recording** then asks for the area first.
 
 On Linux, the first recording asks which monitors to share. Pick every

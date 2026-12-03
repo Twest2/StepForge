@@ -687,8 +687,8 @@ class CaptureService {
   /**
    * A click-through blue outline drawn just outside the recorded area, so
    * people can see it; being outside, it never shows in the cropped steps.
-   * Not on Wayland, where an app can't place its own windows (on GNOME the
-   * StepForge extension draws it instead).
+   * Not on Wayland, where an app can't place its own windows (the StepForge
+   * GNOME extension or, on Plasma, KWin draws it instead).
    */
   showAreaOutline(area) {
     if (this.areaOutline || this.onWayland()) return;

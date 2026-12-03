@@ -42,7 +42,7 @@ grep -q 'ID_INPUT_KEYBOARD}!="1"' "$rule" || fail 'the input rule does not exclu
 udevadm verify "$rule" || fail 'udevadm rejects the input rule'
 
 helper=/opt/stepforge/app/platform/linux
-for file in portal_capture.py kwin_companion.py kwin/stepforge-capture.js; do
+for file in portal_capture.py kwin_companion.py kwin/stepforge-capture.js kwin/stepforge-outline.qml; do
   [[ -f "$helper/$file" ]] || fail "missing $helper/$file"
 done
 python3 - <<'PY'

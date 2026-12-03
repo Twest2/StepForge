@@ -25,6 +25,8 @@ const SAMPLES = {
   ru: 'Нажмите «Сохранить», чтобы сохранить изменения перед закрытием окна.',
   ja: '「保存」をクリックして、ウィンドウを閉じる前に変更を保存します。',
   'zh-CN': '在关闭窗口之前，点击“保存”以保留你的更改。',
+  de: 'Klicken Sie auf Speichern, um Ihre Änderungen vor dem Schließen des Fensters zu behalten.',
+  'pt-BR': 'Clique em Salvar para manter suas alterações antes de fechar a janela.',
 };
 const SPACELESS = new Set(['ja', 'zh-CN']);
 const NO_BREAK_BEFORE = '、。，．：；！？）」』】〉》”’';

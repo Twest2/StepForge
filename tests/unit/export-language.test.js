@@ -143,6 +143,48 @@ test('clipboard, PPTX and JSON summaries follow the language', (t) => {
   assert.equal(json.guide.summary, '5 étapes · généré le 2026-11-09');
 });
 
+test('German and Brazilian Portuguese exports carry their labels, with no English left over', (t) => {
+  const { dir, ast } = fixture(t);
+  const expected = {
+    de: ['Zuletzt geprüft: 2026-11-09', 'Inhalt', 'Übersprungen'],
+    'pt-BR': ['Última verificação: 2026-11-09', 'Sumário', 'Ignorada'],
+  };
+  for (const [language, labels] of Object.entries(expected)) {
+    const out = (format) => runExport(format, ast(language), path.join(dir, language, format));
+    const html = fs.readFileSync(out('html-rich').file, 'utf8');
+    assert.ok(html.includes(`<html lang="${language}"`), `${language} page language`);
+    const texts = {
+      html: html.replace(/^\s*\/\/.*$/gm, ''),
+      markdown: fs.readFileSync(out('markdown').file, 'utf8'),
+      docx: docxText(out('docx').file),
+      pptx: unzipSync(fs.readFileSync(out('pptx').file)).filter((e) => e.name.startsWith('ppt/slides/slide')).map((e) => e.data.toString('utf8')).join('\n'),
+    };
+    for (const [format, text] of Object.entries(texts)) {
+      assert.ok(text.includes(labels[0]) && text.includes(labels[1]), `${language} ${format} labels`);
+      // Word and PowerPoint don't mark skipped steps, in any language.
+      if (format === 'html' || format === 'markdown') assert.ok(text.toLowerCase().includes(labels[2].toLowerCase()), `${language} ${format} skipped step`);
+      for (const english of ENGLISH_LABELS) assert.ok(!text.includes(english), `${language} ${format} has no "${english}"`);
+    }
+  }
+});
+
+// Text drawn into images has its own font atlas (scripts/make-font-atlas.js).
+test('the image font has German quotation marks without an installed font', () => {
+  for (const weight of ['regular', 'bold']) {
+    const { glyphs } = require(`../../core/fonts/sans-${weight}.json`);
+    for (const ch of '„“‚‘') assert.ok(glyphs[ch.codePointAt(0)], `${weight} ${ch}`);
+  }
+});
+
+// German capture titles use „…“, which the built-in PDF fonts must show without an installed font.
+test('PDF: German quotation marks are encoded, not replaced with "?"', (t) => {
+  const { dir, ast } = fixture(t);
+  const german = ast('de');
+  german.steps[0].title = 'Auf „Speichern“ und ‚Öffnen‘ klicken';
+  const text = pdfStreams(exportPdf(german, path.join(dir, 'pdf'), {}, { fallbackFonts: new FallbackFonts([]) }).file);
+  assert.ok(text.includes('\x84Speichern\x93') && text.includes('\x82\xd6ffnen\x91'));
+});
+
 test('the Confluence import instructions are unchanged in English', () => {
   const howTo = importGuide({ guide: { title: 'Back up' }, language: 'en' }, 'Back up.docx', 2, true);
   assert.match(howTo, /^How to add "Back up" to Confluence\n=+\n\nImport this Word document from your browser:/);

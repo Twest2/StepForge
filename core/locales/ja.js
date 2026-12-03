@@ -1101,7 +1101,7 @@
   'Flag guides for review': '見直しが必要なガイドに印を付ける',
   'Guides that haven’t been saved or marked verified for this long show “May need review” in the library. Each guide can change this in Guide information.': 'この期間、保存も確認もされていないガイドには、ライブラリで「見直しが必要な可能性」と表示されます。ガイドごとにガイド情報で変更できます。',
   'Language': '言語',
-  'The language of StepForge’s menus, buttons and messages. Exported guides stay in English.': 'StepForge のメニュー、ボタン、メッセージの言語です。エクスポートしたガイドは英語のままです。',
+  'The language of StepForge’s menus, buttons and messages, the text it adds to exported guides, and AI writing.': 'StepForge のメニュー、ボタン、メッセージ、エクスポートしたガイドに追加されるテキスト、AI の文章の言語です。',
   'Branding': 'ブランディング',
   'Customize how exported guides appear.': 'エクスポートしたガイドの見た目をカスタマイズします。',
   'Capture': 'キャプチャ',

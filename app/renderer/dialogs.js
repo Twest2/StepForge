@@ -1184,7 +1184,7 @@ function showSettingsDialog({
         settingsCard(t('Guide reviews'),
           settingRow(t('Flag guides for review'), t('Guides that haven’t been saved or marked verified for this long show “May need review” in the library. Each guide can change this in Guide information.'), reviewDefault)),
         settingsCard(t('Language'),
-          settingRow(t('Language'), t('The language of StepForge’s menus, buttons and messages. Exported guides stay in English.'),
+          settingRow(t('Language'), t('The language of StepForge’s menus, buttons and messages, the text it adds to exported guides, and AI writing.'),
             el('div.row', {}, language, languageBeta))),
       ] },
       { id: 'branding', label: t('Branding'), description: t('Customize how exported guides appear.'), content: [brandingPanel.node] },

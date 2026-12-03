@@ -1101,7 +1101,7 @@
   'Flag guides for review': 'Signaler les guides à revoir',
   'Guides that haven’t been saved or marked verified for this long show “May need review” in the library. Each guide can change this in Guide information.': 'Les guides qui n’ont pas été enregistrés ou marqués comme vérifiés depuis ce délai affichent « À revoir » dans la bibliothèque. Chaque guide peut modifier cela dans Informations du guide.',
   'Language': 'Langue',
-  'The language of StepForge’s menus, buttons and messages. Exported guides stay in English.': 'La langue des menus, boutons et messages de StepForge. Les guides exportés restent en anglais.',
+  'The language of StepForge’s menus, buttons and messages, the text it adds to exported guides, and AI writing.': 'La langue des menus, boutons et messages de StepForge, du texte qu’il ajoute aux guides exportés et de la rédaction par l’IA.',
   'Branding': 'Image de marque',
   'Customize how exported guides appear.': 'Personnalisez l’apparence des guides exportés.',
   'Capture': 'Capture',

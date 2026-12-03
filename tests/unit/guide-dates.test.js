@@ -58,6 +58,8 @@ test('every interface language uses DD-MMM-YYYY, with its own month abbreviation
   assert.equal(load('fr').formatGuideDate(iso), '01-nov-2026');
   assert.equal(load('es').formatGuideDate(iso), '01-nov-2026');
   assert.equal(load('ru').formatGuideDate(iso), '01-нояб-2026');
+  assert.equal(load('de').formatGuideDate(local(2026, 3, 4)), '04-Mär-2026');
+  assert.equal(load('pt-BR').formatGuideDate(local(2026, 2, 4)), '04-fev-2026');
   // Chinese and Japanese have no month abbreviations: the month's number.
   assert.equal(load('zh-CN').formatGuideDate(iso), '01-11-2026');
   assert.equal(load('ja').formatGuideDate(iso), '01-11-2026');

@@ -27,7 +27,7 @@ function charset() {
   const codes = [];
   for (let c = 32; c <= 126; c++) codes.push(c);
   for (let c = 160; c <= 255; c++) codes.push(c);
-  for (const ch of '‘’“”…–—•→←✓€') codes.push(ch.codePointAt(0));
+  for (const ch of '‘’‚“”„…–—•→←✓€') codes.push(ch.codePointAt(0));
   return codes;
 }
 

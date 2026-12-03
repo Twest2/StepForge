@@ -1101,7 +1101,7 @@
   'Flag guides for review': 'Помечать руководства для проверки',
   'Guides that haven’t been saved or marked verified for this long show “May need review” in the library. Each guide can change this in Guide information.': 'Руководства, которые не сохранялись и не отмечались как проверенные в течение этого срока, помечаются в библиотеке как «Требует проверки». Для каждого руководства это можно изменить в сведениях о руководстве.',
   'Language': 'Язык',
-  'The language of StepForge’s menus, buttons and messages. Exported guides stay in English.': 'Язык меню, кнопок и сообщений StepForge. Экспортированные руководства остаются на английском.',
+  'The language of StepForge’s menus, buttons and messages, the text it adds to exported guides, and AI writing.': 'Язык меню, кнопок и сообщений StepForge, текста, который он добавляет в экспортируемые руководства, и текстов ИИ.',
   'Branding': 'Фирменный стиль',
   'Customize how exported guides appear.': 'Настройте внешний вид экспортированных руководств.',
   'Capture': 'Запись',

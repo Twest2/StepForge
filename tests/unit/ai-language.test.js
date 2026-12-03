@@ -76,7 +76,7 @@ for (const provider of ['ollama', 'openai']) {
 test('every interface language is named in the prompts, and an unknown one writes English', () => {
   const step = createStep({ title: 'Screen capture' });
   const names = LANGUAGES.map(({ code }) => /Write every text value in ([A-Za-z ]+);/.exec(buildAiPrompt({ target: 'step', step, language: code }).systemPrompt)[1]);
-  assert.deepEqual(names, ['English', 'French', 'Spanish', 'Russian', 'Simplified Chinese', 'Japanese']);
+  assert.deepEqual(names, ['English', 'German', 'French', 'Spanish', 'Brazilian Portuguese', 'Russian', 'Simplified Chinese', 'Japanese']);
   assert.match(buildAiPrompt({ target: 'step', step, language: 'xx' }).systemPrompt, /in English;/);
 });
 

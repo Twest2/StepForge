@@ -143,8 +143,9 @@ brew install --cask twest2/stepforge/stepforge
 - The non-selfhostable integrations are in beta. 
 
 
-The interface is in English, French, Spanish, Russian, Simplified Chinese and
-Japanese (translations are beta).
+The interface, exports and AI writing are available in English, German, French,
+Spanish, Brazilian Portuguese, Russian, Simplified Chinese and Japanese
+(translations are beta).
 
 ## Privacy
 

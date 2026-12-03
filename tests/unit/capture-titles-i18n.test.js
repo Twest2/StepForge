@@ -79,7 +79,7 @@ test('a capture that cannot be titled falls back to the translated default title
 });
 
 test('a translated default title still counts as untitled, for AI and for the checks before sharing', (t) => {
-  for (const language of ['fr', 'es', 'ru', 'zh-CN', 'ja']) {
+  for (const language of ['de', 'fr', 'es', 'pt-BR', 'ru', 'zh-CN', 'ja']) {
     const translated = defaultCaptureTitle('fullscreen', translatorFor(language));
     assert.notEqual(translated, 'Screen capture', `${language} translates the default title`);
     assert.equal(isPlaceholderTitle(translated), true, language);

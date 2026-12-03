@@ -6,6 +6,7 @@ headless kwin_wayland. A FIFO stands in for the mouse device; everything else
 (script loading, the long-poll protocol, pointer, window and app lookup, and
 unloading) goes through KWin itself.
 """
+import json
 import os
 import struct
 import sys
@@ -101,6 +102,58 @@ if not (0 <= click['x'] < 1280 and 0 <= click['y'] < 720):
     fail('pointer outside the virtual monitor')
 if click['window'] != rect or click['windowTitle'] != TITLE or click['appName'] != 'StepForge KWin test':
     fail(f'the click is not on the maximized test window: {click}')
+
+# An area recording: KWin draws four blue strips just outside the area,
+# above every window, without taking focus from the window being recorded.
+PROBE_XML = '<node><interface name="org.stepforge.Probe"><method name="Report"><arg type="s" direction="in"/></method></interface></node>'
+reports = []
+def probe_call(_bus, _sender, _path, _iface, _method, params, invocation):
+    reports.append(json.loads(params.unpack()[0]))
+    invocation.return_value(None)
+probe_id = bus.register_object('/org/stepforge/Probe', Gio.DBusNodeInfo.new_for_xml(PROBE_XML).interfaces[0],
+                               probe_call, None, None)
+PROBE = '''
+const outline = workspace.stackingOrder.filter((w) => w.caption === 'StepForge area outline');
+callDBus('%s', '/org/stepforge/Probe', 'org.stepforge.Probe', 'Report', JSON.stringify({
+  strips: outline.map((w) => [w.frameGeometry.x, w.frameGeometry.y, w.frameGeometry.width, w.frameGeometry.height]).sort(),
+  above: outline.every((w) => workspace.stackingOrder.indexOf(w) > workspace.stackingOrder.findIndex((o) => o.caption === '%s')),
+  active: workspace.activeWindow ? workspace.activeWindow.caption : ''}));
+''' % (bus.get_unique_name(), TITLE)
+def probe():
+    reports.clear()
+    fd, path = tempfile.mkstemp(suffix='.js')
+    with os.fdopen(fd, 'w') as handle:
+        handle.write(PROBE)
+    name = f'stepforge-probe-{time.monotonic_ns()}'
+    script_id = bus.call_sync(kc.KWIN, kc.SCRIPTING_PATH, kc.SCRIPTING_IFACE, 'loadScript',
+        GLib.Variant('(ss)', [path, name]), None, Gio.DBusCallFlags.NONE, 3000, None).unpack()[0]
+    bus.call_sync(kc.KWIN, f'{kc.SCRIPTING_PATH}/Script{script_id}', kc.SCRIPT_IFACE, 'run',
+        None, None, Gio.DBusCallFlags.NONE, 3000, None)
+    pump(5, lambda: reports)
+    bus.call_sync(kc.KWIN, kc.SCRIPTING_PATH, kc.SCRIPTING_IFACE, 'unloadScript',
+        GLib.Variant('(s)', [name]), None, Gio.DBusCallFlags.NONE, 3000, None)
+    os.unlink(path)
+    return reports[0] if reports else fail('the probe script never reported')
+
+# Headless KWin without a GPU composites with QPainter: there the outline must
+# be skipped, since Qt Quick would abort KWin (the probe answering proves it lived).
+compositing = companion.compositing()
+companion.outline({'x': 200, 'y': 150, 'width': 300, 'height': 200})
+pump(1)
+drawn = probe()
+print('outline', compositing, drawn)
+expected = sorted([[196, 146, 308, 3], [196, 351, 308, 3], [196, 149, 3, 202], [501, 149, 3, 202]])
+if not compositing.startswith('gl'):
+    expected = []
+if drawn['strips'] != expected:
+    fail(f'outline strips {drawn["strips"]}, expected {expected}')
+if not drawn['above'] or drawn['active'] != TITLE:
+    fail(f'the outline is below the window or took focus: {drawn}')
+companion.disarm()
+pump(1)
+if probe()['strips']:
+    fail('the outline is still drawn after pausing')
+bus.unregister_object(probe_id)
 
 # Stop: the script is unloaded and the device released.
 os.close(writer)

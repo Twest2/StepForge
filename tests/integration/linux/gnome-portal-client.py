@@ -41,6 +41,7 @@ def click():
     driver('Click', GLib.Variant('(ii)', [500, 350]))
     return GLib.SOURCE_REMOVE
 
+AREA = {'x': 100, 'y': 100, 'width': 300, 'height': 150}
 offset = 0
 def receive(msg):
     global offset
@@ -49,7 +50,7 @@ def receive(msg):
         offset = msg['epochOffset']
         window.present()
         driver('HideOverview')
-        GLib.timeout_add(500, lambda: (command({'type': 'arm'}), GLib.SOURCE_REMOVE)[1])
+        GLib.timeout_add(500, lambda: (command({'type': 'arm', 'area': AREA}), GLib.SOURCE_REMOVE)[1])
     elif msg['type'] == 'armed':
         for i in range(4):
             GLib.timeout_add((i + 1) * 300, click)
@@ -71,6 +72,12 @@ def receive(msg):
         image = loader.get_pixbuf()
         assert image.get_width() == 1280 and image.get_height() == 720
         assert msg['at'] <= clicks[msg['id'] - 1]['at']
+        # The helper had the area outlined: blue just left of it, none along its inner edge.
+        def blue(x, y):
+            start = y * image.get_rowstride() + x * image.get_n_channels()
+            return all(abs(a - b) < 8 for a, b in zip(image.get_pixels()[start:start + 3], (0x25, 0x63, 0xeb)))
+        assert blue(AREA['x'] - 3, 175), 'The screen share does not show the area outline'
+        assert not any(blue(x, y) for x in (AREA['x'], AREA['x'] + AREA['width'] - 1) for y in range(100, 250)), 'The outline is inside the area'
         frames.append(msg)
         if len(frames) == 5:
             loop.quit()

@@ -658,9 +658,11 @@ class CaptureService {
     // recorder that serves click captures. Pausing stops it and discards
     // buffered frames, so a resume can never serve a pre-pause screen.
     if (wasPaused && !this.session.paused) {
+      this.session.recordingSince = Date.now();
       if (this.recordingControls) void this.recordingControls.start();
       this.armRecording();
     } else if (!wasPaused && this.session.paused) {
+      this.saveRecordedTime();
       this.warmingUp = false; // cancel any in-flight warmup
       this.stopFrameLoop();
       this.stopClickFrameBackend();
@@ -685,7 +687,8 @@ class CaptureService {
   /**
    * A click-through blue outline drawn just outside the recorded area, so
    * people can see it; being outside, it never shows in the cropped steps.
-   * Not on Wayland, where an app can't place its own windows.
+   * Not on Wayland, where an app can't place its own windows (the StepForge
+   * GNOME extension or, on Plasma, KWin draws it instead).
    */
   showAreaOutline(area) {
     if (this.areaOutline || this.onWayland()) return;
@@ -728,19 +731,28 @@ class CaptureService {
     const win = this.getWindow();
     const shown = Boolean(win && !win.isDestroyed() && win.isVisible());
     if (shown) {
-      win.hide();
+      this.hideRecordingWindow(win);
       await new Promise((r) => setTimeout(r, 350)); // let the compositor repaint
     }
+    const area = await this.pickArea();
+    if (!area || !this.session || !this.session.paused) {
+      if (shown) this.showWindow();
+      return false;
+    }
+    this.session.area = area;
+    this.togglePause(false);
+    return true;
+  }
+
+  // GNOME minimizes instead: on Wayland, minimizing an already hidden window shows it again.
+  hideRecordingWindow(win) { win.hide(); }
+
+  /** The area to record, in global DIP, or null when cancelled. */
+  async pickArea() {
     const display = this.screen.getDisplayNearestPoint(this.screen.getCursorScreenPoint());
     // Picked against the display's own DIP size, so the rect comes back in DIP.
     const rect = await this.pickRegion(display, { width: display.bounds.width, height: display.bounds.height });
-    if (!rect || !this.session || !this.session.paused) {
-      if (shown && !win.isDestroyed()) win.show();
-      return false;
-    }
-    this.session.area = { x: display.bounds.x + rect.x, y: display.bounds.y + rect.y, width: rect.width, height: rect.height };
-    this.togglePause(false);
-    return true;
+    return rect && { x: display.bounds.x + rect.x, y: display.bounds.y + rect.y, width: rect.width, height: rect.height };
   }
 
   /**
@@ -819,6 +831,7 @@ class CaptureService {
     this.stopClickFrameBackend();
     this.destroySessionTray();
     this.closeRecordingControls();
+    this.saveRecordedTime();
     const guideId = this.session && this.session.guideId;
     this.session = null;
     if (guideId) this.handOverRecording(guideId);
@@ -830,6 +843,26 @@ class CaptureService {
       this.showWindow();
     }
     this.notify('capture:state', this.state());
+  }
+
+  /**
+   * Add the time since recording last started to the guide, for its
+   * Estimated time. Paused time doesn't count; a session that was set up but
+   * never started adds nothing, since sessions start paused.
+   */
+  saveRecordedTime() {
+    const session = this.session;
+    if (!session?.recordingSince) return;
+    const seconds = Math.round((Date.now() - session.recordingSince) / 1000);
+    session.recordingSince = null;
+    if (!seconds) return;
+    try {
+      this.store.addRecordedTime(session.guideId, seconds);
+      // The open editor reloads on this, so the new time shows.
+      this.notify('capture:added', { guideId: session.guideId });
+    } catch (error) {
+      clog('saving the recording time failed:', error.message);
+    }
   }
 
   /**

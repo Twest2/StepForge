@@ -534,14 +534,15 @@ class StepForgeApp {
   }
 
   // Record only a dragged area of the screen (#383): clicks outside it are
-  // skipped and each step is cut down to it.
+  // skipped and each step is cut down to it. Every time asks for a new area,
+  // even when the session already recorded one.
   async recordArea() {
     let s = this.captureState || {};
     if (!s.active || (this.editor.guideId && s.guideId !== this.editor.guideId)) {
       s = await this.sendCaptureSession({ action: 'start', guideId: this.editor.guideId });
     }
-    if (!s.paused || s.count) return s;
-    if (!await this.confirmRecordingReminder()) return s;
+    if (!s.paused) s = await this.sendCaptureSession({ action: 'pause' });
+    if (!s.count && !await this.confirmRecordingReminder()) return s;
     return this.sendCaptureSession({ action: 'area' });
   }
 

@@ -18,9 +18,11 @@ recording stops or this process dies.
 import collections
 import fcntl
 import json
+import math
 import os
 import re
 import struct
+import sys
 import tempfile
 import time
 
@@ -35,6 +37,7 @@ HELPER_PATH = '/org/stepforge/KWin'
 HELPER_IFACE = 'org.stepforge.KWin1'
 PROTOCOL = 1
 SCRIPT_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kwin', 'stepforge-capture.js')
+OUTLINE_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kwin', 'stepforge-outline.qml')
 HELPER_XML = f'''<node><interface name="{HELPER_IFACE}">
   <method name="Poll"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
   <method name="Reply"><arg type="s" direction="in"/></method>
@@ -44,8 +47,8 @@ HELPER_XML = f'''<node><interface name="{HELPER_IFACE}">
 KEEPALIVE_S = 10
 REQUEST_TIMEOUT_MS = 5000
 MAX_REQUESTS = 32
-# Script files written by load_script(): stepforge-kwin-<helper pid>-<random>.js
-STALE_SCRIPT = re.compile(r'stepforge-kwin-(\d+)-[^/]*\.js')
+# Script files written by write_script(): stepforge-kwin-<helper pid>-<random>.js (or .qml, the outline)
+STALE_SCRIPT = re.compile(r'stepforge-kwin-(\d+)-[^/]*\.(js|qml)')
 
 NO_DEVICES = ('StepForge cannot read mouse buttons. Install the StepForge package, '
               'then unplug and replug the mouse or restart the computer.')
@@ -218,7 +221,9 @@ class KWinCompanion:
             'org.freedesktop.DBus', 'GetNameOwner', GLib.Variant('(s)', [KWIN]),
             None, Gio.DBusCallFlags.NONE, 3000, None).unpack()[0]
         self.plugin = f'stepforge-capture-{os.getpid()}'
+        self.outline_plugin = f'stepforge-outline-{os.getpid()}'
         self.script_file = None
+        self.outline_file = None
         self.loaded = False
         self.hello = None
         self.screens = []
@@ -250,13 +255,8 @@ class KWinCompanion:
     def load_script(self):
         with open(self.script_source, encoding='utf-8') as handle:
             source = handle.read().replace('@SERVICE@', self.bus.get_unique_name())
-        runtime = os.environ.get('XDG_RUNTIME_DIR') or tempfile.gettempdir()
-        self.remove_stale_scripts(runtime)
-        # The file name carries this helper's process id, so a later helper can
-        # tell whose script it is if this one is killed before it can clean up.
-        fd, self.script_file = tempfile.mkstemp(prefix=f'stepforge-kwin-{os.getpid()}-', suffix='.js', dir=runtime)
-        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-            handle.write(source)
+        self.remove_stale_scripts(self.runtime())
+        self.script_file = self.write_script(source, '.js')
         script_id = self.kwin_call(SCRIPTING_PATH, SCRIPTING_IFACE, 'loadScript',
                                    GLib.Variant('(ss)', [self.script_file, self.plugin]))[0]
         if script_id < 0:
@@ -271,6 +271,17 @@ class KWinCompanion:
             raise RuntimeError('KWin did not start the StepForge script. Plasma 6 is required.')
         if self.hello.get('protocol') != PROTOCOL:
             raise RuntimeError('The StepForge KWin script does not match this helper (protocol mismatch).')
+
+    def runtime(self):
+        return os.environ.get('XDG_RUNTIME_DIR') or tempfile.gettempdir()
+
+    def write_script(self, source, suffix):
+        # The file name carries this helper's process id, so a later helper can
+        # tell whose script it is if this one is killed before it can clean up.
+        fd, path = tempfile.mkstemp(prefix=f'stepforge-kwin-{os.getpid()}-', suffix=suffix, dir=self.runtime())
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            handle.write(source)
+        return path
 
     def remove_stale_scripts(self, runtime):
         """Unload and delete scripts left by helpers that were killed (a crash
@@ -292,9 +303,10 @@ class KWinCompanion:
                 pass
             except PermissionError:
                 continue
+            kind = 'capture' if match.group(2) == 'js' else 'outline'
             try:
                 self.kwin_call(SCRIPTING_PATH, SCRIPTING_IFACE, 'unloadScript',
-                               GLib.Variant('(s)', [f'stepforge-capture-{pid}']))
+                               GLib.Variant('(s)', [f'stepforge-{kind}-{pid}']))
             except GLib.Error:
                 pass
             try:
@@ -321,7 +333,53 @@ class KWinCompanion:
         if not self.readers:
             raise RuntimeError(NO_DEVICES)
 
+    def outline(self, area):
+        """Have KWin draw the recorded area's blue outline (stepforge-outline.qml)."""
+        self.remove_outline()
+        x, y = math.floor(area['x']), math.floor(area['y'])
+        rect = {'x': x, 'y': y, 'width': math.ceil(area['x'] + area['width']) - x,
+                'height': math.ceil(area['y'] + area['height']) - y}
+        try:
+            # Qt Quick in KWin needs OpenGL: under software (QPainter) compositing
+            # it aborts KWin, which ends the whole Plasma session.
+            kind = self.compositing()
+            if not kind.startswith('gl'):
+                raise RuntimeError(f'KWin is compositing with {kind}, not OpenGL.')
+            with open(OUTLINE_SOURCE, encoding='utf-8') as handle:
+                source = handle.read().replace('@AREA@', json.dumps(rect))
+            self.outline_file = self.write_script(source, '.qml')
+            script_id = self.kwin_call(SCRIPTING_PATH, SCRIPTING_IFACE, 'loadDeclarativeScript',
+                                       GLib.Variant('(ss)', [self.outline_file, self.outline_plugin]))[0]
+            if script_id < 0:
+                raise RuntimeError('KWin did not accept the outline script.')
+            self.kwin_call(f'{SCRIPTING_PATH}/Script{script_id}', SCRIPT_IFACE, 'run', None)
+        except (GLib.Error, RuntimeError) as error:
+            # Only cosmetic: recording works without it.
+            print(f'Area outline unavailable: {error}', file=sys.stderr)
+
+    def compositing(self):
+        """KWin's compositing type: gl2, gles, qpainter or none."""
+        def get(name):
+            return self.kwin_call('/Compositor', 'org.freedesktop.DBus.Properties', 'Get',
+                                  GLib.Variant('(ss)', ['org.kde.kwin.Compositing', name]))[0]
+        # KWin 6.8 segfaults reading compositingType when its compositor never started.
+        return get('compositingType') if get('active') else 'none'
+
+    def remove_outline(self):
+        if not self.outline_file:
+            return
+        try:
+            self.kwin_call(SCRIPTING_PATH, SCRIPTING_IFACE, 'unloadScript', GLib.Variant('(s)', [self.outline_plugin]))
+        except GLib.Error:
+            pass
+        try:
+            os.unlink(self.outline_file)
+        except OSError:
+            pass
+        self.outline_file = None
+
     def disarm(self):
+        self.remove_outline()
         for fd, watch, _reader in self.readers:
             GLib.source_remove(watch)
             os.close(fd)

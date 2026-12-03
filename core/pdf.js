@@ -52,6 +52,8 @@ const WINANSI_EXTRA = {
   0x2030: 0x89, // ‰
   0x2039: 0x8b, // ‹
   0x203a: 0x9b, // ›
+  0x201a: 0x82, // ‚ German left single quote
+  0x201e: 0x84, // „ German left double quote
   0x2018: 0x91, // ' left single quote
   0x2019: 0x92, // ' right single quote
   0x201c: 0x93, // " left double quote

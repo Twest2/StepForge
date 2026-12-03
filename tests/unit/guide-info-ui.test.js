@@ -194,3 +194,29 @@ test('Last verified repeats the chosen date in the app’s date format', async (
   await u.all(input.parent).find(n => n.tag === 'button' && n.textContent === 'Today').listeners.click();
   assert.match(shown.textContent, /^\d\d-[A-Z][a-z]{2}-\d{4}$/);
 });
+
+test('Estimated time shows the saved minutes, saves a new number, and saves empty as none', async () => {
+  const open = (values) => {
+    const u = ui(); const result = {};
+    u.context.window.StepForgeDialogs.showGuideInfoDialog({ values, onSave: async value => { result.saved = value; } });
+    result.minutes = u.all(u.root).find(n => n.tag === 'input' && n.type === 'number');
+    result.save = () => u.all(u.all(u.root).find(n => n.tag === 'footer')).find(n => n.textContent === 'Save').listeners.click();
+    return result;
+  };
+  const edited = open({ estimatedMinutes: 15 });
+  assert.equal(edited.minutes.value, '15');
+  edited.minutes.value = '20';
+  await edited.save();
+  assert.equal(edited.saved.estimatedMinutes, 20);
+  assert.equal(edited.saved.estimateSetByUser, true, 'recording stops filling it in');
+
+  const untouched = open({ estimatedMinutes: 15 });
+  await untouched.save();
+  assert.equal(untouched.saved.estimateSetByUser, false, 'recording keeps filling it in');
+
+  const cleared = open({ estimatedMinutes: 15 });
+  cleared.minutes.value = '';
+  await cleared.save();
+  assert.equal(cleared.saved.estimatedMinutes, null);
+  assert.equal(cleared.saved.estimateSetByUser, true);
+});

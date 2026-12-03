@@ -151,8 +151,8 @@ Windows. How the jobs split the work is described in
 
 ## Interface text and translations
 
-StepForge's interface is in English, French, Spanish, Russian, Simplified
-Chinese and Japanese. `core/i18n.js` explains how it works. In short:
+StepForge's interface is in English, German, French, Spanish, Brazilian
+Portuguese, Russian, Simplified Chinese and Japanese. `core/i18n.js` explains how it works. In short:
 
 - Write interface text in English, inside `t('…')`, and put values in
   placeholders: `t('Move to {folder}', { folder: name })`. Text that changes
@@ -166,7 +166,8 @@ Chinese and Japanese. `core/i18n.js` explains how it works. In short:
   translations before a release. Plural entries give one string per plural
   category of the language (`one`/`other`, and `few`/`many` for Russian).
 - Product names (StepForge, GitHub, Confluence, Wiki.js, Ollama), key names
-  and file extensions stay as they are. Exported guides are English only.
+  and file extensions stay as they are. The text StepForge adds to exports
+  follows the interface language too.
 - Titles StepForge gives new captures ("Click {target}", "{action} in {app}",
   keyboard shortcut titles) are in `CAPTURE_TITLE_TEXT` and `SHORTCUT_TITLES`
   in `core/text-intel.js`, and `npm run translations` checks them too.

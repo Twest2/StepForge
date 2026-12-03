@@ -7,7 +7,7 @@ const { dialog, nativeImage } = require('electron');
 const CaptureService = require('../../capture');
 const { PortalBackend } = require('./portal-backend');
 const { mouseButtonKey } = require('../../../core/text-intel');
-const { cropGeometry } = require('../../coords');
+const { cropGeometry, pointInBounds } = require('../../coords');
 const { t } = require('../../../core/ui-text');
 const run = promisify(execFile);
 const UUID = 'tyler@stepforge.dev';
@@ -58,6 +58,29 @@ class GnomeCaptureService extends CaptureService {
     }
   }
 
+  // The Shell's own area picker: it spans every monitor and returns global
+  // coordinates. A Wayland app's overlay lands on whichever monitor GNOME picks.
+  async pickArea() {
+    let stdout;
+    this.captureError = '';
+    try {
+      await this.ensureCompanion();
+      ({ stdout } = await run('gdbus', ['call', '--session', '--dest', 'org.gnome.Shell',
+        '--object-path', '/org/stepforge/Capture', '--method', 'org.stepforge.Capture1.SelectArea'], { timeout: 125000 }));
+    } catch (error) {
+      // Esc is not an error; anything else means an extension older than this app.
+      if (!/Cancelled/.test(error.stderr || '')) this.captureError = error.stderr ? t('GNOME could not load StepForge Capture. Install the Ubuntu or Fedora package (GNOME 50 or 51), then log out and back in. For a source checkout, run bash scripts/linux/install-gnome-extension.sh first.') : error.message;
+      return null;
+    }
+    const [x, y, width, height] = stdout.match(/-?\d+/g).map(Number);
+    if (width < 4 || height < 4) return null;
+    // Each step is cut from one monitor's frame, so the area must fit on one.
+    const fits = this.screen.getAllDisplays().some(({ bounds: b }) =>
+      x >= b.x && y >= b.y && x + width <= b.x + b.width && y + height <= b.y + b.height);
+    if (!fits) { this.captureError = t('Select a region within one shared monitor.'); return null; }
+    return { x, y, width, height };
+  }
+
   async openBackend() {
     const backend = this.backendFactory();
     this.pendingBackend = backend;
@@ -78,6 +101,8 @@ class GnomeCaptureService extends CaptureService {
     const current = () => this.session === session && !session.paused && this.captureGen === gen;
     this.captureError = '';
     this.warmingUp = true;
+    // Estimated time starts once armed: not while picking a monitor to share, nor after a cancel.
+    session.recordingSince = null;
     this.notify('capture:state', this.state());
     const start = async () => {
       await this.ensureCompanion();
@@ -91,10 +116,11 @@ class GnomeCaptureService extends CaptureService {
       if (win && !win.isDestroyed()) this.hideRecordingWindow(win);
       await delay(Math.max(150, Number(this.settings.get('capture.postHideSettleMs')) || 0));
       if (!current()) return;
-      await backend.arm();
+      await backend.arm(session.area);
       if (!current()) return;
       this.clickSource = this.armedClickSource;
       this.warmingUp = false;
+      session.recordingSince = Date.now();
       this.notify('capture:state', this.state());
     };
     this.starting = start().catch((error) => { if (current()) this.recordingFailed(error.message); });
@@ -125,13 +151,17 @@ class GnomeCaptureService extends CaptureService {
     if (![event.x, event.y, event.at].every(Number.isFinite) || ![1, 2, 3].includes(event.button)) return;
     const button = mouseButtonKey(`button-${event.button}`);
     const point = { x: event.x, y: event.y };
+    // An area recording only records clicks inside its area, each cut down to it.
+    const area = this.session.area;
+    if (area && !pointInBounds(point, area)) return;
     if (this.isDebouncedClick(event.at, button, point)) return;
     const guideId = this.session.guideId;
-    const mode = this.settings.get('capture.mode') || 'fullscreen';
+    const mode = area ? 'fullscreen' : this.settings.get('capture.mode') || 'fullscreen';
     const clickMeta = {
       // `at` is the Shell's monotonic clock; receivedAt is ours (see settleClickKind).
       at: event.at, receivedAt: Date.now(), point, button, guideId, timingSource: this.armedClickSource,
       windowContext: { appName: event.appName || '', windowTitle: event.windowTitle || '' },
+      ...(area ? { area } : {}),
     };
     // A later same-button press inside the debounce window flags it `double`.
     this.lastClickMetaByButton.set(button, clickMeta);
@@ -143,7 +173,8 @@ class GnomeCaptureService extends CaptureService {
       if (gate && !(await gate)) return;
       const { frame, error } = await framePromise;
       if (error) throw error;
-      const output = await this.prepareClickFrame(frame, mode, event.window);
+      const prepared = await this.prepareClickFrame(frame, mode, event.window);
+      const output = area ? await this.areaFrame(prepared, area) : prepared;
       const result = await this.storeFrameAsStep(guideId, output.mode, output, point, clickMeta);
       if (result.ok) {
         // Accepted clicks stay with their original guide even across pause,

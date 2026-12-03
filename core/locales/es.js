@@ -1101,7 +1101,7 @@
   'Flag guides for review': 'Marcar guías para revisión',
   'Guides that haven’t been saved or marked verified for this long show “May need review” in the library. Each guide can change this in Guide information.': 'Las guías que no se han guardado ni marcado como verificadas durante este tiempo muestran «Puede necesitar revisión» en la biblioteca. Cada guía puede cambiarlo en Información de la guía.',
   'Language': 'Idioma',
-  'The language of StepForge’s menus, buttons and messages. Exported guides stay in English.': 'El idioma de los menús, botones y mensajes de StepForge. Las guías exportadas siguen en inglés.',
+  'The language of StepForge’s menus, buttons and messages, the text it adds to exported guides, and AI writing.': 'El idioma de los menús, botones y mensajes de StepForge, del texto que añade a las guías exportadas y de lo que escribe la IA.',
   'Branding': 'Imagen de marca',
   'Customize how exported guides appear.': 'Personaliza el aspecto de las guías exportadas.',
   'Capture': 'Captura',
@@ -2490,4 +2490,9 @@
   "Create a personal access token with the api scope. The first publish makes a project, stepforge-guides: its GitLab Pages site is public, and its files and history are for you only. Each guide gets an unguessable link and comes down when its time is up.": "Crea un token de acceso personal con el ámbito api. La primera publicación crea un proyecto, stepforge-guides: su sitio de GitLab Pages es público, y sus archivos e historial solo los ves tú. Cada guía recibe un enlace imposible de adivinar y se quita cuando se acaba su tiempo.",
   "The page is removed from your {service} site and its link stops working within a few minutes. The guide stays in your library.": "La página se quita de tu sitio de {service} y su enlace deja de funcionar en unos minutos. La guía se queda en tu biblioteca.",
   "Anyone with the link can open a shared guide. Removing a guide takes it off the site, but someone may already have saved a copy.": "Cualquiera con el enlace puede abrir una guía compartida. Quitar una guía la saca del sitio, pero puede que alguien ya haya guardado una copia.",
+  "{minutes} min": "{minutes} min",
+  "Estimated time: {time}": "Tiempo estimado: {time}",
+  "Estimated time": "Tiempo estimado",
+  "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "La grabación rellena este campo, redondeado hacia arriba a los siguientes 5 minutos, hasta que lo cambies. Déjalo vacío para no mostrarlo.",
+  "min": "min",
 });

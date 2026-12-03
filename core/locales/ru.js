@@ -1101,7 +1101,7 @@
   'Flag guides for review': 'Помечать руководства для проверки',
   'Guides that haven’t been saved or marked verified for this long show “May need review” in the library. Each guide can change this in Guide information.': 'Руководства, которые не сохранялись и не отмечались как проверенные в течение этого срока, помечаются в библиотеке как «Требует проверки». Для каждого руководства это можно изменить в сведениях о руководстве.',
   'Language': 'Язык',
-  'The language of StepForge’s menus, buttons and messages. Exported guides stay in English.': 'Язык меню, кнопок и сообщений StepForge. Экспортированные руководства остаются на английском.',
+  'The language of StepForge’s menus, buttons and messages, the text it adds to exported guides, and AI writing.': 'Язык меню, кнопок и сообщений StepForge, текста, который он добавляет в экспортируемые руководства, и текстов ИИ.',
   'Branding': 'Фирменный стиль',
   'Customize how exported guides appear.': 'Настройте внешний вид экспортированных руководств.',
   'Capture': 'Запись',
@@ -2490,4 +2490,9 @@
   "Create a personal access token with the api scope. The first publish makes a project, stepforge-guides: its GitLab Pages site is public, and its files and history are for you only. Each guide gets an unguessable link and comes down when its time is up.": "Создайте персональный токен доступа с областью api. При первой публикации создаётся проект stepforge-guides: его сайт GitLab Pages открыт для всех, а файлы и история доступны только вам. Каждое руководство получает ссылку, которую невозможно угадать, и удаляется, когда истекает срок.",
   "The page is removed from your {service} site and its link stops working within a few minutes. The guide stays in your library.": "Страница удаляется с вашего сайта {service}, и её ссылка перестаёт работать через несколько минут. Руководство остаётся в вашей библиотеке.",
   "Anyone with the link can open a shared guide. Removing a guide takes it off the site, but someone may already have saved a copy.": "Любой, у кого есть ссылка, может открыть общее руководство. Удаление руководства убирает его с сайта, но кто-то мог уже сохранить копию.",
+  "{minutes} min": "{minutes} мин",
+  "Estimated time: {time}": "Примерное время: {time}",
+  "Estimated time": "Примерное время",
+  "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "Пока вы его не измените, запись заполняет это поле, округляя вверх до 5 минут. Оставьте пустым, чтобы не показывать.",
+  "min": "мин",
 });

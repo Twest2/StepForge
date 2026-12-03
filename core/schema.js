@@ -72,6 +72,8 @@ function normalizeAnnotationStyles(value) {
   return styles;
 }
 
+const positiveInt = (value, max = Number.MAX_SAFE_INTEGER) => (Number.isInteger(value) && value > 0 && value <= max ? value : null);
+
 // guide.json comes from archives and sync too: only a bounded WebP data URL is kept.
 const isThumbnailImage = (value) => typeof value === 'string' && value.length <= 400000
   && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(value);
@@ -95,6 +97,11 @@ function createGuide(fields = {}) {
       guideVersion: typeof fields.metadata?.guideVersion === 'string' ? fields.metadata.guideVersion.slice(0, 50) : '',
       softwareVersion: typeof fields.metadata?.softwareVersion === 'string' ? fields.metadata.softwareVersion.slice(0, 200) : '',
       reviewAfterDays: normalizeReviewDays(fields.metadata?.reviewAfterDays),
+      // Seconds spent recording, and the Estimated time it fills in (store.addRecordedTime); null shows none.
+      // Once the user sets or empties it in Guide information, recording leaves it alone.
+      recordedSeconds: positiveInt(fields.metadata?.recordedSeconds) || 0,
+      estimatedMinutes: positiveInt(fields.metadata?.estimatedMinutes, 100000),
+      estimateSetByUser: fields.metadata?.estimateSetByUser === true,
     },
     flags: {
       focusedViewDefault: false,

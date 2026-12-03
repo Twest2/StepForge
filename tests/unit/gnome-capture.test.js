@@ -76,6 +76,21 @@ test('GNOME clicks save correctly positioned markers and drain into the original
   assert.equal(mark.y + mark.h / 2, 0.5);
 });
 
+test('a GNOME area recording keeps only clicks inside the area and cuts each step to it', async () => {
+  const { service, saved } = fixture();
+  service.settings.get = (key) => ({ 'capture.clickMarker': true, 'capture.clickDebounceMs': 0, 'capture.mode': 'window' })[key];
+  service.cropPng = async (png, rect) => Buffer.from(JSON.stringify(rect));
+  service.session.area = { x: -1200, y: 200, width: 400, height: 200 };
+  service.onGnomeClick({ x: -100, y: 800, at: 1000, button: 1 });
+  service.onGnomeClick({ x: -1000, y: 300, at: 2000, button: 1 });
+  await service.clickQueue;
+  assert.equal(saved.length, 1);
+  assert.deepEqual(JSON.parse(saved[0].png), { x: 600, y: 300, width: 600, height: 300 });
+  const mark = saved[0].annotations[0];
+  assert.equal(mark.x + mark.w / 2, 0.5);
+  assert.equal(mark.y + mark.h / 2, 0.5);
+});
+
 test('GNOME clicks carry a normalised button and flag a double-click', async () => {
   const { service } = fixture();
   service.settings.get = (key) => ({ 'capture.clickMarker': true, 'capture.clickDebounceMs': 200 })[key];
@@ -171,4 +186,88 @@ test('a click frame asks for the pointer on the click; a region frame asks for n
   assert.deepEqual(requests[0].pointer, { x: -800, y: 450 });
   assert.deepEqual(requests[1].clickPos, { x: -1500, y: 100 }, 'the region corner still picks the monitor');
   assert.equal(requests[1].pointer ?? null, null, 'no pointer is drawn on a region');
+});
+
+test('Estimated time counts from when recording is armed, not from the screen-sharing dialog', async () => {
+  const added = [];
+  let share;
+  const { service, backend } = fixture();
+  service.store.addRecordedTime = (guideId, seconds) => added.push(seconds);
+  service.settings.get = () => 0;
+  backend.on = () => {};
+  backend.start = () => new Promise((resolve, reject) => { share = { resolve, reject }; });
+  service.session.paused = true;
+  service.togglePause(false);
+  await new Promise(setImmediate);
+  assert.equal(service.session.recordingSince, null, 'not while the dialog is open');
+  share.resolve(true);
+  await service.starting;
+  assert.ok(service.session.recordingSince > 0, 'counting once armed');
+  service.session.recordingSince -= 60_000;
+  service.togglePause(true);
+  assert.deepEqual(added, [60]);
+
+  service.togglePause(false);
+  await new Promise(setImmediate);
+  share.reject(new Error('Screen sharing was cancelled.'));
+  await service.starting;
+  assert.equal(service.session.paused, true);
+  assert.deepEqual(added, [60], 'a cancelled dialog adds no time');
+});
+
+test('a GNOME area recording hands its area to the capture helper to be outlined', async () => {
+  const armed = [];
+  const { service, backend } = fixture();
+  service.settings.get = () => 0;
+  backend.on = () => {};
+  backend.arm = async (area) => { armed.push(area); };
+  service.session.area = { x: 10, y: 20, width: 300, height: 200 };
+  service.armRecording();
+  await service.starting;
+  assert.deepEqual(armed, [{ x: 10, y: 20, width: 300, height: 200 }]);
+
+  const sent = [];
+  const real = new PortalBackend();
+  real.active = true;
+  real.send = (value) => { sent.push(JSON.parse(JSON.stringify(value))); real.receive({ type: 'armed' }); };
+  await real.arm({ x: 1, y: 2, width: 3, height: 4 });
+  await real.arm();
+  assert.deepEqual(sent, [{ type: 'arm', area: { x: 1, y: 2, width: 3, height: 4 } }, { type: 'arm' }]);
+});
+
+// The stand-in gdbus is a shell script, which Windows can't run.
+test('a GNOME area is picked by the Shell across monitors and must fit on one', { skip: process.platform === 'win32' }, async (t) => {
+  const { makeTmpDir, rmrf } = require('./helpers');
+  const dir = makeTmpDir('gdbus');
+  const oldPath = process.env.PATH;
+  t.after(() => { process.env.PATH = oldPath; rmrf(dir); });
+  // A stand-in gdbus that answers SelectArea like the extension does.
+  const answer = (line) => fs.writeFileSync(path.join(dir, 'gdbus'), `#!/bin/sh\n${line}\n`, { mode: 0o755 });
+  process.env.PATH = `${dir}${path.delimiter}${oldPath}`;
+  const { service } = fixture({ screenApi: { getAllDisplays: () => [
+    { bounds: { x: -1600, y: 0, width: 1600, height: 900 } }, { bounds: { x: 0, y: 0, width: 1920, height: 1080 } }] } });
+
+  answer("echo '(-1500, 100, 400, 300)'");
+  assert.deepEqual(await service.pickArea(), { x: -1500, y: 100, width: 400, height: 300 }, 'the left, secondary monitor');
+  answer("echo '(-200, 100, 400, 300)'");
+  assert.equal(await service.pickArea(), null, 'spans both monitors');
+  assert.match(service.captureError, /one shared monitor/);
+  answer("echo 'GDBus.Error:org.stepforge.Capture1.Cancelled: Area selection was cancelled.' >&2; exit 1");
+  assert.equal(await service.pickArea(), null, 'Esc');
+  assert.equal(service.captureError, '', 'Esc clears the old warning');
+  answer("echo 'GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: No such method' >&2; exit 1");
+  assert.equal(await service.pickArea(), null, 'extension older than the app');
+  assert.match(service.captureError, /log out and back in/);
+});
+
+test('a GNOME area pick minimizes the window, since minimizing a hidden one shows it again', async () => {
+  const calls = [];
+  const win = { isDestroyed: () => false, isVisible: () => true, isMinimized: () => false,
+    minimize: () => calls.push('minimize'), hide: () => calls.push('hide') };
+  const { service } = fixture({ getWindow: () => win });
+  service.session.paused = true;
+  service.pickArea = async () => ({ x: 0, y: 0, width: 100, height: 100 });
+  service.togglePause = () => calls.push('record');
+  assert.equal(await service.recordArea(), true);
+  assert.deepEqual(calls, ['minimize', 'record']);
 });

@@ -6,6 +6,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import {SelectArea} from 'resource:///org/gnome/shell/ui/screenshot.js';
 import {Buttons} from './buttons.js';
 
 const PATH = '/org/stepforge/Capture';
@@ -14,6 +15,8 @@ const XML = `<node><interface name="${IFACE}">
   <method name="GetInfo"><arg type="s" direction="out"/></method>
   <method name="Start"><arg type="s" direction="out"/></method>
   <method name="Stop"/>
+  <method name="Outline"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+  <method name="SelectArea"><arg type="i" direction="out"/><arg type="i" direction="out"/><arg type="i" direction="out"/><arg type="i" direction="out"/></method>
   <signal name="Click"><arg type="s"/></signal>
   <signal name="Stopped"><arg type="s"/></signal>
 </interface></node>`;
@@ -100,6 +103,60 @@ export default class StepForgeCapture extends Extension {
         invocation.return_value(null);
     }
 
+    // The recorded area's outline. A Wayland app cannot place a window, so the Shell draws it.
+    OutlineAsync([x, y, width, height], invocation) {
+        if (!this._owner || invocation.get_sender() !== this._owner) {
+            invocation.return_dbus_error(`${IFACE}.NotOwner`, 'This connection does not own the recording.');
+            return;
+        }
+        this._removeOutline();
+        // Four strips outside the area, so the line never lands in a cropped
+        // step. The 1px gap keeps fractional-scale rounding from catching it.
+        const line = 3, out = line + 1;
+        this._outline = [
+            [x - out, y - out, width + 2 * out, line],
+            [x - out, y + height + 1, width + 2 * out, line],
+            [x - out, y - 1, line, height + 2],
+            [x + width + 1, y - 1, line, height + 2],
+        ].map(([left, top, wide, high]) => {
+            const strip = new St.Widget({style: 'background-color: #2563eb;', x: left, y: top, width: wide, height: high});
+            // Not reactive, so clicks pass through to whatever is underneath.
+            Main.layoutManager.addTopChrome(strip);
+            return strip;
+        });
+        invocation.return_value(null);
+    }
+
+    // The Shell's area picker, across every monitor. GNOME refuses its own
+    // SelectArea D-Bus call to apps, and an app's overlay can't pick its monitor.
+    async SelectAreaAsync(_args, invocation) {
+        if (this._selecting) {
+            invocation.return_dbus_error(`${IFACE}.Busy`, 'An area is already being selected.');
+            return;
+        }
+        this._selecting = true;
+        try {
+            const picker = new SelectArea();
+            // Dim the screen while picking, like StepForge's own region overlay.
+            picker.style = 'background-color: rgba(0, 0, 0, 0.25);';
+            const rect = await picker.selectAsync();
+            if (!rect) throw new Error('cancelled');
+            invocation.return_value(new GLib.Variant('(iiii)', [rect.x, rect.y, rect.width, rect.height]));
+        } catch {
+            invocation.return_dbus_error(`${IFACE}.Cancelled`, 'Area selection was cancelled.');
+        } finally {
+            this._selecting = false;
+        }
+    }
+
+    _removeOutline() {
+        for (const strip of this._outline ?? []) {
+            Main.layoutManager.removeChrome(strip);
+            strip.destroy();
+        }
+        this._outline = null;
+    }
+
     _signal(name, value) {
         if (this._owner)
             Gio.DBus.session.emit_signal(this._owner, PATH, IFACE, name,
@@ -116,6 +173,7 @@ export default class StepForgeCapture extends Extension {
         this._indicator?.destroy();
         this._indicator = null;
         this._buttons = null;
+        this._removeOutline();
     }
 
     disable() {

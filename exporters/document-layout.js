@@ -20,6 +20,11 @@ function tocEntries(ast, { maxDepth = Infinity } = {}) {
   }));
 }
 
+function estimatedTimeItem(t, minutes) {
+  const value = t('{minutes} min', { minutes });
+  return { value, line: t('Estimated time: {time}', { time: value }) };
+}
+
 /**
  * The guide's details for a cover or header, in the export's language:
  * [{ value, line }] where `line` is "Last verified: 2026-11-09" and `value`
@@ -32,6 +37,7 @@ function guideMetaItems(ast) {
     meta.author && { value: meta.author, line: t('Author: {name}', { name: meta.author }) },
     meta.coAuthors && { value: meta.coAuthors, line: t('Co-authors: {names}', { names: meta.coAuthors }) },
     meta.organization && { value: meta.organization, line: t('Organization: {name}', { name: meta.organization }) },
+    meta.estimatedMinutes && estimatedTimeItem(t, meta.estimatedMinutes),
     meta.guideVersion && { value: meta.guideVersion, line: t('Guide version: {version}', { version: meta.guideVersion }) },
     meta.softwareVersion && { value: meta.softwareVersion, line: t('Software version: {version}', { version: meta.softwareVersion }) },
     meta.lastVerified && { value: meta.lastVerified, line: t('Last verified: {date}', { date: meta.lastVerified }) },

@@ -5,6 +5,8 @@
 module.exports = {
   fr: require('./fr'),
   es: require('./es'),
+  de: require('./de'),
+  'pt-BR': require('./pt-BR'),
   ru: require('./ru'),
   'zh-CN': require('./zh-CN'),
   ja: require('./ja'),

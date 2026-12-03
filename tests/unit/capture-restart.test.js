@@ -233,3 +233,23 @@ test('the blue Capture button opens the screenshot menu without starting a recor
   assert.equal(menuEvent, event);
   assert.deepEqual(f.calls, []);
 });
+
+test('Record an area asks for a new area every time, even after the session recorded one', async (t) => {
+  const picks = [{ x: 0, y: 0, width: 100, height: 100 }, { x: 500, y: 300, width: 200, height: 150 }];
+  const f = setup({ session: (payload, capture) => {
+    if (payload.action === 'start') capture.startSession(payload.guideId);
+    else if (payload.action === 'pause') capture.togglePause(true);
+    else if (payload.action === 'area') { capture.session.area = picks.shift(); capture.togglePause(false); }
+    return capture.state();
+  } });
+  f.capture.showAreaOutline = () => {}; // a real window off Wayland; this test is about the flow
+  t.after(() => f.capture.finishSession());
+  await f.ui.recordArea();
+  assert.deepEqual(f.capture.session.area, { x: 0, y: 0, width: 100, height: 100 });
+  f.capture.session.count = 2; // steps recorded in the first area
+  f.ui.updateCaptureState(f.capture.state());
+  await f.ui.recordArea();
+  assert.deepEqual(f.capture.session.area, { x: 500, y: 300, width: 200, height: 150 }, 'the new area, not the old one');
+  assert.deepEqual(f.calls.map((c) => c.action), ['start', 'area', 'pause', 'area']);
+  assert.equal(f.reminders(), 1, 'the tip shows only before the first steps');
+});

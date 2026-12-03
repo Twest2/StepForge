@@ -76,6 +76,21 @@ test('GNOME clicks save correctly positioned markers and drain into the original
   assert.equal(mark.y + mark.h / 2, 0.5);
 });
 
+test('a GNOME area recording keeps only clicks inside the area and cuts each step to it', async () => {
+  const { service, saved } = fixture();
+  service.settings.get = (key) => ({ 'capture.clickMarker': true, 'capture.clickDebounceMs': 0, 'capture.mode': 'window' })[key];
+  service.cropPng = async (png, rect) => Buffer.from(JSON.stringify(rect));
+  service.session.area = { x: -1200, y: 200, width: 400, height: 200 };
+  service.onGnomeClick({ x: -100, y: 800, at: 1000, button: 1 });
+  service.onGnomeClick({ x: -1000, y: 300, at: 2000, button: 1 });
+  await service.clickQueue;
+  assert.equal(saved.length, 1);
+  assert.deepEqual(JSON.parse(saved[0].png), { x: 600, y: 300, width: 600, height: 300 });
+  const mark = saved[0].annotations[0];
+  assert.equal(mark.x + mark.w / 2, 0.5);
+  assert.equal(mark.y + mark.h / 2, 0.5);
+});
+
 test('GNOME clicks carry a normalised button and flag a double-click', async () => {
   const { service } = fixture();
   service.settings.get = (key) => ({ 'capture.clickMarker': true, 'capture.clickDebounceMs': 200 })[key];

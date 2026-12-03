@@ -7,7 +7,7 @@ const { dialog, nativeImage } = require('electron');
 const CaptureService = require('../../capture');
 const { PortalBackend } = require('./portal-backend');
 const { mouseButtonKey } = require('../../../core/text-intel');
-const { cropGeometry } = require('../../coords');
+const { cropGeometry, pointInBounds } = require('../../coords');
 const { t } = require('../../../core/ui-text');
 const run = promisify(execFile);
 const UUID = 'tyler@stepforge.dev';
@@ -125,13 +125,17 @@ class GnomeCaptureService extends CaptureService {
     if (![event.x, event.y, event.at].every(Number.isFinite) || ![1, 2, 3].includes(event.button)) return;
     const button = mouseButtonKey(`button-${event.button}`);
     const point = { x: event.x, y: event.y };
+    // An area recording only records clicks inside its area, each cut down to it.
+    const area = this.session.area;
+    if (area && !pointInBounds(point, area)) return;
     if (this.isDebouncedClick(event.at, button, point)) return;
     const guideId = this.session.guideId;
-    const mode = this.settings.get('capture.mode') || 'fullscreen';
+    const mode = area ? 'fullscreen' : this.settings.get('capture.mode') || 'fullscreen';
     const clickMeta = {
       // `at` is the Shell's monotonic clock; receivedAt is ours (see settleClickKind).
       at: event.at, receivedAt: Date.now(), point, button, guideId, timingSource: this.armedClickSource,
       windowContext: { appName: event.appName || '', windowTitle: event.windowTitle || '' },
+      ...(area ? { area } : {}),
     };
     // A later same-button press inside the debounce window flags it `double`.
     this.lastClickMetaByButton.set(button, clickMeta);
@@ -143,7 +147,8 @@ class GnomeCaptureService extends CaptureService {
       if (gate && !(await gate)) return;
       const { frame, error } = await framePromise;
       if (error) throw error;
-      const output = await this.prepareClickFrame(frame, mode, event.window);
+      const prepared = await this.prepareClickFrame(frame, mode, event.window);
+      const output = area ? await this.areaFrame(prepared, area) : prepared;
       const result = await this.storeFrameAsStep(guideId, output.mode, output, point, clickMeta);
       if (result.ok) {
         // Accepted clicks stay with their original guide even across pause,

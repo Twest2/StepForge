@@ -208,7 +208,8 @@ test('a GNOME area recording hands its area to the capture helper to be outlined
   assert.deepEqual(sent, [{ type: 'arm', area: { x: 1, y: 2, width: 3, height: 4 } }, { type: 'arm' }]);
 });
 
-test('a GNOME area is picked by the Shell across monitors and must fit on one', async (t) => {
+// The stand-in gdbus is a shell script, which Windows can't run.
+test('a GNOME area is picked by the Shell across monitors and must fit on one', { skip: process.platform === 'win32' }, async (t) => {
   const { makeTmpDir, rmrf } = require('./helpers');
   const dir = makeTmpDir('gdbus');
   const oldPath = process.env.PATH;

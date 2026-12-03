@@ -13,6 +13,7 @@ export default class Driver extends Extension {
             <method name="Screenshot"><arg type="s" direction="in"/></method>
             <method name="HideOverview"/>
             <method name="Move"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+            <method name="Drag"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
             </interface></node>`, this);
         this.object.export(Gio.DBus.session, '/org/stepforge/Test');
     }
@@ -36,6 +37,17 @@ export default class Driver extends Extension {
             });
             return GLib.SOURCE_REMOVE;
         });
+    }
+    // Press, move in two steps (a drag needs motion while held), release.
+    Drag(x1, y1, x2, y2) {
+        const steps = [
+            () => this.pointer.notify_absolute_motion(GLib.get_monotonic_time(), x1, y1),
+            () => this.pointer.notify_button(GLib.get_monotonic_time(), 1, Clutter.ButtonState.PRESSED),
+            () => this.pointer.notify_absolute_motion(GLib.get_monotonic_time(), (x1 + x2) / 2, (y1 + y2) / 2),
+            () => this.pointer.notify_absolute_motion(GLib.get_monotonic_time(), x2, y2),
+            () => this.pointer.notify_button(GLib.get_monotonic_time(), 1, Clutter.ButtonState.RELEASED),
+        ];
+        steps.forEach((step, i) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 80 * (i + 1), () => (step(), GLib.SOURCE_REMOVE)));
     }
     disable() {
         this.object?.unexport();

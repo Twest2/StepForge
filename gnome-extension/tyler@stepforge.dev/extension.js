@@ -6,6 +6,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import {SelectArea} from 'resource:///org/gnome/shell/ui/screenshot.js';
 import {Buttons} from './buttons.js';
 
 const PATH = '/org/stepforge/Capture';
@@ -15,6 +16,7 @@ const XML = `<node><interface name="${IFACE}">
   <method name="Start"><arg type="s" direction="out"/></method>
   <method name="Stop"/>
   <method name="Outline"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+  <method name="SelectArea"><arg type="i" direction="out"/><arg type="i" direction="out"/><arg type="i" direction="out"/><arg type="i" direction="out"/></method>
   <signal name="Click"><arg type="s"/></signal>
   <signal name="Stopped"><arg type="s"/></signal>
 </interface></node>`;
@@ -123,6 +125,25 @@ export default class StepForgeCapture extends Extension {
             return strip;
         });
         invocation.return_value(null);
+    }
+
+    // The Shell's area picker, across every monitor. GNOME refuses its own
+    // SelectArea D-Bus call to apps, and an app's overlay can't pick its monitor.
+    async SelectAreaAsync(_args, invocation) {
+        if (this._selecting) {
+            invocation.return_dbus_error(`${IFACE}.Busy`, 'An area is already being selected.');
+            return;
+        }
+        this._selecting = true;
+        try {
+            const rect = await new SelectArea().selectAsync();
+            if (!rect) throw new Error('cancelled');
+            invocation.return_value(new GLib.Variant('(iiii)', [rect.x, rect.y, rect.width, rect.height]));
+        } catch {
+            invocation.return_dbus_error(`${IFACE}.Cancelled`, 'Area selection was cancelled.');
+        } finally {
+            this._selecting = false;
+        }
     }
 
     _removeOutline() {

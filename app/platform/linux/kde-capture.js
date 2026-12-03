@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
+const CaptureService = require('../../capture');
 const GnomeCaptureService = require('./gnome-capture');
 const { PortalBackend } = require('./portal-backend');
 const { t } = require('../../../core/ui-text');
@@ -104,6 +105,9 @@ class KdeCaptureService extends GnomeCaptureService {
     // click must not announce that its panel has no application window.
     return mode === 'window' ? this.windowFrame(frame, windowRect) : frame;
   }
+
+  // Plasma has no GNOME Shell picker; keep the app's own overlay.
+  pickArea() { return CaptureService.prototype.pickArea.call(this); }
 
   async regionCapture(guideId) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stepforge-region-'));

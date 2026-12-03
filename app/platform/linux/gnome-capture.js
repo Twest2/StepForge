@@ -58,6 +58,29 @@ class GnomeCaptureService extends CaptureService {
     }
   }
 
+  // The Shell's own area picker: it spans every monitor and returns global
+  // coordinates. A Wayland app's overlay lands on whichever monitor GNOME picks.
+  async pickArea() {
+    let stdout;
+    this.captureError = '';
+    try {
+      await this.ensureCompanion();
+      ({ stdout } = await run('gdbus', ['call', '--session', '--dest', 'org.gnome.Shell',
+        '--object-path', '/org/stepforge/Capture', '--method', 'org.stepforge.Capture1.SelectArea'], { timeout: 125000 }));
+    } catch (error) {
+      // Esc is not an error; anything else means an extension older than this app.
+      if (!/Cancelled/.test(error.stderr || '')) this.captureError = error.stderr ? t('GNOME could not load StepForge Capture. Install the Ubuntu or Fedora package (GNOME 50 or 51), then log out and back in. For a source checkout, run bash scripts/linux/install-gnome-extension.sh first.') : error.message;
+      return null;
+    }
+    const [x, y, width, height] = stdout.match(/-?\d+/g).map(Number);
+    if (width < 4 || height < 4) return null;
+    // Each step is cut from one monitor's frame, so the area must fit on one.
+    const fits = this.screen.getAllDisplays().some(({ bounds: b }) =>
+      x >= b.x && y >= b.y && x + width <= b.x + b.width && y + height <= b.y + b.height);
+    if (!fits) { this.captureError = t('Select a region within one shared monitor.'); return null; }
+    return { x, y, width, height };
+  }
+
   async openBackend() {
     const backend = this.backendFactory();
     this.pendingBackend = backend;

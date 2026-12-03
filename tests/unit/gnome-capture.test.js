@@ -207,3 +207,27 @@ test('a GNOME area recording hands its area to the capture helper to be outlined
   await real.arm();
   assert.deepEqual(sent, [{ type: 'arm', area: { x: 1, y: 2, width: 3, height: 4 } }, { type: 'arm' }]);
 });
+
+test('a GNOME area is picked by the Shell across monitors and must fit on one', async (t) => {
+  const { makeTmpDir, rmrf } = require('./helpers');
+  const dir = makeTmpDir('gdbus');
+  const oldPath = process.env.PATH;
+  t.after(() => { process.env.PATH = oldPath; rmrf(dir); });
+  // A stand-in gdbus that answers SelectArea like the extension does.
+  const answer = (line) => fs.writeFileSync(path.join(dir, 'gdbus'), `#!/bin/sh\n${line}\n`, { mode: 0o755 });
+  process.env.PATH = `${dir}${path.delimiter}${oldPath}`;
+  const { service } = fixture({ screenApi: { getAllDisplays: () => [
+    { bounds: { x: -1600, y: 0, width: 1600, height: 900 } }, { bounds: { x: 0, y: 0, width: 1920, height: 1080 } }] } });
+
+  answer("echo '(-1500, 100, 400, 300)'");
+  assert.deepEqual(await service.pickArea(), { x: -1500, y: 100, width: 400, height: 300 }, 'the left, secondary monitor');
+  answer("echo '(-200, 100, 400, 300)'");
+  assert.equal(await service.pickArea(), null, 'spans both monitors');
+  assert.match(service.captureError, /one shared monitor/);
+  answer("echo 'GDBus.Error:org.stepforge.Capture1.Cancelled: Area selection was cancelled.' >&2; exit 1");
+  assert.equal(await service.pickArea(), null, 'Esc');
+  assert.equal(service.captureError, '', 'Esc clears the old warning');
+  answer("echo 'GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: No such method' >&2; exit 1");
+  assert.equal(await service.pickArea(), null, 'extension older than the app');
+  assert.match(service.captureError, /log out and back in/);
+});

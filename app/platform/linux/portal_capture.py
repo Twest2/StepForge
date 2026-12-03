@@ -93,8 +93,8 @@ class GnomeCompanion:
         done(self.call('GetInfo'))
 
     def region(self):
-        result = self.bus.call_sync('org.gnome.Shell.Screenshot', '/org/gnome/Shell/Screenshot',
-            'org.gnome.Shell.Screenshot', 'SelectArea', None, None,
+        # GNOME refuses org.gnome.Shell.Screenshot.SelectArea to apps; the extension runs it.
+        result = self.bus.call_sync(self.owner, EXT_PATH, EXT_IFACE, 'SelectArea', None, None,
             Gio.DBusCallFlags.NONE, 120000, None).unpack()
         return dict(zip(('x', 'y', 'width', 'height'), result))
 

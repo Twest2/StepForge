@@ -734,16 +734,22 @@ class CaptureService {
       win.hide();
       await new Promise((r) => setTimeout(r, 350)); // let the compositor repaint
     }
-    const display = this.screen.getDisplayNearestPoint(this.screen.getCursorScreenPoint());
-    // Picked against the display's own DIP size, so the rect comes back in DIP.
-    const rect = await this.pickRegion(display, { width: display.bounds.width, height: display.bounds.height });
-    if (!rect || !this.session || !this.session.paused) {
+    const area = await this.pickArea();
+    if (!area || !this.session || !this.session.paused) {
       if (shown && !win.isDestroyed()) win.show();
       return false;
     }
-    this.session.area = { x: display.bounds.x + rect.x, y: display.bounds.y + rect.y, width: rect.width, height: rect.height };
+    this.session.area = area;
     this.togglePause(false);
     return true;
+  }
+
+  /** The area to record, in global DIP, or null when cancelled. */
+  async pickArea() {
+    const display = this.screen.getDisplayNearestPoint(this.screen.getCursorScreenPoint());
+    // Picked against the display's own DIP size, so the rect comes back in DIP.
+    const rect = await this.pickRegion(display, { width: display.bounds.width, height: display.bounds.height });
+    return rect && { x: display.bounds.x + rect.x, y: display.bounds.y + rect.y, width: rect.width, height: rect.height };
   }
 
   /**

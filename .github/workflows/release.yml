@@ -353,6 +353,7 @@ jobs:
   release:
     permissions:
       contents: write
+      pull-requests: read
     name: Publish GitHub Release
     needs:
       - build-windows
@@ -399,14 +400,30 @@ jobs:
             flags+=(--prerelease)
           fi
 
-          # Shown above the generated notes, for people who land here first.
+          # Shown above the release text, for people who land here first.
           store_note='**On Windows, [get StepForge from the Microsoft Store](https://apps.microsoft.com/detail/9NDH81CF1HGV).** Microsoft checks and signs every version, Windows installs it without warnings, and it updates itself. Only use the `.exe` below if your PC can'"'"'t use the Store.'$'\n\n''**On a Mac, install StepForge with [Homebrew](https://brew.sh):** `brew install --cask twest2/stepforge/stepforge`'
+
+          # The release text is the "## What's new" section of the merged release/<tag>
+          # pull request, up to the next "##" heading. Looked up by branch because
+          # main can gain commits after the merge. Forks can't supply it.
+          pr_body=$(gh pr list --state merged --base main --head "release/$TAG" \
+            --json body,isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not)) | .[0].body // ""')
+          notes=$(printf '%s\n' "$pr_body" | tr -d '\r' | awk '
+            /^##? / { found = tolower($0) ~ /^## what[^ ]* new *$/; next }
+            found && (seen || NF) { seen = 1; print }')
+
+          if [ -n "$notes" ]; then
+            body_flags=(--notes "$store_note"$'\n\n'"## What's new"$'\n\n'"$notes")
+          else
+            echo "::warning::No \"## What's new\" text in a merged release/$TAG pull request; using generated notes."
+            body_flags=(--notes "$store_note" --generate-notes)
+          fi
 
           gh release create "$TAG" \
             --title "StepForge $TAG" \
             --target "${{ github.sha }}" \
-            --notes "$store_note" \
-            --generate-notes \
+            "${body_flags[@]}" \
             "${flags[@]}"
 
       # GitHub Release uploads occasionally finish server-side even when the

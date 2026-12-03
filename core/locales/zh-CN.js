@@ -2490,4 +2490,9 @@
   "Create a personal access token with the api scope. The first publish makes a project, stepforge-guides: its GitLab Pages site is public, and its files and history are for you only. Each guide gets an unguessable link and comes down when its time is up.": "创建一个具有 api 范围的个人访问令牌。首次发布时会创建项目 stepforge-guides：其 GitLab Pages 站点是公开的，而文件和历史记录仅你可见。每篇指南都会获得一个无法猜测的链接，时间到期后自动下线。",
   "The page is removed from your {service} site and its link stops working within a few minutes. The guide stays in your library.": "该页面将从你的 {service} 站点中移除，其链接会在几分钟内失效。指南仍保留在你的库中。",
   "Anyone with the link can open a shared guide. Removing a guide takes it off the site, but someone may already have saved a copy.": "任何拥有链接的人都可以打开共享的指南。移除指南会将其从站点下线，但可能已有人保存了副本。",
+  "{minutes} min": "{minutes} 分钟",
+  "Estimated time: {time}": "预计用时：{time}",
+  "Estimated time": "预计用时",
+  "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "在你修改之前，录制时会自动填写此项，向上取整到 5 分钟。留空则不显示。",
+  "min": "分钟",
 });

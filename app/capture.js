@@ -658,9 +658,11 @@ class CaptureService {
     // recorder that serves click captures. Pausing stops it and discards
     // buffered frames, so a resume can never serve a pre-pause screen.
     if (wasPaused && !this.session.paused) {
+      this.session.recordingSince = Date.now();
       if (this.recordingControls) void this.recordingControls.start();
       this.armRecording();
     } else if (!wasPaused && this.session.paused) {
+      this.saveRecordedTime();
       this.warmingUp = false; // cancel any in-flight warmup
       this.stopFrameLoop();
       this.stopClickFrameBackend();
@@ -819,6 +821,7 @@ class CaptureService {
     this.stopClickFrameBackend();
     this.destroySessionTray();
     this.closeRecordingControls();
+    this.saveRecordedTime();
     const guideId = this.session && this.session.guideId;
     this.session = null;
     if (guideId) this.handOverRecording(guideId);
@@ -830,6 +833,26 @@ class CaptureService {
       this.showWindow();
     }
     this.notify('capture:state', this.state());
+  }
+
+  /**
+   * Add the time since recording last started to the guide, for its
+   * Estimated time. Paused time doesn't count; a session that was set up but
+   * never started adds nothing, since sessions start paused.
+   */
+  saveRecordedTime() {
+    const session = this.session;
+    if (!session?.recordingSince) return;
+    const seconds = Math.round((Date.now() - session.recordingSince) / 1000);
+    session.recordingSince = null;
+    if (!seconds) return;
+    try {
+      this.store.addRecordedTime(session.guideId, seconds);
+      // The open editor reloads on this, so the new time shows.
+      this.notify('capture:added', { guideId: session.guideId });
+    } catch (error) {
+      clog('saving the recording time failed:', error.message);
+    }
   }
 
   /**

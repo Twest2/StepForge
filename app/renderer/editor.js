@@ -1708,7 +1708,9 @@ class GuideEditor {
     this.stepListGuideId = this.guideId;
     let selectedItem = null;
     clearNode(this.dom.stepsList);
-    this.dom.stepCount.textContent = tn(this.steps.length, '{count} step', '{count} steps');
+    const minutes = this.guide?.metadata?.estimatedMinutes;
+    this.dom.stepCount.textContent = [tn(this.steps.length, '{count} step', '{count} steps'), minutes && t('{minutes} min', { minutes })]
+      .filter(Boolean).join(' · ');
     this.dom.selectStepsBtn.className = this.stepSelectMode ? 'primary' : '';
     this.dom.selectStepsBtn.setAttribute?.('aria-pressed', String(this.stepSelectMode));
     // Threads (see stepThreads) are hidden while selecting, so every step is listed for range selection.
@@ -4590,13 +4592,15 @@ class GuideEditor {
       },
       reviewDefaultDays: this.settings?.library?.reviewAfterDays,
       onSave: async ({ description: markdown, sharingEnabled, ...metadata }) => {
-        this.guide.metadata = metadata;
+        // Keep fields the dialog doesn't edit, like the recording time.
+        this.guide.metadata = { ...this.guide.metadata, ...metadata };
         // Unchanged text keeps the stored HTML, including anything Markdown can't express.
         if (markdown !== description) {
           this.guide.descriptionHtml = await api.guide.descriptionFromMarkdown({ markdown });
         }
         this.guide.cloud = { ...(this.guide.cloud || {}), sharingEnabled };
         await this.saveGuideEdits();
+        this.renderStepList(); // its Estimated time
         this.onToast(t('Guide information saved.'));
       },
       onCloudSnapshots: async () => {

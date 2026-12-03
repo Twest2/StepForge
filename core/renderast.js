@@ -244,6 +244,7 @@ function buildRenderAst(store, guideId, { globals = {}, now = new Date(), maxSte
         lastVerified: guide.metadata?.lastVerified || '',
         guideVersion: expand(guide.metadata?.guideVersion || ''),
         softwareVersion: expand(guide.metadata?.softwareVersion || ''),
+        estimatedMinutes: guide.metadata?.estimatedMinutes || 0,
         // Only for guides someone has verified, so other exports don't pick
         // up a review date nobody chose.
         reviewAgainOn: guide.metadata?.lastVerified ? reviewStatus(guide, reviewDays, now.getTime())?.dueDate || '' : '',

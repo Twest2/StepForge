@@ -217,6 +217,20 @@ class GuideStore {
     return this.saveGuide(guide, { touch: false });
   }
 
+  /**
+   * Add a recording's length to the guide and fill in its Estimated time: the
+   * total rounded up to the next 5 minutes (12 min → 15). A value the user
+   * set or emptied in Guide information is kept.
+   */
+  addRecordedTime(guideId, seconds) {
+    const guide = this.getGuide(guideId);
+    const { recordedSeconds, estimatedMinutes, estimateSetByUser } = guide.metadata;
+    const total = recordedSeconds + seconds;
+    guide.metadata = { ...guide.metadata, recordedSeconds: total,
+      estimatedMinutes: estimateSetByUser ? estimatedMinutes : Math.ceil(total / 300) * 5 };
+    return this.saveGuide(guide, { touch: false });
+  }
+
   /** Move a guide directory into trash (recoverable until purged). */
   deleteGuide(guideId) {
     const dir = this.guideDir(guideId);

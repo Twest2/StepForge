@@ -2490,4 +2490,9 @@
   "Create a personal access token with the api scope. The first publish makes a project, stepforge-guides: its GitLab Pages site is public, and its files and history are for you only. Each guide gets an unguessable link and comes down when its time is up.": "api スコープを持つ個人アクセストークンを作成してください。最初の公開でプロジェクト stepforge-guides が作成されます。GitLab Pages サイトは公開されますが、ファイルと履歴はあなただけが見られます。各ガイドには推測できないリンクが付き、期間が過ぎると削除されます。",
   "The page is removed from your {service} site and its link stops working within a few minutes. The guide stays in your library.": "ページは {service} サイトから削除され、数分以内にリンクが使えなくなります。ガイドはライブラリに残ります。",
   "Anyone with the link can open a shared guide. Removing a guide takes it off the site, but someone may already have saved a copy.": "リンクを知っている人は誰でも共有ガイドを開けます。ガイドを削除するとサイトから消えますが、すでに誰かがコピーを保存しているかもしれません。",
+  "{minutes} min": "{minutes}分",
+  "Estimated time: {time}": "所要時間の目安：{time}",
+  "Estimated time": "所要時間の目安",
+  "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "変更するまでは、録画すると5分単位で切り上げた値が自動で入ります。空欄にすると表示されません。",
+  "min": "分",
 });

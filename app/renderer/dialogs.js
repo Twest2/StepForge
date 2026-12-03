@@ -2236,6 +2236,12 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
     const authorInput = makeInput(values.author || '', 'text', { placeholder: t('e.g. Jane Doe') });
     const coAuthorsInput = makeInput(values.coAuthors || '', 'text', { placeholder: t('e.g. Alex Lee, Sam Patel') });
     const organizationInput = makeInput(values.organization || '', 'text', { placeholder: t('e.g. Acme Corp') });
+    const estimateInput = makeInput(values.estimatedMinutes > 0 ? String(values.estimatedMinutes) : '', 'number',
+      { min: 1, max: 100000, step: 1, style: { width: '90px' } });
+    const readEstimate = () => {
+      const minutes = Math.round(Number(estimateInput.value));
+      return estimateInput.value.trim() && minutes >= 1 ? Math.min(minutes, 100000) : null;
+    };
     const descriptionId = `guide-description-${++guideInfoDialogId}`;
     const descriptionHelpId = `${descriptionId}-help`;
     const descriptionInput = el('textarea', {
@@ -2250,6 +2256,7 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
       organization: organizationInput.value,
       guideVersion: guideVersionInput.value,
       softwareVersion: versionInput.value,
+      estimatedMinutes: estimateInput.value,
       lastVerified: verifiedInput.value,
       reviewAfterDays: readReviewDays(),
       description: descriptionInput.value,
@@ -2275,6 +2282,9 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
         labeledRow(t('Author'), authorInput),
         labeledRow(t('Co-authors'), coAuthorsInput),
         labeledRow(t('Organization'), organizationInput),
+        labeledRow(t('Estimated time'), el('div.row', {}, estimateInput, el('span', {}, t('min')))),
+        el('div.muted', { style: { marginTop: '-4px', marginBottom: '12px' } },
+          t('Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.')),
         el('div.form-row.stacked.guide-description', {},
           el('label', { htmlFor: descriptionId }, t('Description')),
           el('div.muted.guide-description-help', { id: descriptionHelpId },
@@ -2305,6 +2315,9 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
               organization: organizationInput.value.trim(),
               guideVersion: guideVersionInput.value.trim(),
               softwareVersion: versionInput.value.trim(),
+              estimatedMinutes: readEstimate(),
+              // Recording stops filling it in once the user changes it (store.addRecordedTime).
+              estimateSetByUser: values.estimateSetByUser === true || readEstimate() !== (values.estimatedMinutes || null),
               lastVerified: review.normalizeDateOnly(verifiedInput.value),
               reviewAfterDays: readReviewDays(),
               description: descriptionInput.value.trim(),

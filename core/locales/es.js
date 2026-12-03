@@ -2490,4 +2490,9 @@
   "Create a personal access token with the api scope. The first publish makes a project, stepforge-guides: its GitLab Pages site is public, and its files and history are for you only. Each guide gets an unguessable link and comes down when its time is up.": "Crea un token de acceso personal con el ámbito api. La primera publicación crea un proyecto, stepforge-guides: su sitio de GitLab Pages es público, y sus archivos e historial solo los ves tú. Cada guía recibe un enlace imposible de adivinar y se quita cuando se acaba su tiempo.",
   "The page is removed from your {service} site and its link stops working within a few minutes. The guide stays in your library.": "La página se quita de tu sitio de {service} y su enlace deja de funcionar en unos minutos. La guía se queda en tu biblioteca.",
   "Anyone with the link can open a shared guide. Removing a guide takes it off the site, but someone may already have saved a copy.": "Cualquiera con el enlace puede abrir una guía compartida. Quitar una guía la saca del sitio, pero puede que alguien ya haya guardado una copia.",
+  "{minutes} min": "{minutes} min",
+  "Estimated time: {time}": "Tiempo estimado: {time}",
+  "Estimated time": "Tiempo estimado",
+  "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "La grabación rellena este campo, redondeado hacia arriba a los siguientes 5 minutos, hasta que lo cambies. Déjalo vacío para no mostrarlo.",
+  "min": "min",
 });

@@ -29,7 +29,7 @@ test('Windows packaging uses an assisted NSIS installer', (t) => {
   assert.equal(config.nsis.createDesktopShortcut, true);
   assert.equal(config.nsis.createStartMenuShortcut, true);
   assert.equal(config.nsis.shortcutName, 'StepForge');
-  assert.equal(config.buildVersion, '0.3.2.1');
+  assert.equal(config.buildVersion, BUILD_VERSION);
   assert.equal(config.nsis.artifactName, '${productName} Setup ${buildVersion}.${ext}');
   assert.equal(config.nsis.include, 'build/installer.nsh');
   assert.equal(config.asar, true);

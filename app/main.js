@@ -78,10 +78,6 @@ const PACKAGE_JSON = require(path.join(__dirname, '..', 'package.json'));
 // Linux packages launch the bundled Electron against /opt/stepforge, so
 // app.isPackaged is false there too. Only a source checkout is a dev build.
 const devBuild = !app.isPackaged && fs.existsSync(path.join(__dirname, '..', '.git'));
-// What About shows for `npm start` from a source checkout. package.json keeps
-// the real version: the release workflow stamps it and the packaging scripts
-// and the update check read it.
-const DEV_VERSION = '0.0.0-dev';
 
 const APP_ID = 'com.stepforge.app';
 
@@ -2249,8 +2245,8 @@ function setupIpc() {
     return { ok: true };
   }, { validate: (a) => c.string(a.url, 2048) });
   h('app:info', () => ({
-    version: devBuild ? DEV_VERSION : app.getVersion(),
-    buildVersion: devBuild ? DEV_VERSION : PACKAGE_JSON.buildVersion || app.getVersion(),
+    version: app.getVersion(),
+    buildVersion: PACKAGE_JSON.buildVersion || app.getVersion(),
     devBuild,
     dataDir: store.root,
     platform: process.platform,

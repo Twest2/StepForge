@@ -6,21 +6,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-// `npm start` from a source checkout shows 0.0.0-dev in About, so a dev run is
-// never mistaken for a release. Releases keep the version stamped into
-// package.json, and the update check still compares against it.
-test('About shows 0.0.0-dev only for a source checkout', () => {
-  const main = read('app/main.js');
-  assert.match(main, /const DEV_VERSION = '0\.0\.0-dev';/);
-  assert.match(main, /version: devBuild \? DEV_VERSION : app\.getVersion\(\),/);
-  assert.match(main, /buildVersion: devBuild \? DEV_VERSION : PACKAGE_JSON\.buildVersion \|\| app\.getVersion\(\),/);
-  assert.match(main, /currentVersion: PACKAGE_JSON\.buildVersion \|\| app\.getVersion\(\),/);
+// The committed version is a placeholder, so `npm start` and local builds show
+// 0.0.0. Each release job stamps the real version (scripts/stamp-version.js)
+// before it builds anything; the stamp is never committed back.
+test('package.json and package-lock.json carry the 0.0.0 dev placeholder', () => {
+  const pkg = JSON.parse(read('package.json'));
+  const lock = JSON.parse(read('package-lock.json'));
+  assert.equal(pkg.version, '0.0.0');
+  assert.equal(pkg.buildVersion, '0.0.0');
+  assert.equal(lock.version, '0.0.0');
+  assert.equal(lock.packages[''].version, '0.0.0');
 });
 
-test('package.json keeps a real version for the release workflow to stamp', () => {
-  const pkg = JSON.parse(read('package.json'));
-  assert.notEqual(pkg.version, '0.0.0');
-  assert.match(pkg.buildVersion, /^\d+\.\d+\.\d+(\.\d+)?$/);
+test('every release job that builds stamps the version before packaging', () => {
+  const release = read('.github/workflows/release.yml').replace(/\r\n/g, '\n');
+  const packaging = [...release.matchAll(/npm run package:/g)].map((m) => m.index);
+  assert.ok(packaging.length > 0);
+  for (const at of packaging) {
+    const job = release.lastIndexOf('\n  build-', at);
+    const stamp = release.indexOf('node scripts/stamp-version.js', job);
+    assert.ok(job > 0 && stamp > job && stamp < at, `missing stamp-version before ${release.slice(at, at + 40)}`);
+  }
 });

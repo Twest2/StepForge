@@ -188,6 +188,19 @@ test('a click frame asks for the pointer on the click; a region frame asks for n
   assert.equal(requests[1].pointer ?? null, null, 'no pointer is drawn on a region');
 });
 
+test('Hide cursor asks for no pointer on a click frame', async () => {
+  const { service, backend } = fixture();
+  const settings = service.settings.get;
+  service.settings.get = (key) => (key === 'capture.hideCursor' ? true : settings(key));
+  const requests = [];
+  const frameForClick = backend.frameForClick;
+  backend.frameForClick = async (options) => { requests.push(options); return frameForClick(options); };
+  service.onGnomeClick({ x: -800, y: 450, at: 1000, button: 1 });
+  await service.clickQueue;
+  assert.deepEqual(requests[0].clickPos, { x: -800, y: 450 }, 'the click still picks the monitor');
+  assert.equal(requests[0].pointer, null);
+});
+
 test('Estimated time counts from when recording is armed, not from the screen-sharing dialog', async () => {
   const added = [];
   let share;

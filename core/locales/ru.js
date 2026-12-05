@@ -1123,6 +1123,8 @@
   'Draw a marker where you clicked.': 'Рисовать метку в месте щелчка.',
   'Capture outside clicks': 'Записывать щелчки вне приложения',
   'Record clicks in other apps while a capture session is running.': 'Записывать щелчки в других приложениях во время сеанса записи.',
+  'Hide cursor': 'Скрывать курсор',
+  'Leave the mouse pointer out of screenshots.': 'Не показывать указатель мыши на снимках экрана.',
   'When clicks can’t be detected': 'Если щелчки не определяются',
   'Capture with': 'Записывать с помощью',
   'Some desktops don’t report clicks. Choose how steps are captured instead.': 'Некоторые рабочие столы не сообщают о щелчках. Выберите, как в этом случае записывать шаги.',

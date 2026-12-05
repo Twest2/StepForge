@@ -210,7 +210,8 @@ class GnomeCaptureService extends CaptureService {
 
   async frameForClick(point, at, mode = 'fullscreen', windowRect = null) {
     if (!this.streamBackend?.isActive()) throw new Error(t('Screen sharing is not ready.'));
-    const frame = await this.streamBackend.frameForClick({ clickPos: point, pointer: point, clickAt: at,
+    const pointer = this.settings.get('capture.hideCursor') ? null : point;
+    const frame = await this.streamBackend.frameForClick({ clickPos: point, pointer, clickAt: at,
       strict: this.strictClickFrames(), leadMs: Number(this.settings.get('capture.clickLeadMs')) || 0 });
     if (mode === 'window') {
       if (!windowRect) throw new Error(t('GNOME did not identify the active window.'));
@@ -234,7 +235,8 @@ class GnomeCaptureService extends CaptureService {
         && candidate.x >= b.x && candidate.x < b.x + b.width
         && candidate.y >= b.y && candidate.y < b.y + b.height);
       const shared = isShared ? candidate : null;
-      const frame = await backend.frameForClick({ clickPos: shared, pointer: shared, strict: false });
+      const pointer = this.settings.get('capture.hideCursor') ? null : shared;
+      const frame = await backend.frameForClick({ clickPos: shared, pointer, strict: false });
       const output = mode === 'window' && context.window ? this.cropFrame(frame, context.window, mode) : frame;
       return { image: nativeImage.createFromBuffer(output.png), display: output.display, cursor: null };
     });

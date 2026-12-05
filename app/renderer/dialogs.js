@@ -832,6 +832,7 @@ function showSettingsDialog({
     const codeTheme = makeSelect(CODE_THEME_CHOICES.some((t) => t.value === settings.exports?.codeTheme) ? settings.exports.codeTheme : 'atom-one-dark',
       CODE_THEME_CHOICES);
     const captureOutside = el('input', { type: 'checkbox', checked: Boolean(settings.capture?.captureOutsideClicks) });
+    const hideCursor = el('input', { type: 'checkbox', checked: Boolean(settings.capture?.hideCursor) });
     const fallbackTrigger = makeSelect(settings.capture?.fallbackTrigger === 'interval' ? 'interval' : 'hotkey', [
       { value: 'hotkey', label: t('Hotkey') },
       { value: 'interval', label: t('Timed interval') },
@@ -1194,7 +1195,8 @@ function showSettingsDialog({
           settingRow(t('Default mode'), t('Record the whole screen, the active window, or a region you drag when recording starts. Only clicks inside the region are recorded.'), captureMode),
           settingRow(t('Delay'), t('Milliseconds to wait before each screenshot.'), delayMs),
           settingRow(t('Click marker'), t('Draw a marker where you clicked.'), makeSwitch(clickMarker, t('Click marker'))),
-          settingRow(t('Capture outside clicks'), t('Record clicks in other apps while a capture session is running.'), makeSwitch(captureOutside, t('Capture outside clicks')))),
+          settingRow(t('Capture outside clicks'), t('Record clicks in other apps while a capture session is running.'), makeSwitch(captureOutside, t('Capture outside clicks'))),
+          settingRow(t('Hide cursor'), t('Leave the mouse pointer out of screenshots.'), makeSwitch(hideCursor, t('Hide cursor')))),
         settingsCard(t('Image compression'),
           settingRow(t('Compression'), t('Applies to new screenshots and imports. Existing guide images are unchanged.'), imageCompression),
           imageQualityRow),
@@ -1344,6 +1346,7 @@ function showSettingsDialog({
       [captureHotkey, 'capture.hotkeyCapture', trimmed],
       [pauseHotkey, 'capture.hotkeyPauseResume', trimmed],
       [captureOutside, 'capture.captureOutsideClicks', checked],
+      [hideCursor, 'capture.hideCursor', checked],
       [focusedDefault, 'editor.focusedViewDefaultForNewSteps', checked],
       [returnToSelect, 'editor.returnToSelect', checked],
       [openFolder, 'exports.openFolderAfterExport', checked],

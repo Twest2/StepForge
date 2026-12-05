@@ -1123,6 +1123,8 @@
   'Draw a marker where you clicked.': 'Dessiner un marqueur à l’endroit du clic.',
   'Capture outside clicks': 'Capturer les clics extérieurs',
   'Record clicks in other apps while a capture session is running.': 'Enregistrer les clics dans d’autres applications pendant une session de capture.',
+  'Hide cursor': 'Masquer le curseur',
+  'Leave the mouse pointer out of screenshots.': 'Exclure le pointeur de la souris des captures d’écran.',
   'When clicks can’t be detected': 'Quand les clics ne peuvent pas être détectés',
   'Capture with': 'Capturer avec',
   'Some desktops don’t report clicks. Choose how steps are captured instead.': 'Certains bureaux ne signalent pas les clics. Choisissez comment capturer les étapes dans ce cas.',

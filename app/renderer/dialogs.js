@@ -1372,6 +1372,13 @@ function showSettingsDialog({
       [agentsBranding, 'ai.agents.branding', checked],
     ]) bind(input, keyPath, read);
 
+    // Turning Hide cursor off also turns the click marker off; nothing else links them.
+    hideCursor.addEventListener('change', () => {
+      if (hideCursor.checked || !clickMarker.checked) return;
+      clickMarker.checked = false;
+      clickMarker.dispatchEvent(new Event('change'));
+    });
+
     imageCompression.addEventListener('change', () => {
       const choice = imageCompression.value;
       void enqueueChange(() => writeSetting('images', {

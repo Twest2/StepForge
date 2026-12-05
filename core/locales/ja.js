@@ -1123,6 +1123,8 @@
   'Draw a marker where you clicked.': 'クリックした場所にマーカーを描きます。',
   'Capture outside clicks': '外部のクリックをキャプチャ',
   'Record clicks in other apps while a capture session is running.': 'キャプチャセッション中に他のアプリでのクリックを記録します。',
+  'Hide cursor': 'カーソルを非表示',
+  'Leave the mouse pointer out of screenshots.': 'スクリーンショットにマウスポインターを含めません。',
   'When clicks can’t be detected': 'クリックを検出できない場合',
   'Capture with': 'キャプチャ方法',
   'Some desktops don’t report clicks. Choose how steps are captured instead.': '一部のデスクトップはクリックを通知しません。その場合のステップのキャプチャ方法を選んでください。',

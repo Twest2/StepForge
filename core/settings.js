@@ -47,6 +47,7 @@ const DEFAULT_SETTINGS = {
     hotkeyCapture: 'CommandOrControl+Shift+1',
     hotkeyPauseResume: 'CommandOrControl+Shift+2',
     captureOutsideClicks: true,
+    hideCursor: false, // Leave the mouse pointer out of screenshots.
     confirmSimpleCapture: false,
     recordingReminder: true, // "Before recording starts" tip; its "Don’t show this again" turns it off.
     // Fallback trigger when click capture is unavailable: keep the old timer

@@ -1123,6 +1123,8 @@
   'Draw a marker where you clicked.': '在单击位置绘制标记。',
   'Capture outside clicks': '捕获外部单击',
   'Record clicks in other apps while a capture session is running.': '在捕获会话期间记录其他应用中的单击。',
+  'Hide cursor': '隐藏光标',
+  'Leave the mouse pointer out of screenshots.': '截图中不显示鼠标指针。',
   'When clicks can’t be detected': '无法检测单击时',
   'Capture with': '捕获方式',
   'Some desktops don’t report clicks. Choose how steps are captured instead.': '某些桌面环境不会报告单击。请选择改用哪种方式捕获步骤。',

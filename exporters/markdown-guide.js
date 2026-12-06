@@ -329,10 +329,15 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
       } else if (block.kind === 'table') {
         if (!block.rows || !block.rows.length) continue;
         const width = Math.max(...block.rows.map((r) => r.length));
-        const pad = (r) => { const c = [...r]; while (c.length < width) c.push(''); return c; };
-        lines.push(`| ${pad(block.rows[0]).join(' | ')} |`);
+        const tableRow = (row) => {
+          // A pipe within a cell needs an escape so readers don't split the row.
+          const cells = row.map((cell) => cell.replace(/(?<!\\)\|/g, '\\|'));
+          while (cells.length < width) cells.push('');
+          return `| ${cells.join(' | ')} |`;
+        };
+        lines.push(tableRow(block.rows[0]));
         lines.push(`|${' --- |'.repeat(width)}`);
-        for (const row of block.rows.slice(1)) lines.push(`| ${pad(row).join(' | ')} |`);
+        for (const row of block.rows.slice(1)) lines.push(tableRow(row));
         lines.push('');
       }
     }

@@ -4,10 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const MarkdownIt = require('markdown-it');
 
 const { buildRenderAst, renderStepImage } = require('../../core/renderast');
 const { exportJson } = require('../../exporters/json');
-const { exportMarkdown } = require('../../exporters/markdown');
+const { exportMarkdown, TARGETS } = require('../../exporters/markdown');
 const { exportWikiJs } = require('../../exporters/wikijs');
 const { exportHtmlSimple, exportHtmlRich } = require('../../exporters/html');
 const { exportConfluence } = require('../../exporters/confluence');
@@ -543,6 +544,33 @@ test('Markdown keeps code exactly: backtick fences and blank lines inside code s
   // Both the code block and the description's code are fenced with four backticks, the inside unchanged.
   const fenced = [...md.matchAll(/^````[a-z]*\n([\s\S]*?)\n````$/gm)].map((m) => m[1]);
   assert.deepEqual(fenced, [code, code]);
+});
+
+test('Markdown keeps pipes inside table cells across export targets', (t) => {
+  const root = makeTmpDir('expmdtable');
+  t.after(() => rmrf(root));
+  const { store, guide, s2 } = buildFixtureGuide(path.join(root, 'data'));
+  const step = store.getStep(guide.guideId, s2.stepId);
+  step.tableBlocks[0].rows = [
+    ['Command | filter', 'Purpose'],
+    ['cat app.log | grep ERROR', 'Show errors'],
+    ['A \\| B', 'Already escaped'],
+  ];
+  store.saveStep(guide.guideId, step);
+  const ast = buildRenderAst(store, guide.guideId);
+  const parser = new MarkdownIt().enable('table');
+
+  for (const target of [...TARGETS, 'wikijs']) {
+    const exporter = target === 'wikijs' ? exportWikiJs : exportMarkdown;
+    const { file } = exporter(ast, path.join(root, target), { target, includeImages: false });
+    const html = parser.render(fs.readFileSync(file, 'utf8'));
+    const cells = [...html.matchAll(/<t[hd]>(.*?)<\/t[hd]>/g)].map((match) => match[1]);
+    assert.deepEqual(cells, [
+      'Command | filter', 'Purpose',
+      'cat app.log | grep ERROR', 'Show errors',
+      'A | B', 'Already escaped',
+    ], target);
+  }
 });
 
 test('preview mode limits the AST to the first N steps', (t) => {

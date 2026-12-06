@@ -54,6 +54,9 @@ Standard Markdown, Azure DevOps and Wiki.js show screenshots at most 800
 pixels wide. Change **Maximum screenshot width**, or set it to 0 for full
 size.
 
+You can type a pipe character (`|`) directly in a table block cell. StepForge
+escapes it in the export so it stays in that cell.
+
 ### PowerPoint
 
 Each step gets a slide with its number, title, text, callouts and code, laid

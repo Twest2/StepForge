@@ -36,6 +36,6 @@ test('stable releases publish the Chocolatey package to ProGet from the Windows 
   assert.match(job, /choco pack packaging\/windows\/chocolatey\/stepforge\.nuspec --version \$version/);
   assert.match(job, /PROGET_CHOCO_FEED: \$\{\{ vars\.PROGET_CHOCO_FEED \|\| 'stepforge-choco' \}\}/);
   assert.match(job, /choco push .*--source "\$base\/nuget\/\$env:PROGET_CHOCO_FEED\/"/);
-  // Installer names come from package-windows.js: "StepForge.v<buildVersion>.windows-x64.exe".
-  assert.match(read('scripts/package-windows.js'), /artifactName: '\$\{productName\}\.v\$\{buildVersion\}\.windows-x64\.\$\{ext\}'/);
+  // Installer names come from package-windows.js: "StepForge.v<buildVersion>.exe".
+  assert.match(read('scripts/package-windows.js'), /artifactName: '\$\{productName\}\.v\$\{buildVersion\}\.\$\{ext\}'/);
 });

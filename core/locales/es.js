@@ -1654,6 +1654,7 @@
   'Substep of {step}': 'Subpaso de {step}',
   'After {step}': 'Después de {step}',
   'Template “{name}” saved.': 'Plantilla «{name}» guardada.',
+  'A template named “{name}” already exists.': 'Ya existe una plantilla llamada «{name}».',
   'Exported {format}.': 'Exportado a {format}.',
   'This guide is stored locally and is not linked to a shared archive.': 'Esta guía se guarda localmente y no está vinculada a un archivo compartido.',
   'This step’s changes could not be saved, so nothing was replaced.': 'No se pudieron guardar los cambios de este paso, así que no se reemplazó nada.',

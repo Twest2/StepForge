@@ -1992,6 +1992,10 @@ function showTemplateManager({ format, names = [], onRename, onDuplicate, onDele
               onClick: async () => {
                 const next = await promptText({ title: t('Rename template'), label: t('Name'), value: name });
                 if (next && next.trim() && next.trim() !== name) {
+                  if (list.some((n) => n !== name && n.toLowerCase() === next.trim().toLowerCase())) {
+                    toast(t('A template named “{name}” already exists.', { name: next.trim() }), { error: true });
+                    return;
+                  }
                   list = await onRename(name, next.trim());
                   renderRows();
                 }

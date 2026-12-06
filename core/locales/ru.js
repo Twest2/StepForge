@@ -1654,6 +1654,7 @@
   'Substep of {step}': 'Подшаг шага {step}',
   'After {step}': 'После {step}',
   'Template “{name}” saved.': 'Шаблон «{name}» сохранён.',
+  'A template named “{name}” already exists.': 'Шаблон с именем «{name}» уже существует.',
   'Exported {format}.': 'Экспортировано в {format}.',
   'This guide is stored locally and is not linked to a shared archive.': 'Это руководство хранится локально и не связано с общим архивом.',
   'This step’s changes could not be saved, so nothing was replaced.': 'Не удалось сохранить изменения этого шага, поэтому ничего не заменено.',

@@ -530,6 +530,21 @@ test('htmlToMarkdown converts the sanitizer-allowed tag set', () => {
   assert.ok(lines.includes('[link](https://x.example) & entity'));
 });
 
+test('Markdown keeps code exactly: backtick fences and blank lines inside code survive', (t) => {
+  const root = makeTmpDir('expmdcode');
+  t.after(() => rmrf(root));
+  const { store, guide, s2 } = buildFixtureGuide(path.join(root, 'data'));
+  const code = 'Write:\n```\nnpm ci\n```\n\n\ndef b():\n    pass';
+  const step = store.getStep(guide.guideId, s2.stepId);
+  step.codeBlocks = [{ id: 'c', language: 'text', code }];
+  step.descriptionHtml = `<pre><code>${code}</code></pre>`;
+  store.saveStep(guide.guideId, step);
+  const md = fs.readFileSync(exportMarkdown(buildRenderAst(store, guide.guideId), path.join(root, 'out')).file, 'utf8');
+  // Both the code block and the description's code are fenced with four backticks, the inside unchanged.
+  const fenced = [...md.matchAll(/^````[a-z]*\n([\s\S]*?)\n````$/gm)].map((m) => m[1]);
+  assert.deepEqual(fenced, [code, code]);
+});
+
 test('preview mode limits the AST to the first N steps', (t) => {
   const root = makeTmpDir('preview');
   t.after(() => rmrf(root));

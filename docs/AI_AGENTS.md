@@ -19,8 +19,8 @@ This file has two audiences, both agents:
    human docs you should link.
 
 If you are a **coding agent changing StepForge's source**, this is the wrong
-file. Read [`AGENTS.md`](../AGENTS.md) at the repository root, then
-[`ARCHITECTURE.md`](ARCHITECTURE.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+file. Read [`ARCHITECTURE.md`](ARCHITECTURE.md) and
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Facts here were taken from the source (`core/agent-tools.js`,
 `core/agent-brand-tools.js`, `app/mcp.js`, `app/boot.js`, `app/main.js`,

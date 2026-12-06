@@ -12,7 +12,31 @@ function htmlToMarkdown(html) {
   return decodeEntities(tidy(convert(String(html)))).trim();
 }
 
-const tidy = (md) => md.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+const tidy = (md) => collapseBlankLines(md.replace(/[ \t]+\n/g, '\n'));
+
+/** A fenced code block whose fence is longer than any backtick run in the code, so the code can't close it. */
+function codeFence(code, language = '') {
+  const fence = '`'.repeat(Math.max(3, ...[...String(code).matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  return `${fence}${language}\n${code}\n${fence}`;
+}
+
+/** Runs of blank lines become one, except inside fenced code, which keeps its exact lines. */
+function collapseBlankLines(md) {
+  let fence = null;
+  let blank = false;
+  return md.split('\n').filter((line) => {
+    const marker = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length) fence = null;
+      blank = false;
+      return true;
+    }
+    if (marker) fence = marker[1];
+    const keep = !(blank && line === '');
+    blank = line === '';
+    return keep;
+  }).join('\n');
+}
 
 // Innermost first, so nested quotes and lists keep their structure.
 const INNER_QUOTE = /<blockquote>((?:(?!<\/?blockquote>)[\s\S])*?)<\/blockquote>/i;
@@ -34,8 +58,8 @@ function convert(html) {
   }
 
   out = out
-    .replace(/<pre>\s*<code[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/gi, '\n```\n$1\n```\n')
-    .replace(/<pre>([\s\S]*?)<\/pre>/gi, '\n```\n$1\n```\n')
+    .replace(/<pre>\s*<code[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/gi, (m, code) => `\n${codeFence(code)}\n`)
+    .replace(/<pre>([\s\S]*?)<\/pre>/gi, (m, code) => `\n${codeFence(code)}\n`)
     .replace(/<h1>([\s\S]*?)<\/h1>/gi, '\n# $1\n')
     .replace(/<h2>([\s\S]*?)<\/h2>/gi, '\n## $1\n')
     .replace(/<h3>([\s\S]*?)<\/h3>/gi, '\n### $1\n')
@@ -104,4 +128,4 @@ function stripTags(html) {
   return String(html).replace(/<[^>]+>/g, '');
 }
 
-module.exports = { htmlToMarkdown };
+module.exports = { htmlToMarkdown, codeFence, collapseBlankLines };

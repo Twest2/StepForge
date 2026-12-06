@@ -86,3 +86,20 @@ test('the rules workflow never checks out or runs pull request code', () => {
   assert.match(workflow, /persist-credentials: false/);
   assert.doesNotMatch(workflow, /npm (ci|install|run)|node /, 'nothing from the pull request is installed or run');
 });
+
+// pr-policy.yml runs on pull_request_target, so it and the script it loads hold
+// a write token even on pull requests from forks. The repo's Actions policy
+// allows that trigger for this workflow only. Pinned so no edit lands unreviewed.
+const PINNED = {
+  '.github/workflows/pr-policy.yml': '97ae35fddda770bec630bbb2a3c3b61c43eb115f232fa4831dd2c90632cb16e9',
+  'scripts/pr-policy.js': 'c90addff61886337e0c7e03d46eb074b926e8a27a3470ce2f8838ab3db117e75',
+};
+
+test('the pull_request_target workflow and its rules are unchanged', () => {
+  for (const [file, pinned] of Object.entries(PINNED)) {
+    const text = fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\r\n/g, '\n');
+    const actual = require('node:crypto').createHash('sha256').update(text).digest('hex');
+    assert.equal(actual, pinned, `${file} changed. It runs with a write token on every pull request, including from forks. `
+      + 'Check it never checks out, installs or runs pull request code, then set its hash in tests/unit/pr-policy.test.js to the actual value above.');
+  }
+});

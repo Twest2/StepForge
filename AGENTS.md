@@ -229,3 +229,51 @@ Command Line Tools) once.
 - Update user-facing docs (`README.md`, `docs/*.md`) when behavior users
   will notice changes. Update `docs/PRIVACY.md` / `docs/SECURITY.md` for
   anything that touches the network or stored data.
+
+## Screenshots for UI changes
+
+Every PR that changes the UI shows screenshots of it in the **Screenshots or
+recordings** section of the PR description.
+
+1. Take them with the app's screenshot hook. It starts StepForge, runs
+   `STEPFORGE_SCREENSHOT_JS` in the window, saves a PNG and quits.
+   `XDG_CONFIG_HOME` and `STEPFORGE_DATA_DIR` keep it apart from the user's
+   own StepForge, which may be running (the app is single-instance).
+
+   ```bash
+   shots="$(mktemp -d)"
+   node scripts/make-sample-guide.js --root "$shots"
+   XDG_CONFIG_HOME="$shots/config" STEPFORGE_DATA_DIR="$shots/sample-data" \
+   STEPFORGE_SCREENSHOT="$shots/editor.png" \
+   STEPFORGE_SCREENSHOT_JS="void stepforgeApp.openGuide('guide-sample-reset-password')" \
+   node scripts/start-electron.js
+   ```
+
+   - `window.stepforgeApp` is the app object in `app/renderer/app.js`. Use its
+     methods to reach the screen you changed, for example
+     `void stepforgeApp.openSettings('capture')`.
+   - Start the JS with `void` when it opens a dialog. Otherwise the hook waits
+     for the dialog's promise and never takes the screenshot.
+   - If Electron aborts about `chrome-sandbox` in a fresh checkout, add
+     `ELECTRON_DISABLE_SANDBOX=1`.
+
+   Look at each PNG before using it.
+
+2. Open the PR first to get its number, then host the images on an orphan
+   branch `pr-assets/<PR number>` that holds only the PNGs. Push it to the
+   repo you opened the PR from (your fork, if you don't have write access).
+
+   ```bash
+   repo="$(git remote get-url origin)"
+   git init -q "$shots/assets" && cp "$shots"/*.png "$shots/assets/"
+   git -C "$shots/assets" add . && git -C "$shots/assets" commit -qm "Screenshots for #<PR number>"
+   git -C "$shots/assets" push -q "$repo" HEAD:pr-assets/<PR number>
+   git -C "$shots/assets" rev-parse HEAD    # the commit for the links
+   ```
+
+3. Link each image in the PR description by commit, so the link keeps working:
+   `![Editor](https://raw.githubusercontent.com/<owner>/StepForge/<commit>/editor.png)`
+
+   If `gh pr edit` fails with a "Projects (classic)" error, update the
+   description with
+   `gh api -X PATCH repos/<owner>/StepForge/pulls/<N> -F body=@<file>`.

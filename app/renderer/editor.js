@@ -1476,8 +1476,7 @@ class GuideEditor {
       } else if (kind === 'table') {
         const grid = card.querySelector('textarea[data-block-field="rows"]');
         if (grid) {
-          block.rows = grid.value.split('\n').filter((line) => line.trim() !== '')
-            .map((line) => line.split('|').map((cell) => cell.trim()));
+          block.rows = StepForgeTableText.tableRowsFromText(grid.value);
         }
       }
     }
@@ -1640,10 +1639,9 @@ class GuideEditor {
       } else if (kind === 'table') {
         const grid = el('textarea', { rows: 3, placeholder: t('One row per line, cells separated by |'), spellcheck: false, 'aria-label': t('Table rows') });
         grid.dataset.blockField = 'rows';
-        grid.value = (block.rows || []).map((r) => r.join(' | ')).join('\n');
+        grid.value = StepForgeTableText.tableRowsToText(block.rows);
         grid.addEventListener('input', () => {
-          block.rows = grid.value.split('\n').filter((l) => l.trim() !== '')
-            .map((line) => line.split('|').map((c) => c.trim()));
+          block.rows = StepForgeTableText.tableRowsFromText(grid.value);
           save();
         });
         card.append(

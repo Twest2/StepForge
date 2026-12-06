@@ -13,6 +13,7 @@ const { exportWikiJs } = require('../../exporters/wikijs');
 const { exportHtmlSimple, exportHtmlRich } = require('../../exporters/html');
 const { exportConfluence } = require('../../exporters/confluence');
 const { htmlToMarkdown } = require('../../exporters/htmlmd');
+const { tableRowsFromText, tableRowsToText } = require('../../core/table-text');
 const { stepContentGroups } = require('../../exporters/common');
 const { decodePng } = require('../../core/png');
 const { unzipSync } = require('../../core/zip');
@@ -554,7 +555,7 @@ test('Markdown keeps pipes inside table cells across export targets', (t) => {
   step.tableBlocks[0].rows = [
     ['Command | filter', 'Purpose'],
     ['cat app.log | grep ERROR', 'Show errors'],
-    ['A \\| B', 'Already escaped'],
+    ['A \\| B', 'C:\\Temp\\|x'],
   ];
   store.saveStep(guide.guideId, step);
   const ast = buildRenderAst(store, guide.guideId);
@@ -568,9 +569,15 @@ test('Markdown keeps pipes inside table cells across export targets', (t) => {
     assert.deepEqual(cells, [
       'Command | filter', 'Purpose',
       'cat app.log | grep ERROR', 'Show errors',
-      'A | B', 'Already escaped',
+      'A \\| B', 'C:\\Temp\\|x',
     ], target);
   }
+});
+
+test('table text: `|` separates cells, `\\|` is a pipe inside a cell, and rows round-trip', () => {
+  const rows = [['Command | filter', 'Purpose'], ['cat app.log | grep ERROR', 'C:\\Temp\\'], ['', 'x']];
+  assert.deepEqual(tableRowsFromText(tableRowsToText(rows)), rows);
+  assert.deepEqual(tableRowsFromText('a | b\n\n c\\|d | e '), [['a', 'b'], ['c|d', 'e']]);
 });
 
 test('preview mode limits the AST to the first N steps', (t) => {

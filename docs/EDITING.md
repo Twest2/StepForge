@@ -62,6 +62,9 @@ exports keep your Markdown exactly as written.
 Each block can go before or after the title, the description or the
 screenshot.
 
+In a table, type one row per line with `|` between cells. To put a pipe
+inside a cell, type `\|`.
+
 ### Guide information
 
 **More → Guide information** sets the author, a version such as `1.1`, and a

@@ -330,8 +330,9 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
         if (!block.rows || !block.rows.length) continue;
         const width = Math.max(...block.rows.map((r) => r.length));
         const tableRow = (row) => {
-          // A pipe within a cell needs an escape so readers don't split the row.
-          const cells = row.map((cell) => cell.replace(/(?<!\\)\|/g, '\\|'));
+          // Cells are literal text. Escape each pipe so it doesn't split the row, and
+          // double any backslashes before it so they still show.
+          const cells = row.map((cell) => cell.replace(/(\\*)\|/g, (m, slashes) => `${slashes}${slashes}\\|`));
           while (cells.length < width) cells.push('');
           return `| ${cells.join(' | ')} |`;
         };

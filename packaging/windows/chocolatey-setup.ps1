@@ -292,7 +292,7 @@ function Register-StepForge {
   # was skipped, so remove the ~100 MB copy here.
   try {
     $tools = Join-Path (Split-Path -Parent (Split-Path -Parent $choco)) "lib\$PackageId\tools"
-    Get-ChildItem -LiteralPath $tools -Filter 'StepForge Setup *.exe' -ErrorAction SilentlyContinue |
+    Get-ChildItem -LiteralPath $tools -Filter 'StepForge.v*.exe' -ErrorAction SilentlyContinue |
       Remove-Item -Force -ErrorAction SilentlyContinue
   } catch {
     Write-Log "Could not remove the package's copy of the installer: $($_.Exception.Message)"

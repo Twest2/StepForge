@@ -30,7 +30,7 @@ function findInstallerExe(dir) {
 }
 
 // The Chocolatey package version release.yml publishes for an installer built
-// from this build version: the numbers in "StepForge Setup <version>.exe".
+// from this build version: the numbers in "StepForge.v<version>.windows-x64.exe".
 // Null when release.yml would reject the name.
 function chocolateyPackageVersion(buildVersion) {
   const version = String(buildVersion || '');
@@ -65,7 +65,7 @@ function createWindowsInstallerConfig(outputDir) {
       createDesktopShortcut: true,
       createStartMenuShortcut: true,
       shortcutName: 'StepForge',
-      artifactName: '${productName} Setup ${buildVersion}.${ext}',
+      artifactName: '${productName}.v${buildVersion}.windows-x64.${ext}',
       include: 'build/installer.nsh',
     },
   };

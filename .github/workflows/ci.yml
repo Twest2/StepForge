@@ -42,7 +42,7 @@ jobs:
           $packageRoot = Join-Path $env:RUNNER_TEMP 'chocolatey-smoke'
           Copy-Item packaging/windows/chocolatey $packageRoot -Recurse
           # A fixture verifies packing and payload inclusion without installing anything.
-          $installerName = 'StepForge Setup 0.0.0.1.exe'
+          $installerName = 'StepForge.v0.0.0.1.windows-x64.exe'
           Set-Content (Join-Path $packageRoot "tools/$installerName") 'packaging smoke test'
           choco pack "$packageRoot/stepforge.nuspec" --version 0.0.0.1 --outputdirectory $packageRoot
           if ($LASTEXITCODE -ne 0) { throw 'Chocolatey packaging failed' }

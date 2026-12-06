@@ -22,14 +22,14 @@ if [ "$(uname -s)" != Darwin ]; then
   exit 0
 fi
 shopt -s nullglob
-dmgs=(releases/StepForge-*-mac-*.dmg)
+dmgs=(releases/StepForge.v*.mac-*.dmg)
 if [ "${#dmgs[@]}" -eq 0 ] && [ "${CI:-}" != true ]; then
   echo 'macOS checks SKIPPED: run npm run package:macos first'
   exit 0
 fi
 [ "${#dmgs[@]}" -eq 1 ] || fail "expected one disk image in releases/, found ${#dmgs[@]}"
 dmg="${dmgs[0]}"
-version="$(basename "$dmg" | sed -E 's/^StepForge-(.*)-mac-(arm64|x64)\.dmg$/\1/')"
+version="$(basename "$dmg" | sed -E 's/^StepForge\.v(.*)\.mac-(arm64|x64)\.dmg$/\1/')"
 hook="$ROOT_DIR/build/macos/stepforge-hook"
 swiftc -O -o "$tmp/post-events" tests/checks/macos/post-events.swift
 
@@ -92,17 +92,17 @@ brew update --quiet
 export HOMEBREW_NO_AUTO_UPDATE=1
 # The cask as the release writes it, with this build for this Mac's
 # architecture and a stand-in for the other one.
-this_arch="$(basename "$dmg" | sed -E 's/.*-mac-(arm64|x64)\.dmg$/\1/')"
+this_arch="$(basename "$dmg" | sed -E 's/.*\.mac-(arm64|x64)\.dmg$/\1/')"
 for arch in arm64 x64; do
-  cp "$dmg" "$tmp/StepForge-$version-mac-$arch.dmg"
-  [ "$arch" = "$this_arch" ] || printf 'other architecture' >> "$tmp/StepForge-$version-mac-$arch.dmg"
+  cp "$dmg" "$tmp/StepForge.v$version.mac-$arch.dmg"
+  [ "$arch" = "$this_arch" ] || printf 'other architecture' >> "$tmp/StepForge.v$version.mac-$arch.dmg"
 done
-node scripts/homebrew-cask.js "v$version" "$tmp/StepForge-$version-mac-arm64.dmg" "$tmp/StepForge-$version-mac-x64.dmg" > "$tmp/stepforge.rb"
+node scripts/homebrew-cask.js "v$version" "$tmp/StepForge.v$version.mac-arm64.dmg" "$tmp/StepForge.v$version.mac-x64.dmg" > "$tmp/stepforge.rb"
 brew untap stepforge/test >/dev/null 2>&1 || true
 brew tap-new --no-git stepforge/test >/dev/null
 tap="$(brew --repository)/Library/Taps/stepforge/homebrew-test"
 mkdir -p "$tap/Casks"
-sed -E -e "s|^  url \"[^\"]*\",?$|  url \"file://$tmp/StepForge-#{version}-mac-#{arch}.dmg\"|" -e '/^ +verified: /d' \
+sed -E -e "s|^  url \"[^\"]*\",?$|  url \"file://$tmp/StepForge.v#{version}.mac-#{arch}.dmg\"|" -e '/^ +verified: /d' \
   "$tmp/stepforge.rb" > "$tap/Casks/stepforge.rb"
 grep -q "file://$tmp" "$tap/Casks/stepforge.rb" || fail 'could not point the cask at the local disk image'
 brew style --cask stepforge/test/stepforge

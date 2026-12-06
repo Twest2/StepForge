@@ -12,7 +12,7 @@ const path = require('node:path');
 const REPO = 'Twest2/StepForge';
 
 function dmgVersion(file, arch) {
-  const match = new RegExp(`^StepForge-(\\d+(?:\\.\\d+){2,3})-mac-${arch}\\.dmg$`).exec(path.basename(file));
+  const match = new RegExp(`^StepForge\\.v(\\d+(?:\\.\\d+){2,3})\\.mac-${arch}\\.dmg$`).exec(path.basename(file));
   if (!match) throw new Error(`Not a StepForge ${arch} disk image: ${file}`);
   return match[1];
 }
@@ -31,7 +31,7 @@ function renderCask({ tag, version, arm64, x64 }) {
   sha256 arm:   "${arm64}",
          intel: "${x64}"
 
-  url "https://github.com/${REPO}/releases/download/${tag}/StepForge-#{version}-mac-#{arch}.dmg",
+  url "https://github.com/${REPO}/releases/download/${tag}/StepForge.v#{version}.mac-#{arch}.dmg",
       verified: "github.com/${REPO}/"
   name "StepForge"
   desc "Record step-by-step guides with screenshots"

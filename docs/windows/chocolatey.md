@@ -99,7 +99,7 @@ Good to know:
 
 - Silent installs (`/S`) skip the Chocolatey setup unless you also pass
   `/chocolatey`, for example
-  `"StepForge Setup <version>.exe" /S /allusers /chocolatey`. Run it from an
+  `StepForge.v<version>.windows-x64.exe /S /allusers /chocolatey`. Run it from an
   administrator prompt, or Windows shows an approval prompt even though the
   install is silent. The installer never does this when Chocolatey itself is
   running it.

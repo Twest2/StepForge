@@ -73,6 +73,12 @@ if [ -z "$RPM_FILE" ]; then
 fi
 [ -n "$RPM_FILE" ] || { echo "error: rpmbuild did not produce an .rpm" >&2; exit 1; }
 
+# Release downloads are named StepForge.v<version>.<platform>.<ext>.
+case "$RPM_ARCH" in x86_64) NAME_ARCH="x64" ;; aarch64) NAME_ARCH="arm64" ;; *) NAME_ARCH="$RPM_ARCH" ;; esac
+NAMED_FILE="$(dirname "$RPM_FILE")/StepForge.v${VERSION}.linux-${NAME_ARCH}.rpm"
+mv -f "$RPM_FILE" "$NAMED_FILE"
+RPM_FILE="$NAMED_FILE"
+
 # Checksum.
 ( cd "$(dirname "$RPM_FILE")" && sha256sum "$(basename "$RPM_FILE")" > "$(basename "$RPM_FILE").sha256" )
 

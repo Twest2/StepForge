@@ -235,7 +235,7 @@ testing the right build:
 if dpkg-query -W -f='Installed: ${Version}\n' stepforge 2>/dev/null; then
   sudo apt remove stepforge
 fi
-sudo apt install ./stepforge_<version>_amd64.deb     # or ./build/artifacts/stepforge_<version>_amd64.deb
+sudo apt install ./StepForge.v<version>.linux-x64.deb     # or ./build/artifacts/StepForge.v<version>.linux-x64.deb
 dpkg-query -W -f='Now testing: ${Version}\n' stepforge
 ```
 

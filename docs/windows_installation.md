@@ -31,7 +31,7 @@ where to click.*
 ![The Releases link in the repository sidebar](steps-windows_installation/002-click-on-releases.png)
 
 **1.3** Open the release marked **Latest** and, under **Assets**, download
-the file named `StepForge.Setup.<version>.exe`.
+the file named `StepForge.v<version>.windows-x64.exe`.
 
 ![The installer in the release's assets list](steps-windows_installation/003-select-the-latest-release-for-stepforge.png)
 

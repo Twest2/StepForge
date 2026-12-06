@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Builds releases/StepForge-<version>-mac-<arch>.dmg on a Mac.
+// Builds releases/StepForge.v<version>.mac-<arch>.dmg on a Mac.
 //
 // StepForge isn't notarized by Apple. It's signed with our own certificate
 // (MAC_SIGN_IDENTITY: its SHA-1 in an unlocked keychain), or ad hoc without
@@ -27,7 +27,7 @@ function macArch(arch = process.env.STEPFORGE_MAC_ARCH || process.arch) {
 }
 
 function dmgName(version, arch) {
-  return `StepForge-${version}-mac-${arch}.dmg`;
+  return `StepForge.v${version}.mac-${arch}.dmg`;
 }
 
 function createMacConfig(outputDir) {

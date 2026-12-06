@@ -100,6 +100,8 @@ exact version is in `.nvmrc`, and `npm` refuses older versions.
 
 6. Open a pull request from your branch into `main`. Fill in the template and tick **Allow edits by maintainers**.
 
+7. If you changed the UI, add screenshots of it under **Screenshots or recordings**. Drag the images into the description on GitHub, or follow [Screenshots for UI changes](../AGENTS.md#screenshots-for-ui-changes) to take them with the app's screenshot hook.
+
 > [!WARNING]
 > A pull request is closed automatically if it doesn't allow edits by
 > maintainers, doesn't link an issue, or leaves out the template's Issue,

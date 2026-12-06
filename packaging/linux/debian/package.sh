@@ -120,7 +120,7 @@ POSTRM
 chmod 0755 "$WORK_DIR/DEBIAN/postinst" "$WORK_DIR/DEBIAN/prerm" "$WORK_DIR/DEBIAN/postrm"
 
 # --- build the .deb ----------------------------------------------------------
-DEB_FILE="$OUT_DIR/stepforge_${VERSION}_${DEB_ARCH}.deb"
+DEB_FILE="$OUT_DIR/StepForge.v${VERSION}.linux-${NODE_ARCH}.deb"
 if command -v fakeroot >/dev/null 2>&1; then
   fakeroot dpkg-deb --build "$WORK_DIR" "$DEB_FILE" >/dev/null
 else
@@ -128,11 +128,11 @@ else
 fi
 
 # --- portable tarball (INCLUDES the launcher, unlike the old script) ---------
-TAR_FILE="$OUT_DIR/stepforge_${VERSION}_linux-${NODE_ARCH}.tar.gz"
+TAR_FILE="$OUT_DIR/StepForge.v${VERSION}.linux-${NODE_ARCH}.tar.gz"
 tar -C "$WORK_DIR" -czf "$TAR_FILE" opt usr/bin/stepforge usr/share/applications usr/share/mime usr/share/icons usr/share/gnome-shell
 
 # --- checksums ---------------------------------------------------------------
-( cd "$OUT_DIR" && sha256sum "$(basename "$DEB_FILE")" "$(basename "$TAR_FILE")" > "stepforge_${VERSION}_${DEB_ARCH}.sha256" )
+( cd "$OUT_DIR" && sha256sum "$(basename "$DEB_FILE")" "$(basename "$TAR_FILE")" > "StepForge.v${VERSION}.linux-${NODE_ARCH}.sha256" )
 
 echo "$DEB_FILE"
 echo "$TAR_FILE"

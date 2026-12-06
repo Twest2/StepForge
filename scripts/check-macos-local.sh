@@ -21,9 +21,9 @@ built="$(docker image inspect -f '{{.Created}}' "$image" 2>/dev/null || true)"
 if [ -z "$built" ] || [ "$(date -d "$built" +%s)" -lt "$(( $(date +%s) - 86400 ))" ]; then
   printf 'FROM homebrew/brew:latest\nRUN brew update --quiet\n' | docker build -q --pull -t "$image" - >/dev/null
 fi
-printf arm > "$tmp/StepForge-0.0.1-mac-arm64.dmg"
-printf intel > "$tmp/StepForge-0.0.1-mac-x64.dmg"
-node scripts/homebrew-cask.js v0.0.1 "$tmp/StepForge-0.0.1-mac-arm64.dmg" "$tmp/StepForge-0.0.1-mac-x64.dmg" > "$tmp/stepforge.rb"
+printf arm > "$tmp/StepForge.v0.0.1.mac-arm64.dmg"
+printf intel > "$tmp/StepForge.v0.0.1.mac-x64.dmg"
+node scripts/homebrew-cask.js v0.0.1 "$tmp/StepForge.v0.0.1.mac-arm64.dmg" "$tmp/StepForge.v0.0.1.mac-x64.dmg" > "$tmp/stepforge.rb"
 docker run --rm -e HOMEBREW_SIMULATE_MACOS_ON_LINUX=1 -e HOMEBREW_NO_AUTO_UPDATE=1 -e HOMEBREW_NO_ENV_HINTS=1 \
   -v "$tmp:/cask:ro" "$image" bash -c '
     set -e

@@ -16,7 +16,7 @@ test('the Chocolatey package ships the tools folder under the stepforge id', () 
 
 test('install and uninstall run the NSIS installer silently for all users', () => {
   const install = read('packaging/windows/chocolatey/tools/chocolateyinstall.ps1');
-  assert.match(install, /-Filter 'StepForge Setup \*\.exe'/);
+  assert.match(install, /-Filter 'StepForge\.v\*\.exe'/);
   assert.match(install, /silentArgs\s+= '\/S \/allusers'/);
   assert.match(install, /Install-ChocolateyInstallPackage/);
   // A wizard "only for me" install is replaced, not duplicated.
@@ -36,6 +36,6 @@ test('stable releases publish the Chocolatey package to ProGet from the Windows 
   assert.match(job, /choco pack packaging\/windows\/chocolatey\/stepforge\.nuspec --version \$version/);
   assert.match(job, /PROGET_CHOCO_FEED: \$\{\{ vars\.PROGET_CHOCO_FEED \|\| 'stepforge-choco' \}\}/);
   assert.match(job, /choco push .*--source "\$base\/nuget\/\$env:PROGET_CHOCO_FEED\/"/);
-  // Installer names come from package-windows.js: "StepForge Setup <buildVersion>.exe".
-  assert.match(read('scripts/package-windows.js'), /artifactName: '\$\{productName\} Setup \$\{buildVersion\}\.\$\{ext\}'/);
+  // Installer names come from package-windows.js: "StepForge.v<buildVersion>.exe".
+  assert.match(read('scripts/package-windows.js'), /artifactName: '\$\{productName\}\.v\$\{buildVersion\}\.\$\{ext\}'/);
 });

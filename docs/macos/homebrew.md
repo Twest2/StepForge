@@ -61,8 +61,8 @@ instead. That still keeps your guides.
 
 Every release also has disk images on the
 [Releases page](https://github.com/Twest2/StepForge/releases/latest):
-`-mac-arm64.dmg` for Apple silicon (M1 and later) and `-mac-x64.dmg` for
-Intel Macs. Drag StepForge into **Applications**.
+`StepForge.v<version>.mac-arm64.dmg` for Apple silicon (M1 and later) and
+`StepForge.v<version>.mac-x64.dmg` for Intel Macs. Drag StepForge into **Applications**.
 
 StepForge isn't notarized by Apple, so macOS refuses to open a downloaded copy
 the first time. Open **System Settings > Privacy & Security**, scroll down to

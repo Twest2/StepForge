@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
-$installer = Get-ChildItem -Path $toolsDir -Filter 'StepForge Setup *.exe' | Select-Object -First 1
+$installer = Get-ChildItem -Path $toolsDir -Filter 'StepForge.v*.exe' | Select-Object -First 1
 if (-not $installer) { throw 'The StepForge installer is missing from this package.' }
 
 # A copy installed "only for me" from the setup wizard would sit next to the

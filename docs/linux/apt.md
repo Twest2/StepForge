@@ -50,12 +50,12 @@ sudo apt install --only-upgrade stepforge
 
 ## Alternative: install a downloaded `.deb`
 
-You can also download `stepforge_<version>_amd64.deb` from the
+You can also download `StepForge.v<version>.linux-x64.deb` from the
 [latest release](https://github.com/Twest2/StepForge/releases/latest) and
 install it from the folder you saved it to:
 
 ```bash
-sudo apt install ./stepforge_<version>_amd64.deb
+sudo apt install ./StepForge.v<version>.linux-x64.deb
 ```
 
 Use `apt install` rather than `dpkg -i` so APT installs the dependencies too.

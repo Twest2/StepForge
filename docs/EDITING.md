@@ -56,7 +56,7 @@ exports keep your Markdown exactly as written.
 
 - **Text block:** a Note, Tip, Important or Warning callout.
 - **Code:** a command or snippet, with a language label. Exports
-  syntax-highlight it in the **Code theme** from **Settings → Exports**.
+  syntax-highlight it in the **Code theme** from **Settings → General → Exports**.
 - **Table:** settings, values or comparisons.
 
 Each block can go before or after the title, the description or the

@@ -1654,6 +1654,7 @@
   "Substep of {step}": "Unterschritt von {step}",
   "After {step}": "Nach {step}",
   "Template “{name}” saved.": "Vorlage „{name}“ gespeichert.",
+  "A template named “{name}” already exists.": "Es gibt bereits eine Vorlage namens „{name}“.",
   "Exported {format}.": "{format} exportiert.",
   "This guide is stored locally and is not linked to a shared archive.": "Diese Anleitung ist lokal gespeichert und mit keinem geteilten Archiv verknüpft.",
   "This step’s changes could not be saved, so nothing was replaced.": "Die Änderungen dieses Schritts konnten nicht gespeichert werden, daher wurde nichts ersetzt.",

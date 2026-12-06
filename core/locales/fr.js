@@ -1654,6 +1654,7 @@
   'Substep of {step}': 'Sous-étape de {step}',
   'After {step}': 'Après {step}',
   'Template “{name}” saved.': 'Modèle « {name} » enregistré.',
+  'A template named “{name}” already exists.': 'Un modèle nommé « {name} » existe déjà.',
   'Exported {format}.': 'Exporté en {format}.',
   'This guide is stored locally and is not linked to a shared archive.': 'Ce guide est stocké localement et n’est pas lié à une archive partagée.',
   'This step’s changes could not be saved, so nothing was replaced.': 'Les modifications de cette étape n’ont pas pu être enregistrées, donc rien n’a été remplacé.',

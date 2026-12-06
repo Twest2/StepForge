@@ -1654,6 +1654,7 @@
   'Substep of {step}': '{step} 的子步骤',
   'After {step}': '在 {step} 之后',
   'Template “{name}” saved.': '已保存模板“{name}”。',
+  'A template named “{name}” already exists.': '已存在名为“{name}”的模板。',
   'Exported {format}.': '已导出为 {format}。',
   'This guide is stored locally and is not linked to a shared archive.': '此指南存储在本地，未链接到共享存档。',
   'This step’s changes could not be saved, so nothing was replaced.': '无法保存此步骤的更改，因此未替换任何内容。',

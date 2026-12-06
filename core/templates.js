@@ -74,12 +74,20 @@ class TemplateManager {
     return name;
   }
 
+  /** Saved names that match `name` ignoring case: Windows and macOS file names ignore case. */
+  matching(format, name) {
+    return this.list(format).filter((n) => n.toLowerCase() === name.toLowerCase());
+  }
+
   rename(format, oldName, newName) {
     const src = this.fileFor(format, oldName);
+    const dst = this.fileFor(format, newName);
     if (!fs.existsSync(src)) throw new Error(`template not found: ${oldName}`);
+    if (this.matching(format, newName).some((n) => n !== oldName)) throw new Error(`template already exists: ${newName}`);
     const options = readJsonSync(src).options;
+    // A rename, not save + delete: a change of case only is the same file where names ignore case.
+    fs.renameSync(src, dst);
     this.save(format, newName, options);
-    fs.rmSync(src);
   }
 
   duplicate(format, name, copyName) {
@@ -113,8 +121,9 @@ class TemplateManager {
     const manifest = JSON.parse(entries.get('manifest.json').toString('utf8'));
     if (manifest.format !== 'stepforge-template-archive') throw new Error('unsupported template archive');
     const { options } = JSON.parse(entries.get('template.json').toString('utf8'));
-    let name = manifest.name || 'imported';
-    if (this.list(manifest.exportFormat).includes(name)) name = `${name} (imported)`;
+    const base = manifest.name || 'imported';
+    let name = base;
+    for (let n = 1; this.matching(manifest.exportFormat, name).length; n += 1) name = `${base} imported${n > 1 ? ` ${n}` : ''}`;
     this.save(manifest.exportFormat, name, options || {});
     return { format: manifest.exportFormat, name };
   }

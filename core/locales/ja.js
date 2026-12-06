@@ -1654,6 +1654,7 @@
   'Substep of {step}': '{step} のサブステップ',
   'After {step}': '{step} の後',
   'Template “{name}” saved.': 'テンプレート「{name}」を保存しました。',
+  'A template named “{name}” already exists.': '「{name}」という名前のテンプレートは既にあります。',
   'Exported {format}.': '{format} にエクスポートしました。',
   'This guide is stored locally and is not linked to a shared archive.': 'このガイドはローカルに保存されていて、共有アーカイブにはリンクされていません。',
   'This step’s changes could not be saved, so nothing was replaced.': 'このステップの変更を保存できなかったため、何も置換していません。',

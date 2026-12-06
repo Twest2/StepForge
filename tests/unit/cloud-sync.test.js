@@ -741,6 +741,8 @@ test('a shared guide deletion reaches another device and leaves one cloud recove
   assert.equal(b.store.guideExists(id), false);
   const recovery = files.filter((file) => file.appProperties?.guideId === id && file.appProperties?.stepforge === 'guide-v1');
   assert.equal(recovery.length, 1);
+  // Parts, not one archive, so a guide over the transfer limit can be deleted.
+  assert.equal(recovery[0].appProperties.format, parts.PARTS_FORMAT);
   const deleted = await a.sync.deletedGuides();
   assert.equal(deleted.length, 1);
   assert.equal(deleted[0].recoveryId, recovery[0].id);

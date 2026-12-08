@@ -29,8 +29,8 @@ test('Windows packaging uses an assisted NSIS installer', (t) => {
   assert.equal(config.nsis.createDesktopShortcut, true);
   assert.equal(config.nsis.createStartMenuShortcut, true);
   assert.equal(config.nsis.shortcutName, 'StepForge');
-  assert.equal(config.buildVersion, '0.3.2.1');
-  assert.equal(config.nsis.artifactName, '${productName} Setup ${buildVersion}.${ext}');
+  assert.equal(config.buildVersion, BUILD_VERSION);
+  assert.equal(config.nsis.artifactName, '${productName}.v${buildVersion}.${ext}');
   assert.equal(config.nsis.include, 'build/installer.nsh');
   assert.equal(config.asar, true);
   assert.ok(config.files.includes('app/**/*'));
@@ -45,7 +45,7 @@ test('Windows packaging uses an assisted NSIS installer', (t) => {
   const tmp = makeTmpDir('windows-installer');
   t.after(() => rmrf(tmp));
   fs.mkdirSync(path.join(tmp, 'nested', 'deeper'), { recursive: true });
-  const installer = path.join(tmp, 'nested', 'deeper', 'StepForge Setup 0.3.2.1.exe');
+  const installer = path.join(tmp, 'nested', 'deeper', 'StepForge.v0.3.2.1.exe');
   fs.writeFileSync(installer, Buffer.from('fake installer'));
   assert.equal(findInstallerExe(tmp), installer);
 });
@@ -62,7 +62,7 @@ test('the version registered with Chocolatey is the one release.yml publishes', 
 
   // release.yml takes the package version from the installer file name.
   const job = read('.github/workflows/release.yml').split('  publish-chocolatey:')[1];
-  const pattern = job.match(/-notmatch '(\^StepForge Setup [^']+)'/)[1];
+  const pattern = job.match(/-notmatch '(\^StepForge\\.v[^']+)'/)[1];
   const releaseName = new RegExp(pattern);
   const artifactName = createWindowsInstallerConfig('/tmp/x').nsis.artifactName;
   for (const version of ['1.4.0', '1.4.0.2', '0.3.2.1', '10.20.30.40', '1.4', '1.4.0-beta.1', '1.4.0"; calc', '']) {

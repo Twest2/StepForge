@@ -652,6 +652,28 @@ test('template manager: save/load/rename/duplicate/delete and .sfglt round-trip'
   assert.throws(() => tm.list('exe'));
 });
 
+test('template names never collide: rename refuses a taken name, a case change keeps the template, imports get a free name', (t) => {
+  const root = makeTmpDir('tplnames');
+  t.after(() => rmrf(root));
+  const tm = new TemplateManager(path.join(root, 'templates'));
+  tm.save('pdf', 'A', { margin: 1 });
+  tm.save('pdf', 'B', { margin: 2 });
+
+  assert.throws(() => tm.rename('pdf', 'A', 'b'), /already exists/);
+  assert.deepEqual(tm.load('pdf', 'B'), { margin: 2 });
+  assert.deepEqual(tm.load('pdf', 'A'), { margin: 1 });
+
+  tm.rename('pdf', 'A', 'a');
+  assert.deepEqual(tm.list('pdf'), ['B', 'a']);
+  assert.deepEqual(tm.load('pdf', 'a'), { margin: 1 });
+
+  const shared = path.join(root, 'b.sfglt');
+  tm.exportTemplate('pdf', 'B', shared);
+  assert.equal(tm.importTemplate(shared).name, 'B imported');
+  assert.equal(tm.importTemplate(shared).name, 'B imported 2');
+  assert.deepEqual(tm.load('pdf', 'B imported 2'), { margin: 2 });
+});
+
 test('a saved template changes exporter behavior through runExport', (t) => {
   const { ast, root } = fixtureAst(t, 'tplrun');
   const tm = new TemplateManager(path.join(root, 'templates'));

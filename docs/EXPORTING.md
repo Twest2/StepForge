@@ -54,6 +54,9 @@ Standard Markdown, Azure DevOps and Wiki.js show screenshots at most 800
 pixels wide. Change **Maximum screenshot width**, or set it to 0 for full
 size.
 
+A pipe inside a table cell (typed as `\|` in the editor) stays in that cell
+in Markdown exports.
+
 ### PowerPoint
 
 Each step gets a slide with its number, title, text, callouts and code, laid

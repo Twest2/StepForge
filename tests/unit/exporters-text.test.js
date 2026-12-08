@@ -4,14 +4,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const MarkdownIt = require('markdown-it');
 
 const { buildRenderAst, renderStepImage } = require('../../core/renderast');
 const { exportJson } = require('../../exporters/json');
-const { exportMarkdown } = require('../../exporters/markdown');
+const { exportMarkdown, TARGETS } = require('../../exporters/markdown');
 const { exportWikiJs } = require('../../exporters/wikijs');
 const { exportHtmlSimple, exportHtmlRich } = require('../../exporters/html');
 const { exportConfluence } = require('../../exporters/confluence');
 const { htmlToMarkdown } = require('../../exporters/htmlmd');
+const { tableRowsFromText, tableRowsToText } = require('../../core/table-text');
 const { stepContentGroups } = require('../../exporters/common');
 const { decodePng } = require('../../core/png');
 const { unzipSync } = require('../../core/zip');
@@ -528,6 +530,54 @@ test('htmlToMarkdown converts the sanitizer-allowed tag set', () => {
   const fence = lines.indexOf('```');
   assert.deepEqual(lines.slice(fence, fence + 4), ['```', 'line1', 'line2', '```']);
   assert.ok(lines.includes('[link](https://x.example) & entity'));
+});
+
+test('Markdown keeps code exactly: backtick fences and blank lines inside code survive', (t) => {
+  const root = makeTmpDir('expmdcode');
+  t.after(() => rmrf(root));
+  const { store, guide, s2 } = buildFixtureGuide(path.join(root, 'data'));
+  const code = 'Write:\n```\nnpm ci\n```\n\n\ndef b():\n    pass';
+  const step = store.getStep(guide.guideId, s2.stepId);
+  step.codeBlocks = [{ id: 'c', language: 'text', code }];
+  step.descriptionHtml = `<pre><code>${code}</code></pre>`;
+  store.saveStep(guide.guideId, step);
+  const md = fs.readFileSync(exportMarkdown(buildRenderAst(store, guide.guideId), path.join(root, 'out')).file, 'utf8');
+  // Both the code block and the description's code are fenced with four backticks, the inside unchanged.
+  const fenced = [...md.matchAll(/^````[a-z]*\n([\s\S]*?)\n````$/gm)].map((m) => m[1]);
+  assert.deepEqual(fenced, [code, code]);
+});
+
+test('Markdown keeps pipes inside table cells across export targets', (t) => {
+  const root = makeTmpDir('expmdtable');
+  t.after(() => rmrf(root));
+  const { store, guide, s2 } = buildFixtureGuide(path.join(root, 'data'));
+  const step = store.getStep(guide.guideId, s2.stepId);
+  step.tableBlocks[0].rows = [
+    ['Command | filter', 'Purpose'],
+    ['cat app.log | grep ERROR', 'Show errors'],
+    ['A \\| B', 'C:\\Temp\\|x'],
+  ];
+  store.saveStep(guide.guideId, step);
+  const ast = buildRenderAst(store, guide.guideId);
+  const parser = new MarkdownIt().enable('table');
+
+  for (const target of [...TARGETS, 'wikijs']) {
+    const exporter = target === 'wikijs' ? exportWikiJs : exportMarkdown;
+    const { file } = exporter(ast, path.join(root, target), { target, includeImages: false });
+    const html = parser.render(fs.readFileSync(file, 'utf8'));
+    const cells = [...html.matchAll(/<t[hd]>(.*?)<\/t[hd]>/g)].map((match) => match[1]);
+    assert.deepEqual(cells, [
+      'Command | filter', 'Purpose',
+      'cat app.log | grep ERROR', 'Show errors',
+      'A \\| B', 'C:\\Temp\\|x',
+    ], target);
+  }
+});
+
+test('table text: `|` separates cells, `\\|` is a pipe inside a cell, and rows round-trip', () => {
+  const rows = [['Command | filter', 'Purpose'], ['cat app.log | grep ERROR', 'C:\\Temp\\'], ['', 'x']];
+  assert.deepEqual(tableRowsFromText(tableRowsToText(rows)), rows);
+  assert.deepEqual(tableRowsFromText('a | b\n\n c\\|d | e '), [['a', 'b'], ['c|d', 'e']]);
 });
 
 test('preview mode limits the AST to the first N steps', (t) => {

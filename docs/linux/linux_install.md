@@ -49,11 +49,11 @@ Good to know:
 
 ## Portable archive
 
-Download `stepforge_<version>_linux-x64.tar.gz` from the
+Download `StepForge.v<version>.linux-x64.tar.gz` from the
 [latest release](https://github.com/Twest2/StepForge/releases/latest), then:
 
 ```bash
-tar -xzf stepforge_<version>_linux-x64.tar.gz
+tar -xzf StepForge.v<version>.linux-x64.tar.gz
 ./usr/bin/stepforge
 ```
 

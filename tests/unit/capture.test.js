@@ -2069,3 +2069,15 @@ test('starting a session tells the app first, so background work gives the CPU t
     service.finishSession();
   }
 });
+
+test('Hide cursor records with the frame loop off Wayland, whose grabs leave the pointer out', async () => {
+  for (const hideCursor of [false, true]) {
+    const service = makeService({ settings: { 'capture.hideCursor': hideCursor } });
+    service._wayland = false;
+    let loopStarted = false;
+    service.startFrameLoop = () => { loopStarted = true; };
+    service.streamBackendStarting = true; // stop before a real worker would start
+    await service.startClickFrameBackend();
+    assert.equal(loopStarted, hideCursor, 'Chromium\'s desktop stream always draws the cursor');
+  }
+});

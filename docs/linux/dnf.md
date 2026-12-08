@@ -56,13 +56,13 @@ sudo dnf upgrade stepforge
 ## Alternative: install a downloaded RPM
 
 You can also download
-`stepforge-<version>-1.fc44.x86_64.rpm` and its `.sha256` file from the
+`StepForge.v<version>.linux-x64.rpm` and its `.sha256` file from the
 [latest release](https://github.com/Twest2/StepForge/releases/latest). From the
 folder you saved them to, verify the download and install it:
 
 ```bash
-sha256sum --check stepforge-<version>-1.fc44.x86_64.rpm.sha256
-sudo dnf install ./stepforge-<version>-1.fc44.x86_64.rpm
+sha256sum --check StepForge.v<version>.linux-x64.rpm.sha256
+sudo dnf install ./StepForge.v<version>.linux-x64.rpm
 ```
 
 Use `dnf install` rather than `rpm -i` so DNF installs the dependencies too.

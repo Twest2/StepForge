@@ -1144,7 +1144,10 @@ class CloudSync {
       }
       const archive = this.pendingArchive(id);
       if (!fs.existsSync(archive)) throw new Error(`Pending cloud deletion for ${id} is missing its recovery archive.`);
-      const recovery = await this.uploadArchive({ data: fs.readFileSync(archive), name: `${pendingDelete.title} (deleted).sfgz`,
+      // In parts like any version, so a guide over the 256 MB transfer limit
+      // can still be deleted and the parts it already has aren't sent again.
+      const { file: recovery } = await this.uploadVersion({ check, name: `${pendingDelete.title} (deleted).sfgz`,
+        encoded: parts.encodeSnapshot(unzipSync(fs.readFileSync(archive)), { inlineLimit: this.inlineLimit }),
         properties: { stepforge: 'guide-v1', guideId: id, hash: pendingDelete.hash } });
       check();
       const marker = await this.drive.upload({ data: Buffer.from('{}'), name: `Deleted ${pendingDelete.title}`,

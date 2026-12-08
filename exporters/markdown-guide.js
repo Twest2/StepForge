@@ -6,7 +6,7 @@ const { escapeHtml } = require('../core/util');
 const { guideSlug, imagesDirName, writeStepImages, LEVEL_LABEL, levelLabel, stepContentGroups, codeBlockText, flowchartImageKey, flowchartAlt, stepLinkText, goToParts } = require('./common');
 const { exportText } = require('../core/export-text');
 const { markdownFenceLanguage } = require('../core/code-highlight');
-const { htmlToMarkdown } = require('./htmlmd');
+const { htmlToMarkdown, codeFence, collapseBlankLines } = require('./htmlmd');
 const { tocEntries, guideMetaLines, guideSummary } = require('./document-layout');
 const { scaledPng } = require('./branding');
 
@@ -325,14 +325,20 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
       if (block.kind === 'text') {
         emitBlock(lines, block, { alertStyle, ast });
       } else if (block.kind === 'code') {
-        lines.push(`\`\`\`${markdownFenceLanguage(block.language)}`, codeBlockText(block), '```', '');
+        lines.push(codeFence(codeBlockText(block), markdownFenceLanguage(block.language)), '');
       } else if (block.kind === 'table') {
         if (!block.rows || !block.rows.length) continue;
         const width = Math.max(...block.rows.map((r) => r.length));
-        const pad = (r) => { const c = [...r]; while (c.length < width) c.push(''); return c; };
-        lines.push(`| ${pad(block.rows[0]).join(' | ')} |`);
+        const tableRow = (row) => {
+          // Cells are literal text. Escape each pipe so it doesn't split the row, and
+          // double any backslashes before it so they still show.
+          const cells = row.map((cell) => cell.replace(/(\\*)\|/g, (m, slashes) => `${slashes}${slashes}\\|`));
+          while (cells.length < width) cells.push('');
+          return `| ${cells.join(' | ')} |`;
+        };
+        lines.push(tableRow(block.rows[0]));
         lines.push(`|${' --- |'.repeat(width)}`);
-        for (const row of block.rows.slice(1)) lines.push(`| ${pad(row).join(' | ')} |`);
+        for (const row of block.rows.slice(1)) lines.push(tableRow(row));
         lines.push('');
       }
     }
@@ -343,7 +349,7 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
   const file = path.join(outDir, `${guideSlug(ast)}${fileExt}`);
   let body = lines.join('\n');
   if (mdx) body = mdxSafe(body);
-  let text = [...head, body].join('\n').replace(/\n{3,}/g, '\n\n');
+  let text = collapseBlankLines([...head, body].join('\n'));
   // Step links in descriptions point at step ids; retarget them to the
   // exported heading anchors.
   for (const step of ast.steps) text = text.split(`(#step-${step.stepId})`).join(`(#${anchorFor(step)})`);

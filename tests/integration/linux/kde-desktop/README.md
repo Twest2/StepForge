@@ -21,7 +21,7 @@ context=$(mktemp -d)
 cp -r tests/integration/linux/kde-desktop "$context/fixture"
 cp "$context/fixture/Dockerfile" "$context/Dockerfile"
 # Substitute the package's output path if using STEPFORGE_PACKAGE_DIR.
-cp build/artifacts/stepforge_0.3.2.1_amd64.deb "$context/stepforge.deb"
+cp build/artifacts/StepForge.v0.0.0.linux-x64.deb "$context/stepforge.deb"
 docker build -t stepforge-kde-desktop-test "$context"
 artifacts=$(mktemp -d)
 docker run --rm --privileged --shm-size=1g \

@@ -1345,9 +1345,12 @@ class CaptureService {
     // source-filtering logic (Windows cuts windows out of the screen stream
     // instead, see recorderMode). But the loop isn't viable on Wayland
     // (getSources is broken/portal), so there we always take the stream
-    // backend regardless of the streamCapture/window settings.
+    // backend regardless of the streamCapture/window settings. Chromium's
+    // desktop stream always draws the cursor and the loop's grabs never do,
+    // so Hide cursor takes the loop too.
     if (this.canUseFrameLoop()
-      && (this.settings.get('capture.streamCapture') === false || this.recorderMode() === 'window')) {
+      && (this.settings.get('capture.streamCapture') === false || this.recorderMode() === 'window'
+        || this.settings.get('capture.hideCursor'))) {
       this.startFrameLoop();
       return;
     }
@@ -1851,7 +1854,8 @@ public static class SFHook {
       if (dib == IntPtr.Zero || !BitBlt(mem, 0, 0, w, h, screen, m.left, m.top, 0x40CC0020)) return "-";
       var ci = new CURSORINFO(); ci.cbSize = Marshal.SizeOf(typeof(CURSORINFO));
       ICONINFO ii;
-      if (GetCursorInfo(ref ci) && (ci.flags & 1) != 0 && GetIconInfo(ci.hCursor, out ii)) {
+      if (Environment.GetEnvironmentVariable("STEPFORGE_HIDE_CURSOR") == null
+          && GetCursorInfo(ref ci) && (ci.flags & 1) != 0 && GetIconInfo(ci.hCursor, out ii)) {
         DrawIconEx(mem, x - m.left - ii.xHotspot, y - m.top - ii.yHotspot, ci.hCursor, 0, 0, 0, IntPtr.Zero, 3);
         DeleteObject(ii.hbmMask);
         DeleteObject(ii.hbmColor);
@@ -2021,7 +2025,11 @@ ${WINDOW_BOUNDS_CS}
         this.clickWatcher = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
           stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true,
-          env: this.hookShotDir ? { ...process.env, STEPFORGE_SHOT_DIR: this.hookShotDir } : process.env,
+          env: {
+            ...process.env,
+            ...(this.hookShotDir ? { STEPFORGE_SHOT_DIR: this.hookShotDir } : {}),
+            ...(this.settings.get('capture.hideCursor') ? { STEPFORGE_HIDE_CURSOR: '1' } : {}),
+          },
         });
         this.armHookShots();
         this.clickSource = 'windows-hook';

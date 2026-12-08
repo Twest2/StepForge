@@ -784,13 +784,18 @@ jobs:
 
           rpm_file="${packages[0]}"
 
+          # The release file is StepForge.v<version>.linux-x64.rpm; the feed
+          # keeps the standard name-version-release.arch.rpm.
+          command -v rpm >/dev/null || sudo apt-get install -y --no-install-recommends rpm
+          feed_name="$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm' "$rpm_file")"
+
           curl \
             --fail-with-body \
             --request PUT \
             --header "X-ApiKey: $PROGET_API_KEY" \
             --header 'Content-Type: application/octet-stream' \
             --data-binary "@$rpm_file" \
-            "${PROGET_UPLOAD_URL%/}/api/packages/$PROGET_RPM_FEED/upload/$(basename "$rpm_file")"
+            "${PROGET_UPLOAD_URL%/}/api/packages/$PROGET_RPM_FEED/upload/$feed_name"
 
 
   publish-chocolatey:
@@ -817,11 +822,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
 
-          $installers = @(Get-ChildItem -Path dist/windows -Filter 'StepForge Setup *.exe')
+          $installers = @(Get-ChildItem -Path dist/windows -Filter 'StepForge.v*.exe')
           if ($installers.Count -ne 1) { throw 'Expected exactly one Windows installer' }
           $installer = $installers[0]
 
-          if ($installer.Name -notmatch '^StepForge Setup (\d+(\.\d+){2,3})\.exe$') {
+          if ($installer.Name -notmatch '^StepForge\.v(\d+(\.\d+){2,3})\.exe$') {
             throw "Unexpected installer name: $($installer.Name)"
           }
           $version = $Matches[1]
@@ -829,7 +834,7 @@ jobs:
           Copy-Item -LiteralPath $installer.FullName -Destination packaging/windows/chocolatey/tools/
           # When the .exe installer registers itself, the install script that
           # would delete this file is skipped; the .ignore file keeps
-          # Chocolatey from putting a "StepForge Setup" shim on PATH.
+          # Chocolatey from putting a StepForge installer shim on PATH.
           New-Item -ItemType File -Force -Path "packaging/windows/chocolatey/tools/$($installer.Name).ignore" | Out-Null
           New-Item -ItemType Directory -Force -Path dist/chocolatey | Out-Null
           choco pack packaging/windows/chocolatey/stepforge.nuspec --version $version --outputdirectory dist/chocolatey
@@ -936,7 +941,7 @@ jobs:
           export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
           git clone --depth 1 git@github.com:Twest2/homebrew-stepforge.git "$RUNNER_TEMP/tap"
           mkdir -p "$RUNNER_TEMP/tap/Casks"
-          node scripts/homebrew-cask.js "$TAG" dist/StepForge-*-mac-arm64.dmg dist/StepForge-*-mac-x64.dmg \
+          node scripts/homebrew-cask.js "$TAG" dist/StepForge.v*.mac-arm64.dmg dist/StepForge.v*.mac-x64.dmg \
             > "$RUNNER_TEMP/tap/Casks/stepforge.rb"
           cd "$RUNNER_TEMP/tap"
           if [ -z "$(git status --porcelain)" ]; then

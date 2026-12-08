@@ -32,7 +32,7 @@ time.
 
 ## 1. What StepForge is
 
-StepForge is a local-first desktop app for Windows, Linux and macOS (beta)
+StepForge is a local-first desktop app for Windows, Linux and macOS
 that records a person's clicks and turns them into a step-by-step guide.
 
 - Each accepted click becomes a **step**: a screenshot taken at (or just
@@ -691,7 +691,7 @@ UI shows them.
 | Ubuntu 26.04 / 26.10, Kubuntu 26.04, amd64 | APT repo `https://packages.twestbrook.com/debian/stepforge/` suite `resolute`, key at `…/keys/stepforge.gpg` | Log out and back in before first recording so GNOME loads the extension. |
 | Fedora 44 Workstation / KDE, x86_64 | DNF repo `https://packages.twestbrook.com/rpm/stepforge-rpm/` | Same logout note. |
 | Other Linux x86_64 | Portable `.tar.gz` | No GNOME extension or system libs, so Wayland click capture needs the real package. |
-| macOS 12+, Apple silicon and Intel (beta) | `brew install --cask twest2/stepforge/stepforge` | Needs Screen Recording and Accessibility permission. DMGs aren't notarized; Homebrew handles that. |
+| macOS 12+, Apple silicon and Intel | `brew install --cask twest2/stepforge/stepforge` | Needs Screen Recording and Accessibility permission. DMGs aren't notarized; Homebrew handles that. |
 
 There is no Snap package.
 

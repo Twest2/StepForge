@@ -364,6 +364,7 @@ test('typing a font size changes the text, not the box', async () => {
     const box = { id: 'a1', type, x: 0.1, y: 0.1, w: 0.3, h: 0.1, text: 'Hello', style: { stroke: '#FF0000', fontSize: 0.022 } };
     const { editor, steps } = setup([box]);
     const input = all(editor.dom.annotationEditor).find((n) => n.getAttribute('aria-label') === 'Font size (% of image height)');
+    assert.deepEqual([input.getAttribute('step'), input.getAttribute('min')], ['0.1', '0.1'], `${type}: the arrows change it by 0.1`);
     input.value = '5';
     input.dispatch('input');
     await new Promise((resolve) => setImmediate(resolve));

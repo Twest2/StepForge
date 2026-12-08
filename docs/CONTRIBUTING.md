@@ -98,7 +98,7 @@ exact version is in `.nvmrc`, and `npm` refuses older versions.
    git push -u origin fix/123-short-name
    ```
 
-6. Open a pull request from your branch into `main`. Fill in the template and tick **Allow edits by maintainers**.
+6. Open a pull request from your branch into the newest `release/vX.Y.Z` branch, such as `release/v1.8.4`, not `main`. `main` only gets finished releases. Fill in the template and tick **Allow edits by maintainers**.
 
 7. If you changed the UI, add screenshots of it under **Screenshots or recordings**. Drag the images into the description on GitHub, or follow [Screenshots for UI changes](../AGENTS.md#screenshots-for-ui-changes) to take them with the app's screenshot hook.
 

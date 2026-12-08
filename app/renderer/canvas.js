@@ -338,6 +338,13 @@ class AnnotationCanvas {
     return Math.max(9, ((ann.style && ann.style.fontSize) || 0.022) * this.viewH / r.h);
   }
 
+  /** Lay out box text like exports: the 8 px minimum font is 8 screenshot pixels, at any zoom. */
+  layoutBox(text, width, height, size) {
+    const r = this.viewRect();
+    const minSize = Math.min(size, 8 * this.viewH / (r.h * (this.imgH || this.viewH)));
+    return textWrap().layoutBoxText({ text, width, height, size, minSize, measure: (str, at) => this.measureLabel(str, at) });
+  }
+
   // A blur's rectangle in whole screenshot pixels, or null if it's empty.
   blurRect(ann) {
     if (!window.StepForgeBlurFill) return null;
@@ -519,10 +526,7 @@ class AnnotationCanvas {
       }
       case 'text': {
         // Wrapped to the box like a tooltip (core/text-wrap.js), like exports.
-        const layout = textWrap().layoutBoxText({
-          text: String(ann.text || 'Text'), width: Math.abs(w), height: Math.abs(h),
-          size: this.fontPx(ann), measure: (str, size) => this.measureLabel(str, size),
-        });
+        const layout = this.layoutBox(String(ann.text || 'Text'), Math.abs(w), Math.abs(h), this.fontPx(ann));
         ctx.font = `600 ${layout.size}px system-ui, sans-serif`;
         ctx.fillStyle = stroke;
         ctx.textBaseline = 'top';
@@ -546,10 +550,7 @@ class AnnotationCanvas {
         ctx.closePath(); ctx.fill();
         // Wrapped onto as many lines as the box holds (core/text-wrap.js), like exports.
         const pad = textWrap().tooltipPadding(this.fontPx(ann));
-        const layout = textWrap().layoutBoxText({
-          text: String(ann.text || '…'), width: Math.abs(w) - pad.x * 2, height: Math.abs(h) - pad.y * 2,
-          size: this.fontPx(ann), measure: (str, size) => this.measureLabel(str, size),
-        });
+        const layout = this.layoutBox(String(ann.text || '…'), Math.abs(w) - pad.x * 2, Math.abs(h) - pad.y * 2, this.fontPx(ann));
         ctx.fillStyle = style.textColor || '#fff';
         ctx.font = `600 ${layout.size}px system-ui, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

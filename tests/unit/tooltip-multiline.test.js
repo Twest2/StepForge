@@ -202,3 +202,22 @@ test('editor: text box text is drawn line by line inside the box, and the box gr
   assert.ok(small.h > 0.05 && small.y === 0.4, `taller downward (${small.h.toFixed(3)})`);
   assert.equal(canvas.growTextToFit(small), false, 'already fits');
 });
+
+test('editor: zooming out never cuts off box text that exports keep', () => {
+  // Fits only at a font well under 16 screenshot pixels: below 8 screen pixels at half zoom.
+  const box = { x: 0.1, y: 0.1, w: 0.5, h: 0.1, text: SAMPLES.en, style: { fontSize: 0.1 } };
+  // A tooltip's padding takes some of its box, so it gets a little more room.
+  for (const [type, h] of [['text', 0.1], ['tooltip', 0.14]]) {
+    const linesAt = (zoom) => {
+      const { canvas, fills } = loadCanvas();
+      canvas.setZoom(zoom);
+      canvas.setAnnotations([{ id: 'a', type, ...box, h }]);
+      fills.length = 0;
+      canvas.render();
+      return fills.map((args) => args[0]);
+    };
+    const full = linesAt(1);
+    assert.ok(!full.at(-1).endsWith('…'), `${type}: fits at 100%`);
+    assert.deepEqual(linesAt(0.5), full, `${type}: the same lines at 50%`);
+  }
+});

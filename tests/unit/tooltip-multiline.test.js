@@ -165,12 +165,40 @@ test('editor: a tooltip grows to fit its text, and its tail keeps pointing at th
   for (const [tail, keep] of [['bottom', (a) => a.y + a.h], ['top', (a) => a.y], ['left', (a) => a.y + a.h / 2]]) {
     const ann = { id: 'a', type: 'tooltip', x: 0.2, y: 0.4, w: 0.4, h: 0.08, text: SAMPLES.fr, style: { fontSize: 0.05, tail } };
     const before = keep(ann);
-    assert.equal(canvas.growTooltipToFit(ann), true, tail);
+    assert.equal(canvas.growTextToFit(ann), true, tail);
     assert.ok(ann.h > 0.08, `${tail}: taller (${ann.h.toFixed(3)})`);
     assert.ok(Math.abs(keep(ann) - before) < 1e-9, `${tail}: tail point unchanged`);
-    assert.equal(canvas.growTooltipToFit(ann), false, `${tail}: already fits`);
+    assert.equal(canvas.growTextToFit(ann), false, `${tail}: already fits`);
   }
   const short = { id: 'b', type: 'tooltip', x: 0.2, y: 0.4, w: 0.4, h: 0.3, text: 'OK', style: { fontSize: 0.05 } };
-  assert.equal(canvas.growTooltipToFit(short), false, 'never shrinks a box the user made bigger');
+  assert.equal(canvas.growTextToFit(short), false, 'never shrinks a box the user made bigger');
   assert.equal(short.h, 0.3);
+});
+
+// --- text boxes (#434): text wraps at the box's edge instead of running past it
+
+test('exports: text box text wraps inside the box', () => {
+  const box = { x: 0.1, y: 0.1, w: 0.4, h: 0.6 };
+  const img = raster.renderAnnotations(raster.createImage(400, 300, [255, 255, 255, 255]), [
+    { type: 'text', ...box, text: SAMPLES.en, style: { fontSize: 0.05, stroke: '#FFEE00' } },
+  ]);
+  const ink = textRows(img);
+  assert.ok(ink.rows >= 2, `${ink.rows} lines`);
+  assert.ok(ink.minX >= box.x * 400 && ink.maxX <= (box.x + box.w) * 400, 'text stays inside the box');
+});
+
+test('editor: text box text is drawn line by line inside the box, and the box grows downward to fit', () => {
+  const { canvas, fills } = loadCanvas();
+  const ann = { id: 'a', type: 'text', x: 0.1, y: 0.1, w: 0.4, h: 0.6, text: SAMPLES.en, style: { fontSize: 0.05 } };
+  canvas.setAnnotations([ann]);
+  fills.length = 0;
+  canvas.render();
+  assert.ok(fills.length >= 2, `${fills.length} lines`);
+  assert.equal(fills.map((args) => args[0]).join(' '), SAMPLES.en, 'all the text');
+  for (const [line] of fills) assert.ok(measure(line) * 15 / 10 <= 0.4 * 400, `"${line}" fits`);
+
+  const small = { id: 'b', type: 'text', x: 0.2, y: 0.4, w: 0.4, h: 0.05, text: SAMPLES.en, style: { fontSize: 0.05 } };
+  assert.equal(canvas.growTextToFit(small), true);
+  assert.ok(small.h > 0.05 && small.y === 0.4, `taller downward (${small.h.toFixed(3)})`);
+  assert.equal(canvas.growTextToFit(small), false, 'already fits');
 });

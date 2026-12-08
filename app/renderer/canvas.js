@@ -309,23 +309,24 @@ class AnnotationCanvas {
   }
 
   /**
-   * Make a tooltip tall enough for its text at its font size, never
-   * shorter. The tail keeps pointing at the same place: a bottom tail
-   * grows the box upward, a top tail downward, a side tail both ways.
-   * Returns true when the box changed.
+   * Make a tooltip or text box tall enough for its text at its font size,
+   * never shorter. A text box grows downward. A tooltip's tail keeps
+   * pointing at the same place: a bottom tail grows the box upward, a top
+   * tail downward, a side tail both ways. Returns true when the box changed.
    */
-  growTooltipToFit(ann) {
-    if (!ann || ann.type !== 'tooltip' || !this.image) return false;
+  growTextToFit(ann) {
+    if (!ann || (ann.type !== 'tooltip' && ann.type !== 'text') || !this.image) return false;
     const box = this.px(ann);
     if (!box.h) return false;
-    const needPx = textWrap().tooltipHeight({
-      text: String(ann.text || ''), width: Math.abs(box.w), size: this.fontPx(ann),
-      measure: (str, size) => this.measureLabel(str, size),
-    });
+    const size = this.fontPx(ann);
+    const measure = (str, at) => this.measureLabel(str, at);
+    const needPx = ann.type === 'text'
+      ? textWrap().wrapLines(String(ann.text || 'Text'), Math.abs(box.w), (str) => measure(str, size)).length * size * 1.25
+      : textWrap().tooltipHeight({ text: String(ann.text || ''), width: Math.abs(box.w), size, measure });
     const need = needPx * (ann.h / box.h);
     const extra = need - Math.abs(ann.h);
     if (!(extra > 1e-4) || ann.h < 0) return false;
-    const tail = ann.style?.tail || 'bottom';
+    const tail = ann.type === 'text' ? 'top' : ann.style?.tail || 'bottom';
     const shift = tail === 'bottom' ? extra : tail === 'top' ? 0 : extra / 2;
     ann.h = need;
     ann.y = Math.max(0, ann.y - shift);
@@ -517,14 +518,15 @@ class AnnotationCanvas {
         break;
       }
       case 'text': {
-        ctx.font = `600 ${this.fontPx(ann)}px system-ui, sans-serif`;
+        // Wrapped to the box like a tooltip (core/text-wrap.js), like exports.
+        const layout = textWrap().layoutBoxText({
+          text: String(ann.text || 'Text'), width: Math.abs(w), height: Math.abs(h),
+          size: this.fontPx(ann), measure: (str, size) => this.measureLabel(str, size),
+        });
+        ctx.font = `600 ${layout.size}px system-ui, sans-serif`;
         ctx.fillStyle = stroke;
         ctx.textBaseline = 'top';
-        let ty = y;
-        for (const line of String(ann.text || 'Text').split('\n')) {
-          ctx.fillText(line, x, ty);
-          ty += this.fontPx(ann) * 1.25;
-        }
+        layout.lines.forEach((line, i) => ctx.fillText(line, Math.min(x, x + w), Math.min(y, y + h) + i * layout.lineHeight));
         break;
       }
       case 'tooltip': {

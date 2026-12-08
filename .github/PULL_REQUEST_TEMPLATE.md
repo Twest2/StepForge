@@ -46,6 +46,15 @@ Closes #<!-- issue number -->
 
 <!-- Migrations, settings changes, packaging or release steps, or "None". -->
 
+## AI disclosure
+
+<!-- AI is allowed in this project, but you must understand what your coding
+agent is doing, and all feedback and comments must be written by a human. -->
+
+Did you use AI for this pull request? If yes, name the tool.
+
+- [ ] Yes: <!-- e.g. Claude Code, GitHub Copilot, Cursor -->
+
 ## Checklist
 
 <!-- The review checklist from docs/CONTRIBUTING.md. -->

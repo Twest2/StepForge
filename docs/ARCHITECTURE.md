@@ -95,9 +95,9 @@ canvas (HTML5 canvas) and by the export rasterizer (`core/raster.js`), so what y
 exports. `style.fill` is a `#RRGGBB` color or `transparent`. The editor's Fill
 picker offers Transparent for rectangles and ovals only. A tooltip with no
 fill is drawn `#1F2937`, so its text stays readable. A `text` box wraps its text at
-`style.fontSize` and leaves out lines that don't fit; resizing the box never
-changes the font size. The editor lays out box text in screenshot pixels,
-like exports, so zoom never changes the line breaks. A spotlight keeps
+`style.fontSize`; if it doesn't all fit, the last line that fits ends in "…".
+Resizing the box never changes the font size. The editor lays out box text in
+screenshot pixels, like exports, so zoom never changes the line breaks. A spotlight keeps
 `style.shape` (`rect` or `oval`), `style.darkness` (0 to 1, default 0.55) and
 `style.cornerRadius` (pixels on a 1000px-wide image, like `strokeWidth`). All
 spotlights on a step share one overlay, as dark as the darkest of them, with

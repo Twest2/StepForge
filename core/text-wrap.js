@@ -88,12 +88,11 @@
    * Lay out tooltip text in a box: wrapped at the annotation's font size,
    * and only if that's too tall, at a smaller size (down to minSize), the
    * same smaller size for every line. Text is never squeezed sideways.
-   * If it still doesn't fit at minSize, the last line that fits ends in "…"
-   * (or, with ellipsis: false, the lines that don't fit are just left out).
+   * If it still doesn't fit at minSize, the last line that fits ends in "…".
    * `measure(text, size)` gives a width at a font size.
    * Returns { lines, size, lineHeight }.
    */
-  function layoutBoxText({ text, width, height, size, minSize = Math.min(size, 8), lineHeight = 1.25, ellipsis = true, measure }) {
+  function layoutBoxText({ text, width, height, size, minSize = Math.min(size, 8), lineHeight = 1.25, measure }) {
     const w = Math.max(1, width);
     let s = size;
     for (;;) {
@@ -104,7 +103,7 @@
         const max = Math.max(1, Math.floor(height / (s * lineHeight) + 1e-6));
         if (lines.length > max) {
           lines.length = max;
-          if (ellipsis) lines[max - 1] = ellipsize(lines[max - 1], w, at);
+          lines[max - 1] = ellipsize(lines[max - 1], w, at);
         }
         return { lines, size: s, lineHeight: s * lineHeight };
       }

@@ -202,10 +202,10 @@ test('editor: text box text is drawn line by line inside the box, and the box ne
   assert.equal(small.h, 0.05);
 });
 
-// A text box keeps its font size: whole lines that don't fit are left out, without "…".
+// A text box keeps its font size: the last line that fits ends in "…" when the rest is cut off.
 const CUT = { x: 0.1, y: 0.1, w: 0.4, h: 0.15, text: SAMPLES.en, style: { fontSize: 0.05 } };
 
-test('editor: a text box too short for its text shows the first whole lines at its own font size', () => {
+test('editor: a text box too short for its text shows the lines that fit at its own font size, ending in …', () => {
   const { canvas, fills } = loadCanvas();
   canvas.setAnnotations([{ id: 'a', type: 'text', ...CUT }]);
   fills.length = 0;
@@ -213,10 +213,19 @@ test('editor: a text box too short for its text shows the first whole lines at i
   const all = wrap.wrapLines(SAMPLES.en, 0.4 * 400, (str) => measure(str) * 15 / 10);
   const fit = Math.floor((0.15 * 300) / (15 * 1.25)); // 45 px box, 18.75 px lines
   assert.ok(all.length > fit, 'the text needs more lines than fit');
-  assert.deepEqual(fills.map((args) => args[0]), all.slice(0, fit), 'the first lines, unchanged');
+  const shown = fills.map((args) => args[0]);
+  assert.deepEqual(shown.slice(0, fit - 1), all.slice(0, fit - 1), 'the first lines, unchanged');
+  assert.equal(shown.length, fit);
+  const last = shown.at(-1);
+  assert.ok(last.endsWith('…') && all[fit - 1].startsWith(last.slice(0, -1)), `the last line ends in … ("${last}")`);
+  assert.ok(measure(last) * 15 / 10 <= 0.4 * 400, 'and still fits');
+  canvas.setAnnotations([{ id: 'a', type: 'text', ...CUT, h: 0.6 }]);
+  fills.length = 0;
+  canvas.render();
+  assert.ok(fills.every((args) => !args[0].endsWith('…')), 'no … when it all fits');
 });
 
-test('exports: a text box too short for its text shows the first whole lines at its own font size', () => {
+test('exports: a text box too short for its text shows the lines that fit at its own font size, ending in …', () => {
   const draw = (h) => raster.renderAnnotations(raster.createImage(400, 300, [255, 255, 255, 255]), [
     { type: 'text', ...CUT, h, style: { ...CUT.style, stroke: '#FFEE00' } },
   ]);
@@ -224,9 +233,11 @@ test('exports: a text box too short for its text shows the first whole lines at 
   const tall = draw(0.6);
   assert.equal(textRows(cut).rows, 2, 'two whole lines fit in 45 px at 15 px');
   assert.ok(textRows(tall).rows > 2, 'a taller box shows more lines');
-  // Same font size and line breaks: the short box is the top of the tall one, pixel for pixel.
-  const rows = (img) => img.data.subarray(30 * 400 * 4, 67 * 400 * 4); // the two 18.75 px line boxes
-  assert.ok(Buffer.from(rows(cut)).equals(Buffer.from(rows(tall))), 'the lines it shows are drawn exactly as in a taller box');
+  // Each line box is 18.75 px, from y = 30. The first line is the tall box's, pixel for pixel
+  // (same font size, same break); the second is cut short with "…", so it differs.
+  const rows = (img, from, to) => Buffer.from(img.data.subarray(from * 400 * 4, to * 400 * 4));
+  assert.ok(rows(cut, 30, 48).equals(rows(tall, 30, 48)), 'the first line is drawn exactly as in a taller box');
+  assert.ok(!rows(cut, 49, 67).equals(rows(tall, 49, 67)), 'the last line that fits is cut short');
 });
 
 test('editor: resizing a text box from any handle changes the box, never the font size', () => {

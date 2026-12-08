@@ -352,7 +352,7 @@ class AnnotationCanvas {
     const pad = opts.pad ? textWrap().tooltipPadding(size) : { x: 0, y: 0 };
     const layout = textWrap().layoutBoxText({
       text: opts.text, width: Math.abs(screenW) / k - pad.x * 2, height: Math.abs(screenH) / k - pad.y * 2, size,
-      minSize: opts.fixed ? size : undefined, ellipsis: !opts.fixed, measure: (str, at) => this.measureLabel(str, at),
+      minSize: opts.fixed ? size : undefined, measure: (str, at) => this.measureLabel(str, at),
     });
     return { ...layout, k };
   }
@@ -537,7 +537,7 @@ class AnnotationCanvas {
         break;
       }
       case 'text': {
-        // Wrapped to the box at its own font size; lines that don't fit are left out, like exports.
+        // Wrapped to the box at its own font size; if it doesn't all fit, the last line ends in "…", like exports.
         const layout = this.boxTextLayout(ann, w, h, { text: String(ann.text || 'Text'), fixed: true });
         ctx.save();
         ctx.translate(Math.min(x, x + w), Math.min(y, y + h));

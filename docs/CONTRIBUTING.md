@@ -74,23 +74,29 @@ exact version is in `.nvmrc`, and `npm` refuses older versions.
 
 1. Find an [issue](https://github.com/Twest2/StepForge/issues) or [open one](https://github.com/Twest2/StepForge/issues/new/choose). Every pull request links an issue.
 
-2. Make a branch named with the issue number.
+2. Find the newest release branch. Pull requests go into it, not `main`, because `main` only gets finished releases.
 
    ```bash
    git fetch upstream
-   git switch -c fix/123-short-name upstream/main    # or feat/123-… or docs/123-…
+   git branch -r --list 'upstream/release/*' --sort=-version:refname | head -1    # e.g. upstream/release/v1.8.4
    ```
 
-3. Make your change and add tests for it. See [Tests](#tests).
+3. Make a branch from it, named with the issue number.
 
-4. Run the tests.
+   ```bash
+   git switch -c fix/123-short-name upstream/release/v1.8.4    # or feat/123-… or docs/123-…
+   ```
+
+4. Make your change and add tests for it. See [Tests](#tests).
+
+5. Run the tests.
 
    ```bash
    npm test                  # unit tests, a few minutes
    bash tests/run_test.sh    # full suite, run before opening the pull request
    ```
 
-5. Commit and push. Use one short title line that says what changed.
+6. Commit and push. Use one short title line that says what changed.
 
    ```bash
    git add <the files you changed>
@@ -98,9 +104,9 @@ exact version is in `.nvmrc`, and `npm` refuses older versions.
    git push -u origin fix/123-short-name
    ```
 
-6. Open a pull request from your branch into `main`. Fill in the template and tick **Allow edits by maintainers**.
+7. Open a pull request from your branch into that release branch, such as `release/v1.8.4`. Fill in the template and tick **Allow edits by maintainers**.
 
-7. If you changed the UI, add screenshots of it under **Screenshots or recordings**. Drag the images into the description on GitHub, or follow [Screenshots for UI changes](../AGENTS.md#screenshots-for-ui-changes) to take them with the app's screenshot hook.
+8. If you changed the UI, add screenshots of it under **Screenshots or recordings**. Drag the images into the description on GitHub, or follow [Screenshots for UI changes](../AGENTS.md#screenshots-for-ui-changes) to take them with the app's screenshot hook.
 
 > [!WARNING]
 > A pull request is closed automatically if it doesn't allow edits by
@@ -109,11 +115,11 @@ exact version is in `.nvmrc`, and `npm` refuses older versions.
 > so fix the description and open a new one.
 
 CI runs the full test suite on every pull request. To update your branch with
-the latest `main`:
+the latest release branch:
 
 ```bash
 git fetch upstream
-git rebase upstream/main
+git rebase upstream/release/v1.8.4
 git push --force-with-lease
 ```
 

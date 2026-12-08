@@ -316,13 +316,12 @@ class AnnotationCanvas {
    */
   growTooltipToFit(ann) {
     if (!ann || ann.type !== 'tooltip' || !this.image) return false;
-    const box = this.px(ann);
-    if (!box.h) return false;
+    if (!ann.h || !this.imgH) return false;
     const needPx = textWrap().tooltipHeight({
-      text: String(ann.text || ''), width: Math.abs(box.w), size: this.fontPx(ann),
+      text: String(ann.text || ''), width: Math.abs(ann.w) * this.imgW, size: this.imageFontPx(ann),
       measure: (str, size) => this.measureLabel(str, size),
     });
-    const need = needPx * (ann.h / box.h);
+    const need = needPx / this.imgH;
     const extra = need - Math.abs(ann.h);
     if (!(extra > 1e-4) || ann.h < 0) return false;
     const tail = ann.style?.tail || 'bottom';
@@ -332,9 +331,32 @@ class AnnotationCanvas {
     return true;
   }
 
-  fontPx(ann) {
-    const r = this.viewRect();
-    return Math.max(9, ((ann.style && ann.style.fontSize) || 0.022) * this.viewH / r.h);
+  /** An annotation's font size in screenshot pixels, as exports draw it (core/raster.js). */
+  imageFontPx(ann) {
+    return Math.max(8, Math.round(((ann.style && ann.style.fontSize) || 0.022) * (this.imgH || this.viewH)));
+  }
+
+  /** Screen pixels per screenshot pixel at the current zoom. */
+  screenScale() {
+    return this.viewH / (this.viewRect().h * (this.imgH || this.viewH));
+  }
+
+  /**
+   * Lay out box text in screenshot pixels, from the annotation's own box as
+   * exports do (core/raster.js), never from its rounded on-screen size. Draw
+   * it scaled by the returned k, so zooming scales the text like a picture
+   * and never moves a line break.
+   */
+  boxTextLayout(ann, opts = {}) {
+    const size = this.imageFontPx(ann);
+    const pad = opts.pad ? textWrap().tooltipPadding(size) : { x: 0, y: 0 };
+    const imgW = this.imgW || this.viewW;
+    const imgH = this.imgH || this.viewH;
+    const layout = textWrap().layoutBoxText({
+      text: opts.text, width: Math.abs(ann.w) * imgW - pad.x * 2, height: Math.abs(ann.h) * imgH - pad.y * 2, size,
+      minSize: opts.fixed ? size : undefined, measure: (str, at) => this.measureLabel(str, at),
+    });
+    return { ...layout, k: this.screenScale() };
   }
 
   // A blur's rectangle in whole screenshot pixels, or null if it's empty.
@@ -517,14 +539,16 @@ class AnnotationCanvas {
         break;
       }
       case 'text': {
-        ctx.font = `600 ${this.fontPx(ann)}px system-ui, sans-serif`;
+        // Wrapped to the box at its own font size; if it doesn't all fit, the last line ends in "…", like exports.
+        const layout = this.boxTextLayout(ann, { text: String(ann.text || 'Text'), fixed: true });
+        ctx.save();
+        ctx.translate(Math.min(x, x + w), Math.min(y, y + h));
+        ctx.scale(layout.k, layout.k);
+        ctx.font = `600 ${layout.size}px system-ui, sans-serif`;
         ctx.fillStyle = stroke;
         ctx.textBaseline = 'top';
-        let ty = y;
-        for (const line of String(ann.text || 'Text').split('\n')) {
-          ctx.fillText(line, x, ty);
-          ty += this.fontPx(ann) * 1.25;
-        }
+        layout.lines.forEach((line, i) => ctx.fillText(line, 0, i * layout.lineHeight));
+        ctx.restore();
         break;
       }
       case 'tooltip': {
@@ -543,16 +567,16 @@ class AnnotationCanvas {
         if (tail === 'right') { ctx.moveTo(x + w, y + h / 2 - ts); ctx.lineTo(x + w, y + h / 2 + ts); ctx.lineTo(x + w + ts * 1.4, y + h / 2); }
         ctx.closePath(); ctx.fill();
         // Wrapped onto as many lines as the box holds (core/text-wrap.js), like exports.
-        const pad = textWrap().tooltipPadding(this.fontPx(ann));
-        const layout = textWrap().layoutBoxText({
-          text: String(ann.text || '…'), width: Math.abs(w) - pad.x * 2, height: Math.abs(h) - pad.y * 2,
-          size: this.fontPx(ann), measure: (str, size) => this.measureLabel(str, size),
-        });
+        const layout = this.boxTextLayout(ann, { text: String(ann.text || '…'), pad: true });
+        ctx.save();
+        ctx.translate(x + w / 2, y + h / 2);
+        ctx.scale(layout.k, layout.k);
         ctx.fillStyle = style.textColor || '#fff';
         ctx.font = `600 ${layout.size}px system-ui, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        const top = y + h / 2 - ((layout.lines.length - 1) * layout.lineHeight) / 2;
-        layout.lines.forEach((line, i) => ctx.fillText(line, x + w / 2, top + i * layout.lineHeight));
+        const top = -((layout.lines.length - 1) * layout.lineHeight) / 2;
+        layout.lines.forEach((line, i) => ctx.fillText(line, 0, top + i * layout.lineHeight));
+        ctx.restore();
         break;
       }
       case 'number': {

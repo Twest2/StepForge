@@ -386,6 +386,8 @@ Coordinates are **pixels in `screenshot_size`**, origin top-left.
 | `pen` | `points`: 2–500 `[x,y]` pairs, drawn as a smooth curve | `color` |
 
 - `color` is hex, `#RGB` or `#RRGGBB`, e.g. `#E5484D`.
+- `text` wraps at the box width. If it doesn't fit the box's height, the last
+  line that fits ends in "…". Make the box tall enough for the text.
 - Boxes smaller than 2 px on a side, or lines/strokes shorter than 4 px, are
   rejected as too small. Boxes outside the image are rejected.
 - The red circle on a captured screenshot is the click marker. Don't add

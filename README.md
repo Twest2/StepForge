@@ -65,7 +65,7 @@ It's a free, open-source replacement for the deprecated Windows Steps Recorder
 | Ubuntu 26.04 / 26.10, Kubuntu 26.04 | APT | [Ubuntu](docs/linux/apt.md) |
 | Fedora 44 Workstation / KDE | DNF | [Fedora](docs/linux/dnf.md) |
 | Other Linux | Portable `.tar.gz` | [Linux](docs/linux/linux_install.md) |
-| macOS 12 or later (beta) | Homebrew | [Mac](docs/macos/homebrew.md) |
+| macOS 12 or later | Homebrew | [Mac](docs/macos/homebrew.md) |
 
 **Windows:** click **Get it from Microsoft** above, then **Get**. The Store
 version is signed by Microsoft, needs no admin rights and updates itself. If

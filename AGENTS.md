@@ -10,7 +10,7 @@ If you're an agent using StepForge over MCP to edit guides, read
 
 ## What StepForge is
 
-A local-first desktop app for Windows, Linux and macOS (beta) that records
+A local-first desktop app for Windows, Linux and macOS that records
 clicks as step-by-step guides: accepted clicks become screenshots with a
 marker and suggested title (see capture constraints below). Users edit steps
 in a three-pane editor, export to PDF, DOCX, PPTX, Markdown, HTML, GIF, JSON

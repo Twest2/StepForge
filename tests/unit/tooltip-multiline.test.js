@@ -229,25 +229,56 @@ test('exports: a text box too short for its text shows the first whole lines at 
   assert.ok(Buffer.from(rows(cut)).equals(Buffer.from(rows(tall))), 'the lines it shows are drawn exactly as in a taller box');
 });
 
-test('editor: resizing a text box scales its font with the box, unless a size was typed in', () => {
+test('editor: a text box\'s corners scale it like a picture; its sides give the text more or less room', () => {
   const { canvas } = loadCanvas();
-  const drag = (ann, handle, toX, toY) => {
+  // Drag a handle by (dx, dy), as fractions of the screenshot.
+  const drag = (ann, handle, dx, dy) => {
     canvas.setAnnotations([ann]);
     const box = canvas.annotations[0];
-    canvas.drag = { kind: 'resize', handle, start: { x: box.x + box.w, y: box.y + box.h }, orig: JSON.parse(JSON.stringify(box)) };
+    canvas.drag = { kind: 'resize', handle, start: { x: 0.5, y: 0.5 }, orig: JSON.parse(JSON.stringify(box)) };
     canvas.selectedId = box.id;
-    canvas.onMove({ clientX: toX * 400, clientY: toY * 300 });
+    canvas.onMove({ clientX: (0.5 + dx) * 400, clientY: (0.5 + dy) * 300 });
     return box;
   };
   const text = (extra = {}) => ({ id: 'a', type: 'text', x: 0.1, y: 0.1, w: 0.2, h: 0.1, text: 'Hello', ...extra, style: { fontSize: 0.04, ...extra.style } });
-  const twice = drag(text(), 'se', 0.5, 0.3); // 2x wide and 2x tall
-  assert.ok(Math.abs(twice.style.fontSize - 0.08) < 1e-9, `2x box, 2x font (${twice.style.fontSize})`);
-  const half = drag(text(), 'se', 0.2, 0.15);
-  assert.ok(Math.abs(half.style.fontSize - 0.02) < 1e-9, `half box, half font (${half.style.fontSize})`);
-  const typed = drag(text({ style: { fontSizeFixed: true } }), 'se', 0.5, 0.3);
-  assert.equal(typed.style.fontSize, 0.04, 'a typed size stays');
-  const tooltip = drag(text({ type: 'tooltip' }), 'se', 0.5, 0.3);
-  assert.equal(tooltip.style.fontSize, 0.04, 'tooltips keep their size');
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+
+  const twice = drag(text(), 'se', 0.2, 0.1);
+  assert.ok(near(twice.w, 0.4) && near(twice.h, 0.2) && near(twice.style.fontSize, 0.08), 'a corner dragged out to 2x: box and font 2x');
+  const half = drag(text(), 'se', -0.1, -0.05);
+  assert.ok(near(half.w, 0.1) && near(half.h, 0.05) && near(half.style.fontSize, 0.02), 'dragged in to half: box and font half');
+  const lopsided = drag(text(), 'se', 0.2, -0.05);
+  assert.ok(near(lopsided.w, 0.4) && near(lopsided.h, 0.2) && near(lopsided.style.fontSize, 0.08), 'the box keeps its shape, following the bigger change');
+  const nw = drag(text(), 'nw', -0.2, -0.1);
+  assert.ok(near(nw.x + nw.w, 0.3) && near(nw.y + nw.h, 0.2) && near(nw.style.fontSize, 0.08), 'the opposite corner stays put');
+
+  for (const [handle, dx, dy, w, h] of [['e', 0.2, 0, 0.4, 0.1], ['s', 0, 0.2, 0.2, 0.3], ['w', -0.05, 0, 0.25, 0.1], ['n', 0, 0.05, 0.2, 0.05]]) {
+    const side = drag(text(), handle, dx, dy);
+    assert.equal(side.style.fontSize, 0.04, `${handle} side: same font size`);
+    assert.ok(near(side.w, w) && near(side.h, h), `${handle} side: ${side.w} x ${side.h}`);
+  }
+
+  const typed = drag(text({ style: { fontSizeFixed: true } }), 'se', 0.2, 0.3);
+  assert.ok(typed.style.fontSize === 0.04 && near(typed.w, 0.4) && near(typed.h, 0.4), 'a typed size stays, and corners resize freely');
+  const tooltip = drag(text({ type: 'tooltip' }), 'se', 0.2, 0.3);
+  assert.ok(tooltip.style.fontSize === 0.04 && near(tooltip.h, 0.4), 'tooltips resize freely and keep their size');
+});
+
+test('editor: a text box shows the same lines at any zoom', () => {
+  // 9 px text in a 200 x 30 px box: two lines fit. Zoomed out, it is under 9 screen pixels.
+  const box = { id: 'a', type: 'text', x: 0.1, y: 0.1, w: 0.5, h: 0.1, text: SAMPLES.en, style: { fontSize: 0.03 } };
+  const linesAt = (zoom) => {
+    const { canvas, fills } = loadCanvas();
+    canvas.setZoom(zoom);
+    canvas.setAnnotations([{ ...box }]);
+    fills.length = 0;
+    canvas.render();
+    return fills.map((args) => args[0]);
+  };
+  const full = linesAt(1);
+  assert.equal(full.length, 2);
+  assert.deepEqual(linesAt(0.5), full, 'the same lines at 50%');
+  assert.deepEqual(linesAt(0.25), full, 'the same lines at 25%');
 });
 
 test('editor: zooming out never cuts off box text that exports keep', () => {

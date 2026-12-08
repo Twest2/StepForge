@@ -229,39 +229,22 @@ test('exports: a text box too short for its text shows the first whole lines at 
   assert.ok(Buffer.from(rows(cut)).equals(Buffer.from(rows(tall))), 'the lines it shows are drawn exactly as in a taller box');
 });
 
-test('editor: a text box\'s corners scale it like a picture; its sides give the text more or less room', () => {
+test('editor: resizing a text box from any handle changes the box, never the font size', () => {
   const { canvas } = loadCanvas();
-  // Drag a handle by (dx, dy), as fractions of the screenshot.
-  const drag = (ann, handle, dx, dy) => {
-    canvas.setAnnotations([ann]);
+  for (const [handle, dx, dy, x, y, w, h] of [
+    ['se', 0.2, 0.1, 0.1, 0.1, 0.4, 0.2], ['nw', -0.05, -0.05, 0.05, 0.05, 0.25, 0.15],
+    ['e', 0.2, 0, 0.1, 0.1, 0.4, 0.1], ['s', 0, 0.2, 0.1, 0.1, 0.2, 0.3],
+  ]) {
+    canvas.setAnnotations([{ id: 'a', type: 'text', x: 0.1, y: 0.1, w: 0.2, h: 0.1, text: SAMPLES.en, style: { fontSize: 0.04 } }]);
     const box = canvas.annotations[0];
-    canvas.drag = { kind: 'resize', handle, start: { x: 0.5, y: 0.5 }, orig: JSON.parse(JSON.stringify(box)) };
     canvas.selectedId = box.id;
+    canvas.drag = { kind: 'resize', handle, start: { x: 0.5, y: 0.5 }, orig: JSON.parse(JSON.stringify(box)) };
     canvas.onMove({ clientX: (0.5 + dx) * 400, clientY: (0.5 + dy) * 300 });
-    return box;
-  };
-  const text = (extra = {}) => ({ id: 'a', type: 'text', x: 0.1, y: 0.1, w: 0.2, h: 0.1, text: 'Hello', ...extra, style: { fontSize: 0.04, ...extra.style } });
-  const near = (a, b) => Math.abs(a - b) < 1e-9;
-
-  const twice = drag(text(), 'se', 0.2, 0.1);
-  assert.ok(near(twice.w, 0.4) && near(twice.h, 0.2) && near(twice.style.fontSize, 0.08), 'a corner dragged out to 2x: box and font 2x');
-  const half = drag(text(), 'se', -0.1, -0.05);
-  assert.ok(near(half.w, 0.1) && near(half.h, 0.05) && near(half.style.fontSize, 0.02), 'dragged in to half: box and font half');
-  const lopsided = drag(text(), 'se', 0.2, -0.05);
-  assert.ok(near(lopsided.w, 0.4) && near(lopsided.h, 0.2) && near(lopsided.style.fontSize, 0.08), 'the box keeps its shape, following the bigger change');
-  const nw = drag(text(), 'nw', -0.2, -0.1);
-  assert.ok(near(nw.x + nw.w, 0.3) && near(nw.y + nw.h, 0.2) && near(nw.style.fontSize, 0.08), 'the opposite corner stays put');
-
-  for (const [handle, dx, dy, w, h] of [['e', 0.2, 0, 0.4, 0.1], ['s', 0, 0.2, 0.2, 0.3], ['w', -0.05, 0, 0.25, 0.1], ['n', 0, 0.05, 0.2, 0.05]]) {
-    const side = drag(text(), handle, dx, dy);
-    assert.equal(side.style.fontSize, 0.04, `${handle} side: same font size`);
-    assert.ok(near(side.w, w) && near(side.h, h), `${handle} side: ${side.w} x ${side.h}`);
+    canvas.onUp({});
+    const got = [box.x, box.y, box.w, box.h].map((v) => Number(v.toFixed(9)));
+    assert.deepEqual(got, [x, y, w, h], `${handle}: the box`);
+    assert.equal(box.style.fontSize, 0.04, `${handle}: the same font size`);
   }
-
-  const typed = drag(text({ style: { fontSizeFixed: true } }), 'se', 0.2, 0.3);
-  assert.ok(typed.style.fontSize === 0.04 && near(typed.w, 0.4) && near(typed.h, 0.4), 'a typed size stays, and corners resize freely');
-  const tooltip = drag(text({ type: 'tooltip' }), 'se', 0.2, 0.3);
-  assert.ok(tooltip.style.fontSize === 0.04 && near(tooltip.h, 0.4), 'tooltips resize freely and keep their size');
 });
 
 test('editor: a text box shows the same lines at any zoom', () => {

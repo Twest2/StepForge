@@ -3110,8 +3110,7 @@ class GuideEditor {
       const ann = this.canvas.selected();
       if (!ann) return;
       const fontSize = window.StepForgeAnnotationProperties.fontSizeFromPercent(fontSizeInput.value);
-      // A typed size stays put: resizing a text box no longer scales it (canvas.js scaleTextWithBox).
-      if (fontSize !== null) await apply({ style: { ...ann.style, fontSize, ...(ann.type === 'text' ? { fontSizeFixed: true } : {}) } });
+      if (fontSize !== null) await apply({ style: { ...ann.style, fontSize } });
     });
     zoomInput.addEventListener('input', async () => {
       const ann = this.canvas.selected();

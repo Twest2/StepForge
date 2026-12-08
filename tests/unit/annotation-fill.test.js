@@ -359,7 +359,7 @@ test('a shape set to Transparent is saved and exported with an empty inside', ()
   assert.deepEqual(inside(reopened), white);
 });
 
-test('typing a font size keeps a text box the same size and fixes the size for later resizes', async () => {
+test('typing a font size changes the text, not the box', async () => {
   for (const type of ['text', 'tooltip']) {
     const box = { id: 'a1', type, x: 0.1, y: 0.1, w: 0.3, h: 0.1, text: 'Hello', style: { stroke: '#FF0000', fontSize: 0.022 } };
     const { editor, steps } = setup([box]);
@@ -370,6 +370,5 @@ test('typing a font size keeps a text box the same size and fixes the size for l
     const saved = steps[0].annotations[0];
     assert.equal(saved.style.fontSize, 0.05, type);
     assert.deepEqual([saved.w, saved.h], [0.3, 0.1], `${type}: the box keeps its size`);
-    assert.equal(saved.style.fontSizeFixed, type === 'text' ? true : undefined, `${type}: fixed only for text boxes`);
   }
 });

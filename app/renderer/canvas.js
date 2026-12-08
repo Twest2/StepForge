@@ -357,25 +357,6 @@ class AnnotationCanvas {
     return { ...layout, k };
   }
 
-  /**
-   * A text box's corner handles scale it like a picture: the box keeps its
-   * shape, anchored at the opposite corner, and the font scales with it, so
-   * the text looks the same, only bigger or smaller. Side handles change the
-   * room the text has, at the same font size. A font size typed into the
-   * panel (style.fontSizeFixed) stays as typed, so corners just resize too.
-   */
-  scaleTextWithBox(ann, orig, handle) {
-    if (ann.type !== 'text' || orig.style?.fontSizeFixed || !/^[ns][ew]$/.test(handle) || !(orig.w > 0 && orig.h > 0)) return;
-    const fontSize = (orig.style && orig.style.fontSize) || 0.022;
-    // The bigger of the two changes, never past zero (no flipping) or a 1 px-high font.
-    const k = Math.min(1 / fontSize, Math.max(0.05, ann.w / orig.w, ann.h / orig.h));
-    ann.w = orig.w * k;
-    ann.h = orig.h * k;
-    if (handle.includes('w')) ann.x = orig.x + orig.w - ann.w;
-    if (handle.includes('n')) ann.y = orig.y + orig.h - ann.h;
-    ann.style = { ...ann.style, fontSize: fontSize * k };
-  }
-
   // A blur's rectangle in whole screenshot pixels, or null if it's empty.
   blurRect(ann) {
     if (!window.StepForgeBlurFill) return null;
@@ -797,7 +778,6 @@ class AnnotationCanvas {
       this.requestRender();
     } else if (d.kind === 'resize') {
       this.resizeBy(sel, d, pt);
-      this.scaleTextWithBox(sel, d.orig, d.handle);
       this.requestRender();
     }
   }

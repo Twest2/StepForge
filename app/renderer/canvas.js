@@ -309,24 +309,23 @@ class AnnotationCanvas {
   }
 
   /**
-   * Make a tooltip or text box tall enough for its text at its font size,
-   * never shorter. A text box grows downward. A tooltip's tail keeps
-   * pointing at the same place: a bottom tail grows the box upward, a top
-   * tail downward, a side tail both ways. Returns true when the box changed.
+   * Make a tooltip tall enough for its text at its font size, never
+   * shorter. The tail keeps pointing at the same place: a bottom tail
+   * grows the box upward, a top tail downward, a side tail both ways.
+   * Returns true when the box changed.
    */
-  growTextToFit(ann) {
-    if (!ann || (ann.type !== 'tooltip' && ann.type !== 'text') || !this.image) return false;
+  growTooltipToFit(ann) {
+    if (!ann || ann.type !== 'tooltip' || !this.image) return false;
     const box = this.px(ann);
     if (!box.h) return false;
-    const size = this.fontPx(ann);
-    const measure = (str, at) => this.measureLabel(str, at);
-    const needPx = ann.type === 'text'
-      ? textWrap().wrapLines(String(ann.text || 'Text'), Math.abs(box.w), (str) => measure(str, size)).length * size * 1.25
-      : textWrap().tooltipHeight({ text: String(ann.text || ''), width: Math.abs(box.w), size, measure });
+    const needPx = textWrap().tooltipHeight({
+      text: String(ann.text || ''), width: Math.abs(box.w), size: this.fontPx(ann),
+      measure: (str, size) => this.measureLabel(str, size),
+    });
     const need = needPx * (ann.h / box.h);
     const extra = need - Math.abs(ann.h);
     if (!(extra > 1e-4) || ann.h < 0) return false;
-    const tail = ann.type === 'text' ? 'top' : ann.style?.tail || 'bottom';
+    const tail = ann.style?.tail || 'bottom';
     const shift = tail === 'bottom' ? extra : tail === 'top' ? 0 : extra / 2;
     ann.h = need;
     ann.y = Math.max(0, ann.y - shift);
@@ -338,11 +337,24 @@ class AnnotationCanvas {
     return Math.max(9, ((ann.style && ann.style.fontSize) || 0.022) * this.viewH / r.h);
   }
 
-  /** Lay out box text like exports: the 8 px minimum font is 8 screenshot pixels, at any zoom. */
+  /** Lay out tooltip text like exports: the 8 px minimum font is 8 screenshot pixels, at any zoom. */
   layoutBox(text, width, height, size) {
     const r = this.viewRect();
     const minSize = Math.min(size, 8 * this.viewH / (r.h * (this.imgH || this.viewH)));
     return textWrap().layoutBoxText({ text, width, height, size, minSize, measure: (str, at) => this.measureLabel(str, at) });
+  }
+
+  /**
+   * Resizing a text box scales its font with the box, like resizing a
+   * picture: by the square root of the change in area, so the text keeps
+   * filling the same share of the box. A font size typed into the panel
+   * (style.fontSizeFixed) stays as typed.
+   */
+  scaleTextWithBox(ann, orig) {
+    if (ann.type !== 'text' || orig.style?.fontSizeFixed || !(orig.w && orig.h)) return;
+    const k = Math.sqrt(Math.abs((ann.w * ann.h) / (orig.w * orig.h)));
+    const fontSize = Math.min(1, Math.max(0.001, ((orig.style && orig.style.fontSize) || 0.022) * k));
+    ann.style = { ...ann.style, fontSize };
   }
 
   // A blur's rectangle in whole screenshot pixels, or null if it's empty.
@@ -525,8 +537,11 @@ class AnnotationCanvas {
         break;
       }
       case 'text': {
-        // Wrapped to the box like a tooltip (core/text-wrap.js), like exports.
-        const layout = this.layoutBox(String(ann.text || 'Text'), Math.abs(w), Math.abs(h), this.fontPx(ann));
+        // Wrapped to the box at its own font size; lines that don't fit are left out, like exports.
+        const layout = textWrap().layoutBoxText({
+          text: String(ann.text || 'Text'), width: Math.abs(w), height: Math.abs(h), size: this.fontPx(ann),
+          minSize: this.fontPx(ann), ellipsis: false, measure: (str, size) => this.measureLabel(str, size),
+        });
         ctx.font = `600 ${layout.size}px system-ui, sans-serif`;
         ctx.fillStyle = stroke;
         ctx.textBaseline = 'top';
@@ -759,6 +774,7 @@ class AnnotationCanvas {
       this.requestRender();
     } else if (d.kind === 'resize') {
       this.resizeBy(sel, d, pt);
+      this.scaleTextWithBox(sel, d.orig);
       this.requestRender();
     }
   }

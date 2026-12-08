@@ -165,13 +165,13 @@ test('editor: a tooltip grows to fit its text, and its tail keeps pointing at th
   for (const [tail, keep] of [['bottom', (a) => a.y + a.h], ['top', (a) => a.y], ['left', (a) => a.y + a.h / 2]]) {
     const ann = { id: 'a', type: 'tooltip', x: 0.2, y: 0.4, w: 0.4, h: 0.08, text: SAMPLES.fr, style: { fontSize: 0.05, tail } };
     const before = keep(ann);
-    assert.equal(canvas.growTextToFit(ann), true, tail);
+    assert.equal(canvas.growTooltipToFit(ann), true, tail);
     assert.ok(ann.h > 0.08, `${tail}: taller (${ann.h.toFixed(3)})`);
     assert.ok(Math.abs(keep(ann) - before) < 1e-9, `${tail}: tail point unchanged`);
-    assert.equal(canvas.growTextToFit(ann), false, `${tail}: already fits`);
+    assert.equal(canvas.growTooltipToFit(ann), false, `${tail}: already fits`);
   }
   const short = { id: 'b', type: 'tooltip', x: 0.2, y: 0.4, w: 0.4, h: 0.3, text: 'OK', style: { fontSize: 0.05 } };
-  assert.equal(canvas.growTextToFit(short), false, 'never shrinks a box the user made bigger');
+  assert.equal(canvas.growTooltipToFit(short), false, 'never shrinks a box the user made bigger');
   assert.equal(short.h, 0.3);
 });
 
@@ -187,7 +187,7 @@ test('exports: text box text wraps inside the box', () => {
   assert.ok(ink.minX >= box.x * 400 && ink.maxX <= (box.x + box.w) * 400, 'text stays inside the box');
 });
 
-test('editor: text box text is drawn line by line inside the box, and the box grows downward to fit', () => {
+test('editor: text box text is drawn line by line inside the box, and the box never grows', () => {
   const { canvas, fills } = loadCanvas();
   const ann = { id: 'a', type: 'text', x: 0.1, y: 0.1, w: 0.4, h: 0.6, text: SAMPLES.en, style: { fontSize: 0.05 } };
   canvas.setAnnotations([ann]);
@@ -198,16 +198,62 @@ test('editor: text box text is drawn line by line inside the box, and the box gr
   for (const [line] of fills) assert.ok(measure(line) * 15 / 10 <= 0.4 * 400, `"${line}" fits`);
 
   const small = { id: 'b', type: 'text', x: 0.2, y: 0.4, w: 0.4, h: 0.05, text: SAMPLES.en, style: { fontSize: 0.05 } };
-  assert.equal(canvas.growTextToFit(small), true);
-  assert.ok(small.h > 0.05 && small.y === 0.4, `taller downward (${small.h.toFixed(3)})`);
-  assert.equal(canvas.growTextToFit(small), false, 'already fits');
+  assert.equal(canvas.growTooltipToFit(small), false, 'only tooltips grow');
+  assert.equal(small.h, 0.05);
+});
+
+// A text box keeps its font size: whole lines that don't fit are left out, without "…".
+const CUT = { x: 0.1, y: 0.1, w: 0.4, h: 0.15, text: SAMPLES.en, style: { fontSize: 0.05 } };
+
+test('editor: a text box too short for its text shows the first whole lines at its own font size', () => {
+  const { canvas, fills } = loadCanvas();
+  canvas.setAnnotations([{ id: 'a', type: 'text', ...CUT }]);
+  fills.length = 0;
+  canvas.render();
+  const all = wrap.wrapLines(SAMPLES.en, 0.4 * 400, (str) => measure(str) * 15 / 10);
+  const fit = Math.floor((0.15 * 300) / (15 * 1.25)); // 45 px box, 18.75 px lines
+  assert.ok(all.length > fit, 'the text needs more lines than fit');
+  assert.deepEqual(fills.map((args) => args[0]), all.slice(0, fit), 'the first lines, unchanged');
+});
+
+test('exports: a text box too short for its text shows the first whole lines at its own font size', () => {
+  const draw = (h) => raster.renderAnnotations(raster.createImage(400, 300, [255, 255, 255, 255]), [
+    { type: 'text', ...CUT, h, style: { ...CUT.style, stroke: '#FFEE00' } },
+  ]);
+  const cut = draw(CUT.h);
+  const tall = draw(0.6);
+  assert.equal(textRows(cut).rows, 2, 'two whole lines fit in 45 px at 15 px');
+  assert.ok(textRows(tall).rows > 2, 'a taller box shows more lines');
+  // Same font size and line breaks: the short box is the top of the tall one, pixel for pixel.
+  const rows = (img) => img.data.subarray(30 * 400 * 4, 67 * 400 * 4); // the two 18.75 px line boxes
+  assert.ok(Buffer.from(rows(cut)).equals(Buffer.from(rows(tall))), 'the lines it shows are drawn exactly as in a taller box');
+});
+
+test('editor: resizing a text box scales its font with the box, unless a size was typed in', () => {
+  const { canvas } = loadCanvas();
+  const drag = (ann, handle, toX, toY) => {
+    canvas.setAnnotations([ann]);
+    const box = canvas.annotations[0];
+    canvas.drag = { kind: 'resize', handle, start: { x: box.x + box.w, y: box.y + box.h }, orig: JSON.parse(JSON.stringify(box)) };
+    canvas.selectedId = box.id;
+    canvas.onMove({ clientX: toX * 400, clientY: toY * 300 });
+    return box;
+  };
+  const text = (extra = {}) => ({ id: 'a', type: 'text', x: 0.1, y: 0.1, w: 0.2, h: 0.1, text: 'Hello', ...extra, style: { fontSize: 0.04, ...extra.style } });
+  const twice = drag(text(), 'se', 0.5, 0.3); // 2x wide and 2x tall
+  assert.ok(Math.abs(twice.style.fontSize - 0.08) < 1e-9, `2x box, 2x font (${twice.style.fontSize})`);
+  const half = drag(text(), 'se', 0.2, 0.15);
+  assert.ok(Math.abs(half.style.fontSize - 0.02) < 1e-9, `half box, half font (${half.style.fontSize})`);
+  const typed = drag(text({ style: { fontSizeFixed: true } }), 'se', 0.5, 0.3);
+  assert.equal(typed.style.fontSize, 0.04, 'a typed size stays');
+  const tooltip = drag(text({ type: 'tooltip' }), 'se', 0.5, 0.3);
+  assert.equal(tooltip.style.fontSize, 0.04, 'tooltips keep their size');
 });
 
 test('editor: zooming out never cuts off box text that exports keep', () => {
   // Fits only at a font well under 16 screenshot pixels: below 8 screen pixels at half zoom.
   const box = { x: 0.1, y: 0.1, w: 0.5, h: 0.1, text: SAMPLES.en, style: { fontSize: 0.1 } };
-  // A tooltip's padding takes some of its box, so it gets a little more room.
-  for (const [type, h] of [['text', 0.1], ['tooltip', 0.14]]) {
+  for (const [type, h] of [['tooltip', 0.14]]) {
     const linesAt = (zoom) => {
       const { canvas, fills } = loadCanvas();
       canvas.setZoom(zoom);

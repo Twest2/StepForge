@@ -958,7 +958,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
                   items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 },
                   description: 'pen: the stroke as [x, y] points, drawn as a smooth curve through them.',
                 },
-                text: { type: 'string', description: 'text and tooltip.' },
+                text: { type: 'string', description: 'text and tooltip. A text box wraps at its width and leaves out lines that don\'t fit its height, so make it tall enough.' },
                 value: { type: 'integer', description: 'number: the badge number.' },
                 color: { type: 'string', description: 'Hex color such as "#E5484D" (outline, or the text color for text).' },
                 tail: { type: 'string', enum: ['top', 'bottom', 'left', 'right'], description: 'tooltip: which side points at the target.' },

@@ -3008,8 +3008,8 @@ class GuideEditor {
       const ann = this.canvas.selected();
       if (!ann) return;
       Object.assign(ann, patch);
-      // A tooltip or text box grows to fit longer text or a bigger font, instead of squeezing it.
-      if ('text' in patch || 'style' in patch) this.canvas.growTextToFit?.(ann);
+      // A tooltip grows to fit longer text or a bigger font, instead of squeezing it.
+      if ('text' in patch || 'style' in patch) this.canvas.growTooltipToFit?.(ann);
       this.beforeCanvasSnapshot = null;
       step.annotations = clone(this.canvas.annotations || []);
       this.pendingSave = true;
@@ -3110,7 +3110,8 @@ class GuideEditor {
       const ann = this.canvas.selected();
       if (!ann) return;
       const fontSize = window.StepForgeAnnotationProperties.fontSizeFromPercent(fontSizeInput.value);
-      if (fontSize !== null) await apply({ style: { ...ann.style, fontSize } });
+      // A typed size stays put: resizing a text box no longer scales it (canvas.js scaleTextWithBox).
+      if (fontSize !== null) await apply({ style: { ...ann.style, fontSize, ...(ann.type === 'text' ? { fontSizeFixed: true } : {}) } });
     });
     zoomInput.addEventListener('input', async () => {
       const ann = this.canvas.selected();
@@ -5226,7 +5227,7 @@ class GuideEditor {
       const selected = this.canvas.selected();
       if (!selected) return;
       selected.text = nextText;
-      this.canvas.growTextToFit?.(selected);
+      this.canvas.growTooltipToFit?.(selected);
       step.annotations = clone(this.canvas.annotations || []);
       this.pendingSave = true;
       this.canvas.setAnnotations(step.annotations || []);

@@ -491,9 +491,9 @@ function renderAnnotations(baseImg, annotations = []) {
         spotlightsDrawn = true;
         break;
       case 'text': {
-        // Wrapped to the box like a tooltip (core/text-wrap.js), like the editor.
+        // Wrapped to the box at its own font size; lines that don't fit are left out, like the editor.
         const layout = layoutBoxText({
-          text: ann.text || '', width: w, height: h, size: fontPx(style),
+          text: ann.text || '', width: w, height: h, size: fontPx(style), minSize: fontPx(style), ellipsis: false,
           measure: (str, size) => text.lineWidth(str, size, semibold.weight),
         });
         drawText(img, x, y, layout.lines.join('\n'), layout.size, stroke[3] > 0 ? stroke : [0, 0, 0, 255], semibold);

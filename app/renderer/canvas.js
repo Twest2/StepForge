@@ -342,19 +342,21 @@ class AnnotationCanvas {
   }
 
   /**
-   * Lay out box text in screenshot pixels, like exports. Draw it scaled by
-   * the returned k, so zooming scales the text like a picture and never
-   * moves a line break.
+   * Lay out box text in screenshot pixels, from the annotation's own box as
+   * exports do (core/raster.js), never from its rounded on-screen size. Draw
+   * it scaled by the returned k, so zooming scales the text like a picture
+   * and never moves a line break.
    */
-  boxTextLayout(ann, screenW, screenH, opts = {}) {
-    const k = this.screenScale();
+  boxTextLayout(ann, opts = {}) {
     const size = this.imageFontPx(ann);
     const pad = opts.pad ? textWrap().tooltipPadding(size) : { x: 0, y: 0 };
+    const imgW = this.imgW || this.viewW;
+    const imgH = this.imgH || this.viewH;
     const layout = textWrap().layoutBoxText({
-      text: opts.text, width: Math.abs(screenW) / k - pad.x * 2, height: Math.abs(screenH) / k - pad.y * 2, size,
+      text: opts.text, width: Math.abs(ann.w) * imgW - pad.x * 2, height: Math.abs(ann.h) * imgH - pad.y * 2, size,
       minSize: opts.fixed ? size : undefined, measure: (str, at) => this.measureLabel(str, at),
     });
-    return { ...layout, k };
+    return { ...layout, k: this.screenScale() };
   }
 
   // A blur's rectangle in whole screenshot pixels, or null if it's empty.
@@ -538,7 +540,7 @@ class AnnotationCanvas {
       }
       case 'text': {
         // Wrapped to the box at its own font size; if it doesn't all fit, the last line ends in "…", like exports.
-        const layout = this.boxTextLayout(ann, w, h, { text: String(ann.text || 'Text'), fixed: true });
+        const layout = this.boxTextLayout(ann, { text: String(ann.text || 'Text'), fixed: true });
         ctx.save();
         ctx.translate(Math.min(x, x + w), Math.min(y, y + h));
         ctx.scale(layout.k, layout.k);
@@ -565,7 +567,7 @@ class AnnotationCanvas {
         if (tail === 'right') { ctx.moveTo(x + w, y + h / 2 - ts); ctx.lineTo(x + w, y + h / 2 + ts); ctx.lineTo(x + w + ts * 1.4, y + h / 2); }
         ctx.closePath(); ctx.fill();
         // Wrapped onto as many lines as the box holds (core/text-wrap.js), like exports.
-        const layout = this.boxTextLayout(ann, w, h, { text: String(ann.text || '…'), pad: true });
+        const layout = this.boxTextLayout(ann, { text: String(ann.text || '…'), pad: true });
         ctx.save();
         ctx.translate(x + w / 2, y + h / 2);
         ctx.scale(layout.k, layout.k);

@@ -121,7 +121,7 @@ test('exports: typed line breaks show as separate lines even when the text is sh
 
 // --- editor canvas
 
-function loadCanvas() {
+function loadCanvas({ image = [400, 300], pane = [400, 300], zoom = 1 } = {}) {
   const fills = [];
   let font = '';
   const ctx = new Proxy({
@@ -132,7 +132,7 @@ function loadCanvas() {
     set: (target, key, value) => { if (key === 'font') font = value; else target[key] = value; return true; },
   });
   const element = {
-    width: 0, height: 0, style: {}, parentElement: { clientWidth: 400, clientHeight: 300 },
+    width: 0, height: 0, style: {}, parentElement: { clientWidth: pane[0], clientHeight: pane[1] },
     addEventListener() {}, setPointerCapture() {}, getContext: () => ctx,
     getBoundingClientRect() { return { left: 0, top: 0, width: 400, height: 300 }; },
   };
@@ -143,8 +143,8 @@ function loadCanvas() {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../app/renderer/canvas.js'), 'utf8'),
     { ...rendererI18n(), window, document: { createElement: () => element } });
   const canvas = new window.AnnotationCanvas(element, {});
-  canvas.setZoom(1);
-  canvas.setImage({}, 400, 300);
+  canvas.setZoom(zoom);
+  canvas.setImage({}, ...image);
   return { canvas, fills };
 }
 
@@ -273,6 +273,24 @@ test('editor: a text box shows the same lines at any zoom', () => {
   assert.equal(full.length, 2);
   assert.deepEqual(linesAt(0.5), full, 'the same lines at 50%');
   assert.deepEqual(linesAt(0.25), full, 'the same lines at 25%');
+});
+
+test('editor: box text breaks the same in a preview whose width and height round differently', () => {
+  // Codex's example: a 1920 x 1080 screenshot fit into a 551 x 310 preview (width rounded up from 551.1).
+  // At 24 px, "Click Save to keep your changes" is 446.4 px wide, in a 446.45 x 30 px box: one line, just.
+  const line = 'Click Save to keep your changes';
+  const box = { id: 'a', type: 'text', x: 0.1, y: 0.1, w: 446.45 / 1920, h: 30 / 1080, text: line, style: { fontSize: 24 / 1080 } };
+  const linesIn = (options) => {
+    const { canvas, fills } = loadCanvas({ image: [1920, 1080], ...options });
+    canvas.setAnnotations([{ ...box }]);
+    fills.length = 0;
+    canvas.render();
+    return { lines: fills.map((args) => args[0]), view: [canvas.viewW, canvas.viewH] };
+  };
+  assert.deepEqual(linesIn({ pane: [4000, 2000] }).lines, [line], 'full size');
+  const preview = linesIn({ pane: [2000, 350], zoom: 'fit' });
+  assert.deepEqual(preview.view, [551, 310]);
+  assert.deepEqual(preview.lines, [line], 'the same line in the preview, nothing cut off');
 });
 
 test('editor: zooming out never cuts off box text that exports keep', () => {

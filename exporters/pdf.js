@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { PdfBuilder, FONT_FAMILIES, breakChunks, isWide } = require('../core/pdf');
 const { FallbackFonts, systemFontCandidates } = require('../core/pdf-fonts');
-const { fitColumns, guideSlug, renderAllImages, calloutLabel, stepContentGroups, codeBlockText, flowchartImageKey } = require('./common');
+const { fitColumns, tableBlockHtml, guideSlug, renderAllImages, calloutLabel, stepContentGroups, codeBlockText, flowchartImageKey } = require('./common');
 const { exportText } = require('../core/export-text');
 const { htmlToText } = require('../core/util');
 const { htmlToBlocks } = require('../core/htmlblocks');
@@ -494,12 +494,12 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
     y += 6;
   };
 
-  // A table block is laid out like a description table: its first row the
-  // header, every cell wrapping inside its column.
+  // A table block is laid out as a description table: its first row the
+  // header, its cells' Markdown formatted, every cell wrapping in its column.
   const tableLayouts = new Map();
   const tableLayoutFor = (block) => {
     if (!tableLayouts.has(block)) {
-      const rows = block.rows.map((row, r) => ({ header: r === 0, cellRuns: row.map((text) => [{ text: String(text ?? '') }]) }));
+      const rows = htmlToBlocks(tableBlockHtml(block)).filter((b) => b.type === 'tr');
       tableLayouts.set(block, layoutTable(pdf, rows, 0, usableW, 10, bodyFonts));
     }
     return tableLayouts.get(block);

@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { slugify, fileNameSlug, escapeXml } = require('../core/util');
+const { slugify, fileNameSlug, escapeXml, escapeHtml } = require('../core/util');
 const { encodePng } = require('../core/png');
 const { renderStepImage, renderFlowchartImage, flowchartAltText } = require('../core/renderast');
 const { flowchartImageKey } = require('../core/image-format');
@@ -233,8 +233,21 @@ function fitColumns(natural, available) {
   return natural.map((w) => (w <= share ? w : (w / wide) * (available - narrow)));
 }
 
+/**
+ * A table block as the HTML table a Markdown description makes: its first
+ * row the header, each cell its Markdown as sanitized HTML (core/renderast.js).
+ */
+function tableBlockHtml(block) {
+  const cells = block.cellsHtml || (block.rows || []).map((row) => row.map((cell) => escapeHtml(cell)));
+  const width = Math.max(...cells.map((row) => row.length));
+  const row = (r, tag) => `<tr>${Array.from({ length: width }, (_, i) => `<${tag}>${r[i] ?? ''}</${tag}>`).join('')}</tr>`;
+  const [head, ...body] = cells;
+  return `<table><thead>${row(head, 'th')}</thead><tbody>${body.map((r) => row(r, 'td')).join('')}</tbody></table>`;
+}
+
 module.exports = {
   fitColumns,
+  tableBlockHtml,
   guideSlug,
   flowchartImageKey,
   flowchartAlt,

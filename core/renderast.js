@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { sanitizeHtml } = require('./sanitize');
+const markdownDescription = require('./markdown-description');
 const { htmlToText, linkifyMarkdownLinks, deepClone } = require('./util');
 const { systemPlaceholders, resolveScopes, expandPlaceholders, expandRichPlaceholders } = require('./placeholders');
 const { decodePng } = require('./png');
@@ -83,6 +84,14 @@ function buildRenderAst(store, guideId, { globals = {}, now = new Date(), maxSte
   // Table cells are plain text. Code blocks are left as written: [[ ]] is
   // real syntax in shells and other languages.
   const expandRows = (rows) => (Array.isArray(rows) ? rows.map((row) => row.map((cell) => expand(cell))) : []);
+  // A table block's cells are Markdown, like a description: `cellsHtml` is
+  // each cell as sanitized HTML, `rows` its plain text, and `markdownRows`
+  // the Markdown itself (for Markdown exports).
+  const tableBlock = (block) => {
+    const markdownRows = expandRows(block.rows);
+    const cellsHtml = markdownRows.map((row) => row.map((cell) => sanitizeHtml(markdownDescription.renderInline(cell))));
+    return { ...block, rows: cellsHtml.map((row) => row.map((cell) => htmlToText(cell))), cellsHtml, markdownRows };
+  };
 
   const steps = [];
   const topCounter = { n: 0 };
@@ -143,7 +152,7 @@ function buildRenderAst(store, guideId, { globals = {}, now = new Date(), maxSte
           };
         }
         if (block.kind === 'code') return { ...block };
-        if (block.kind === 'table') return { ...block, rows: expandRows(block.rows) };
+        if (block.kind === 'table') return tableBlock(block);
         return { ...block };
       }),
       links: step.links || [],

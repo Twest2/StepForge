@@ -5,7 +5,7 @@ const path = require('node:path');
 const { escapeHtml } = require('../core/util');
 const { highlightCode } = require('../core/code-highlight');
 const { encodePng } = require('../core/png');
-const { guideSlug, renderAllImages, LEVEL_LABEL, levelLabel, stepContentGroups, codeBlockText, flowchartImageKey, flowchartAlt } = require('./common');
+const { tableBlockHtml, guideSlug, renderAllImages, LEVEL_LABEL, levelLabel, stepContentGroups, codeBlockText, flowchartImageKey, flowchartAlt } = require('./common');
 const { anchorFor, tocEntries, guideMetaLines, stepCount } = require('./document-layout');
 const { exportText } = require('../core/export-text');
 const { withBrand, imageDataUri, cssFontStack, textOn, screenshotOptions, coverLogo } = require('./branding');
@@ -57,14 +57,6 @@ function blockHtml(tb, ast) {
     + '</aside>';
 }
 
-function tableHtml(rows) {
-  const [head, ...body] = rows;
-  return '<div class="table-wrap"><table><thead><tr>'
-    + head.map((c) => `<th>${escapeHtml(c)}</th>`).join('')
-    + '</tr></thead><tbody>'
-    + body.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')
-    + '</tbody></table></div>';
-}
 
 function metaLine(ast) {
   const { t } = exportText(ast);
@@ -178,7 +170,7 @@ function renderStep(step, ast, images, tpl, { rich = false } = {}) {
   for (const block of groups.rest) {
     if (block.kind === 'text') parts.push(blockHtml(block, ast));
     else if (block.kind === 'code') parts.push(codeHtml(block, ast));
-    else if (block.kind === 'table' && block.rows && block.rows.length) parts.push(tableHtml(block.rows));
+    else if (block.kind === 'table' && block.rows && block.rows.length) parts.push(`<div class="table-wrap">${stepLinkRewrite(tableBlockHtml(block), ast)}</div>`);
   }
 
   const toggle = rich

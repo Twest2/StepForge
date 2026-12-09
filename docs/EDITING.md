@@ -65,6 +65,10 @@ screenshot.
 In a table, type one row per line with `|` between cells. To put a pipe
 inside a cell, type `\|`.
 
+Table cells take Markdown, the same as a description: `**bold**`, `*italic*`,
+`` `code` ``, `~~strikethrough~~` and `[text](https://…)` links. To show a
+Markdown character such as `*` as is, type `\` before it.
+
 ### Guide information
 
 **More → Guide information** sets the author, a version such as `1.1`, and a

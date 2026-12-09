@@ -5,7 +5,7 @@ const path = require('node:path');
 const { zipSync } = require('../core/zip');
 const { escapeXml } = require('../core/util');
 const { encodePng } = require('../core/png');
-const { fitColumns, guideSlug, renderAllImages, calloutLabel, stepContentGroups, codeBlockText, wordCodeRuns, flowchartImageKey, flowchartAlt, stepLinkText, goToParts } = require('./common');
+const { fitColumns, tableBlockHtml, guideSlug, renderAllImages, calloutLabel, stepContentGroups, codeBlockText, wordCodeRuns, flowchartImageKey, flowchartAlt, stepLinkText, goToParts } = require('./common');
 const { fontMetrics } = require('./text-metrics');
 const { exportText } = require('../core/export-text');
 const { highlightCode } = require('../core/code-highlight');
@@ -296,9 +296,10 @@ const TABLE_CELL_PAD = 250; // twips: Word's default cell margins on both sides,
  * A table as wide as its text, up to `width` (the page): a bold header row
  * on #A5A5A5, then body rows alternating white and #D8D8D8. Its layout is
  * fixed, so Word keeps these widths and wraps a long URL inside its cell
- * rather than widening the table past the margin.
+ * rather than widening the table past the margin. `cellXml`, when given,
+ * is each cell's formatted runs (links, bold, …); otherwise cells are plain text.
  */
-function table(rows, width) {
+function table(rows, width, cellXml = null) {
   const cols = Math.max(...rows.map((r) => r.length));
   const natural = Array.from({ length: cols }, (_, c) => Math.ceil(Math.max(...rows.map((row, ri) => TABLE_TEXT[ri === 0 ? 1 : 0].width(String(row[c] ?? '')) * 20)) + TABLE_CELL_PAD));
   const colWidths = fitColumns(natural, width).map(Math.floor);
@@ -310,7 +311,7 @@ function table(rows, width) {
   const body = rows.map((row, ri) => {
     const cells = [];
     for (let c = 0; c < cols; c++) {
-      cells.push(`<w:tc><w:tcPr><w:tcW w:w="${colWidths[c]}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${ri === 0 ? 'A5A5A5' : ri % 2 ? 'FFFFFF' : 'D8D8D8'}"/></w:tcPr>${p(run(row[c] ?? '', { bold: ri === 0, size: 20 }))}</w:tc>`);
+      cells.push(`<w:tc><w:tcPr><w:tcW w:w="${colWidths[c]}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${ri === 0 ? 'A5A5A5' : ri % 2 ? 'FFFFFF' : 'D8D8D8'}"/></w:tcPr>${p(cellXml ? cellXml[ri]?.[c] ?? '' : run(row[c] ?? '', { bold: ri === 0, size: 20 }))}</w:tc>`);
     }
     return `<w:tr>${cells.join('')}</w:tr>`;
   }).join('');
@@ -479,7 +480,7 @@ function exportDocx(ast, outDir, template = {}) {
     linkColor: primary,
     bullet: '\u2022',
     anchorFor: bookmarkName,
-    table: (rows) => table(rows, page.textWidth),
+    table: (rows, cells) => table(rows, page.textWidth, cells),
     rel: (type, target, external) => {
       const relId = ++relCounter;
       rels.push(`<Relationship Id="rId${relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${escapeXml(target)}"${external ? ' TargetMode="External"' : ''}/>`);
@@ -643,7 +644,7 @@ function exportDocx(ast, outDir, template = {}) {
           ? p(wordCodeRuns(hl, { size: 18 }), codeBoxProps(fill))
           : p(run(codeBlockText(block), { size: 18, font: 'Courier New', color: '1F2937' }), codeBoxProps(fill)));
       } else if (block.kind === 'table') {
-        if (block.rows && block.rows.length) body.push(table(block.rows, page.textWidth), p(''));
+        if (block.rows && block.rows.length) body.push(rich.richText(tableBlockHtml(block)), p(''));
       }
     }
     const stepParts = body.splice(stepStart);

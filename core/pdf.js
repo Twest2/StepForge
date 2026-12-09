@@ -185,6 +185,10 @@ class PdfBuilder {
   }
 
   textWidth(text, size, font = 'F1') {
+    // The built-in fonts' real glyph widths where known, so wrapping and table
+    // columns match what the viewer draws; an estimate only for other text.
+    const exact = standardTextWidth(text, size, font);
+    if (exact != null) return exact;
     if (!this.needsFallback(text)) return String(text).length * size * (FONT_WIDTH_FACTOR[font] || 0.51);
     let width = 0;
     for (const run of this.segments(text, font)) {
@@ -245,7 +249,7 @@ class PdfBuilder {
 
   /** `word` in pieces no wider than `maxWidth`: a word too long for a line (a URL, a path) wraps mid-word. */
   breakToWidth(word, size, maxWidth, font = 'F1') {
-    const width = (text) => standardTextWidth(text, size, font) ?? this.textWidth(text, size, font);
+    const width = (text) => this.textWidth(text, size, font);
     if (width(word) <= maxWidth) return [word];
     const pieces = [];
     let piece = '';

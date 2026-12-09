@@ -172,7 +172,7 @@ test('PDF: Western text is unchanged, and characters no font has stay "?"', () =
 test('PDF: widths come from the font, and lines break between Chinese, Japanese and Korean characters', () => {
   const pdf = new PdfBuilder({ fallbackFonts: fakeFonts({ cjk: makeFont({ chars: CJK, width: 1000 }) }) });
   assert.equal(pdf.textWidth('打开设置', 10), 40, 'four 1em characters at 10pt');
-  assert.equal(pdf.textWidth('OK', 10), 10.2, 'built-in fonts keep their estimate');
+  assert.equal(pdf.textWidth('OK', 10), 14.45, 'built-in fonts use their real glyph widths');
   const lines = pdf.wrapText('点击用户按钮，然后重置密码。', 10, 45);
   assert.ok(lines.length > 1);
   assert.ok(lines.every((line) => pdf.textWidth(line, 10) <= 45 || [...line].length <= 2));

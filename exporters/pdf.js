@@ -8,7 +8,6 @@ const { fitColumns, tableBlockHtml, guideSlug, renderAllImages, calloutLabel, st
 const { exportText } = require('../core/export-text');
 const { htmlToText } = require('../core/util');
 const { htmlToBlocks } = require('../core/htmlblocks');
-const { standardTextWidth } = require('../core/pdf-metrics');
 const { highlightCode } = require('../core/code-highlight');
 const { guideMetaLines } = require('./document-layout');
 const { withBrand, brandRaster, fitSize, fontKind, textOn, hexToRgb, coverLogo, screenshotOptions } = require('./branding');
@@ -132,14 +131,14 @@ function wrapRuns(pdf, runs, size, maxWidth, fonts) {
 
 /**
  * A line through each ~~struck~~ word of a wrapped line drawn at (x, yTop).
- * The viewer places the words with the font's real widths, so measure them
- * the same way where the widths are known (textWidth is only an estimate).
+ * The viewer places the words with the font's real widths, which textWidth
+ * uses where it knows them.
  */
 function strikeWords(pdf, line, x, yTop, size, color) {
   if (!line.some((word) => word.strike)) return;
   let wx = x;
   for (const word of line) {
-    const ww = standardTextWidth(word.text, size, word.font) ?? pdf.textWidth(word.text, size, word.font);
+    const ww = pdf.textWidth(word.text, size, word.font);
     if (word.strike) pdf.rect(wx, yTop + size * 0.62, ww, Math.max(0.5, size * 0.06), { fill: color });
     wx += ww;
   }
@@ -411,7 +410,7 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
         let open = null; // { href, x, w, target }: the words of one link on this line
         const close = () => { if (open) pdf.linkRect(open.x, y, open.w, item.lineHeight, open.target); open = null; };
         for (const word of line) {
-          const ww = standardTextWidth(word.text, item.size, word.font) ?? pdf.textWidth(word.text, item.size, word.font);
+          const ww = pdf.textWidth(word.text, item.size, word.font);
           const target = word.href && word.href.startsWith('step:') ? tocTargets.get(word.href.slice(5)) : null;
           if (target && open?.href === word.href) open.w = wx + ww - open.x;
           else {
@@ -621,7 +620,7 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
   const TOC_LINE_H = TOC_SIZE * 1.35;
   const TOC_NUMBER_W = 36; // room kept on the right for the page number
   const tocLines = (step) => pdf.wrapText(`${step.number}.  ${step.title || t('Untitled step')}`, TOC_SIZE, usableW - 14 * step.depth - TOC_NUMBER_W, bodyFonts.regular);
-  const tocWidth = (text) => standardTextWidth(text, TOC_SIZE, bodyFonts.regular) ?? pdf.textWidth(text, TOC_SIZE, bodyFonts.regular);
+  const tocWidth = (text) => pdf.textWidth(text, TOC_SIZE, bodyFonts.regular);
   const tocHeight = () => 16 * 1.35 + 4 + ast.steps.reduce((sum, step) => sum + tocLines(step).length * TOC_LINE_H, 0);
 
   if (tpl.includeCover) {

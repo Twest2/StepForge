@@ -20,6 +20,7 @@ const { runExport, EXPORTERS } = require('../../exporters');
 const { unzipSync } = require('../../core/zip');
 const { pdfObjects, extractText } = require('./pdf-read');
 const { decodePng, encodePng } = require('../../core/png');
+const { standardTextWidth } = require('../../core/pdf-metrics');
 const raster = require('../../core/raster');
 const { decodeGif } = require('./gifdecode');
 const { buildFixtureGuide } = require('./fixture-guide');
@@ -334,7 +335,7 @@ test('PDF pagination: short steps pack onto a page; a step that does not fit mov
   store.addStep(guide.guideId, { kind: 'empty', title: 'Step B', descriptionHtml: '<p>Short content B.</p>' });
   // Doesn't fit in what's left of page 1, but fits comfortably on its own
   // page — with enough room left for step D to pack onto that same page.
-  store.addStep(guide.guideId, { kind: 'empty', title: 'Step C', descriptionHtml: filler(95) });
+  store.addStep(guide.guideId, { kind: 'empty', title: 'Step C', descriptionHtml: filler(100) });
   store.addStep(guide.guideId, { kind: 'empty', title: 'Step D', descriptionHtml: '<p>Short content D.</p>' });
   const ast = buildRenderAst(store, guide.guideId);
   const { file, pageCount } = exportPdf(ast, path.join(root, 'out'), { includeCover: false, includeToc: false });
@@ -353,7 +354,7 @@ test('PDF pagination: a step longer than one page starts fresh and overflows; th
   store.addStep(guide.guideId, { kind: 'empty', title: 'Step A', descriptionHtml: '<p>Short content A.</p>' });
   store.addStep(guide.guideId, { kind: 'empty', title: 'Step B', descriptionHtml: '<p>Short content B.</p>' });
   // Longer than a full page: starts on its own page and overflows onto the next.
-  store.addStep(guide.guideId, { kind: 'empty', title: 'Step C', descriptionHtml: filler(120) });
+  store.addStep(guide.guideId, { kind: 'empty', title: 'Step C', descriptionHtml: filler(140) });
   store.addStep(guide.guideId, { kind: 'empty', title: 'Step D', descriptionHtml: '<p>Short content D.</p>' });
   const ast = buildRenderAst(store, guide.guideId);
   const { file, pageCount } = exportPdf(ast, path.join(root, 'out'), { includeCover: false, includeToc: false });
@@ -806,7 +807,6 @@ test('PDF and Word tables fit their text, and a table too wide for the page fits
 });
 
 test('PDF export: a long URL wraps inside table cells and text, and table blocks wrap instead of cutting text off', (t) => {
-  const { standardTextWidth } = require('../../core/pdf-metrics');
   const { ast: built, root, store, guide } = fixtureAst(t, 'pdflongwords');
   const url = `https://example.com/${'very-long-path-segment-'.repeat(8)}end`;
   const sentence = `${'Normal words in a table block wrap. '.repeat(5)}Last words`;
@@ -864,4 +864,22 @@ test('table block cells are Markdown in every export, like a description table',
 
   const md = fs.readFileSync(runExport('markdown', ast, out('md')).file, 'utf8');
   assert.match(md, /\| Docs \| \[Admin guide\]\(https:\/\/example.com\/admin\) \|/, 'Markdown keeps the cell Markdown as is');
+});
+
+test('PDF export: a table cell of wide letters stays inside its column', (t) => {
+  const { ast, root } = fixtureAst(t, 'pdfwideglyphs');
+  const wide = 'W'.repeat(20);
+  ast.steps[0].descriptionHtml = `<table><tr><th>${wide}</th><th>Next</th></tr><tr><td>a</td><td>b</td></tr></table>`;
+  const { file } = exportPdf(ast, path.join(root, 'out'), { includeCover: false, includeToc: false });
+  const page = pageContents(fs.readFileSync(file))[0];
+  const shown = [...page.matchAll(/1 0 0 1 ([\d.]+) [\d.]+ Tm \/(F\d) ([\d.]+) Tf [^(]*\(([^)]*)\) Tj/g)]
+    .map(([, x, font, size, text]) => ({ font, size: Number(size), x: Number(x), text }));
+  const header = shown.filter((s) => /^W+$/.test(s.text));
+  const next = shown.find((s) => s.text === 'Next');
+  assert.ok(header.length && next, 'both header cells are drawn');
+  assert.equal(header.map((s) => s.text).join(''), wide);
+  for (const s of header) {
+    const end = s.x + standardTextWidth(s.text, s.size, s.font);
+    assert.ok(end < next.x, `"${s.text}" ends at ${end.toFixed(1)}, past the next column at ${next.x}`);
+  }
 });

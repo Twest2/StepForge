@@ -175,7 +175,7 @@ test('Word code blocks are padded and tables span the text width with a shaded h
   assert.match(code, /<w:pBdr><w:top w:val="single" w:sz="4" w:space="6" w:color="([0-9A-F]{6})"\/>[^]*<\/w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="\1"\/>/, 'borders in the fill color pad the box');
   assert.match(code, /<w:ind w:left="140" w:right="140"\/>/);
   assert.match(doc, /<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"\/>/, 'full width');
-  assert.match(doc, /<w:tcW w:w="2500" w:type="pct"\/><w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"\/><\/w:tcPr>[^]*?Field/, 'shaded header row');
+  assert.match(doc, /<w:tcW w:w="2500" w:type="pct"\/><w:shd w:val="clear" w:color="auto" w:fill="A5A5A5"\/><\/w:tcPr>[^]*?Field/, 'shaded header row');
 });
 
 test('HTML: callouts after a step title sit in the step body, and step heads align to the top', (t) => {

@@ -289,7 +289,8 @@ function codeBoxProps(fill) {
 
 /**
  * A table across the full width of where it sits (the page, or a
- * side-by-side column), its first row shaded as a header.
+ * side-by-side column): a bold header row on #A5A5A5, then body rows
+ * alternating white and #D8D8D8.
  */
 function table(rows, width) {
   const cols = Math.max(...rows.map((r) => r.length));
@@ -303,7 +304,7 @@ function table(rows, width) {
   const body = rows.map((row, ri) => {
     const cells = [];
     for (let c = 0; c < cols; c++) {
-      cells.push(`<w:tc><w:tcPr><w:tcW w:w="${colPct}" w:type="pct"/>${ri === 0 ? '<w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/>' : ''}</w:tcPr>${p(run(row[c] ?? '', { bold: ri === 0, size: 20 }))}</w:tc>`);
+      cells.push(`<w:tc><w:tcPr><w:tcW w:w="${colPct}" w:type="pct"/><w:shd w:val="clear" w:color="auto" w:fill="${ri === 0 ? 'A5A5A5' : ri % 2 ? 'FFFFFF' : 'D8D8D8'}"/></w:tcPr>${p(run(row[c] ?? '', { bold: ri === 0, size: 20 }))}</w:tc>`);
     }
     return `<w:tr>${cells.join('')}</w:tr>`;
   }).join('');

@@ -547,7 +547,7 @@ test('Markdown keeps code exactly: backtick fences and blank lines inside code s
   assert.deepEqual(fenced, [code, code]);
 });
 
-test('Markdown keeps pipes inside table cells across export targets', (t) => {
+test('Markdown keeps pipes inside table cells across export targets, rendering cells as the PDF does', (t) => {
   const root = makeTmpDir('expmdtable');
   t.after(() => rmrf(root));
   const { store, guide, s2 } = buildFixtureGuide(path.join(root, 'data'));
@@ -569,7 +569,8 @@ test('Markdown keeps pipes inside table cells across export targets', (t) => {
     assert.deepEqual(cells, [
       'Command | filter', 'Purpose',
       'cat app.log | grep ERROR', 'Show errors',
-      'A \\| B', 'C:\\Temp\\|x',
+      // A cell is Markdown: `\|` there is an escaped pipe, as in the PDF.
+      'A | B', 'C:\\Temp|x',
     ], target);
   }
 });

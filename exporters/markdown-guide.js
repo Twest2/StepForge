@@ -331,9 +331,9 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
         if (!rows || !rows.length) continue;
         const width = Math.max(...rows.map((r) => r.length));
         const tableRow = (row) => {
-          // Cells are Markdown, kept as is. Escape each pipe so it doesn't split the row, and
-          // double any backslashes before it so they still show.
-          const cells = row.map((cell) => cell.replace(/(\\*)\|/g, (m, slashes) => `${slashes}${slashes}\\|`));
+          // Cells are Markdown, kept as is. Escape every pipe so it doesn't split the row:
+          // a table reads `\|` as `|` before the cell's Markdown, so the cell renders as in PDF.
+          const cells = row.map((cell) => cell.replace(/\|/g, '\\|'));
           while (cells.length < width) cells.push('');
           return `| ${cells.join(' | ')} |`;
         };

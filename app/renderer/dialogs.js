@@ -1077,21 +1077,30 @@ function showSettingsDialog({
       el('span', {}, t('Placeholder name')), el('span', {}, t('Content')));
     const placeholderRows = el('div', { className: 'placeholder-rows global-placeholder-rows' }, placeholderHeader);
     const rows = [];
+    const removedRows = []; // Ctrl+Z puts these back, newest first.
     const addPlaceholderRow = (key = '', value = '') => {
       const keyInput = el('textarea.global-placeholder-name', { rows: 4, 'aria-label': t('Placeholder name'), placeholder: '[[placeholder-name]]' }, key);
       keyInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
       keyInput.addEventListener('input', () => { keyInput.value = keyInput.value.replace(/[\r\n]/g, ''); });
       const valueInput = el('textarea.global-placeholder-value', { rows: 4, 'aria-label': t('Placeholder content'), placeholder: t('Markdown or regular text') }, typeof value === 'object' ? value.text || '' : value);
-      const valueCell = el('div.placeholder-markdown-content', {}, valueInput);
+      // Same rule as savePlaceholders: an unchanged legacy value is plain text, the rest is Markdown.
+      const valueCell = markdownPreviewBox(valueInput, {
+        isPlain: () => typeof row.placeholderValue === 'string' && Boolean(row.placeholderValue) && valueInput.value === row.placeholderOriginalText,
+      });
+      valueCell.classList.add('placeholder-markdown-content');
 
       const removeBtn = el('button.icon', {
         type: 'button',
         title: t('Remove placeholder'),
         onClick: () => {
+          const index = rows.indexOf(row);
+          removedRows.push({ row, index });
           row.remove();
-          rows.splice(rows.indexOf(row), 1);
+          rows.splice(index, 1);
           placeholderHeader.classList.toggle('hidden', rows.length === 0);
           savePlaceholders();
+          // Keep focus in the dialog, so the next key (Ctrl+Z among them) still reaches it.
+          (rows[index]?.querySelector('button.icon') || addPlaceholderBtn).focus();
         },
       }, '−');
       const row = el('div.placeholder-row', {},
@@ -1110,6 +1119,21 @@ function showSettingsDialog({
       return row;
     };
     Object.entries(placeholders || {}).forEach(([k, v]) => addPlaceholderRow(k, v));
+    // Ctrl+Z on the Placeholders page restores the last removed placeholder. Text boxes keep their own undo.
+    const undoRemovedPlaceholder = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'z') return;
+      const target = event.target;
+      if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
+      if (!placeholderRows.offsetParent || !removedRows.length) return;
+      event.preventDefault();
+      const { row, index } = removedRows.pop();
+      const at = Math.min(index, rows.length);
+      placeholderRows.insertBefore(row, rows[at] || null);
+      rows.splice(at, 0, row);
+      placeholderHeader.classList.remove('hidden');
+      savePlaceholders();
+    };
+    document.addEventListener('keydown', undoRemovedPlaceholder);
 
     const addPlaceholderBtn = el('button', {
       type: 'button',
@@ -1275,7 +1299,11 @@ function showSettingsDialog({
     const navMedia = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 720px)') : null;
     const syncNavOrientation = () => nav.setAttribute('aria-orientation', navMedia?.matches ? 'horizontal' : 'vertical');
     syncNavOrientation(); navMedia?.addEventListener?.('change', syncNavOrientation);
-    const disposeSettings = () => { navMedia?.removeEventListener?.('change', syncNavOrientation); accountsPanel.dispose(); };
+    const disposeSettings = () => {
+      navMedia?.removeEventListener?.('change', syncNavOrientation);
+      document.removeEventListener('keydown', undoRemovedPlaceholder);
+      accountsPanel.dispose();
+    };
     const content = el('div.settings-content');
     for (const item of sections) {
       const button = el('button.settings-nav-item', { type: 'button', role: 'tab', id: `settings-tab-${settingsId}-${item.id}`, 'aria-controls': `settings-pane-${settingsId}-${item.id}`, onClick: () => {
@@ -2208,6 +2236,33 @@ function showPlaceholdersDialog({ title = t('Placeholders'), hint = '', values =
  * shown at the top of the guide, below the title, and surfaced on the PDF
  * cover page and the top of other export formats.
  */
+/**
+ * A Markdown text box with a small Preview toggle in its corner. The preview
+ * takes the box's place at the same size; isPlain() shows the text as is.
+ */
+function markdownPreviewBox(input, { isPlain = () => false } = {}) {
+  const preview = el('div.rich-editor.description-preview', { hidden: true, 'aria-label': t('Preview') });
+  const button = el('button.markdown-preview-toggle', {
+    type: 'button',
+    'aria-pressed': 'false',
+    onClick: () => {
+      const show = preview.hidden;
+      if (show) {
+        preview.style.height = `${input.offsetHeight}px`;
+        const plain = isPlain();
+        preview.classList.toggle('plain', plain);
+        if (plain) preview.textContent = input.value;
+        else preview.innerHTML = window.StepForgeSanitize.sanitizeHtml(window.StepForgeMarkdown.render(input.value));
+      }
+      preview.hidden = !show;
+      input.hidden = show;
+      button.classList.toggle('active', show);
+      button.setAttribute('aria-pressed', String(show));
+    },
+  }, t('Preview'));
+  return el('div.markdown-preview-box', {}, input, preview, button);
+}
+
 let guideInfoDialogId = 0;
 function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = false, onSave, onCloudSnapshots, onDeleteCloudSnapshots } = {}) {
   return new Promise((resolve) => {
@@ -2224,29 +2279,18 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
         ? [{ value: String(reviewDays), label: t('After {interval}', { interval: intervalText(reviewDays) }) }] : []),
       { value: '0', label: t('Never') },
     ]);
-    const reviewHint = el('div.muted', { style: { marginTop: '-4px', marginBottom: '12px' } });
     // The date input shows the system's format (e.g. 11/20/2026); repeat the date the way the rest of the app writes it.
     const verifiedShown = el('span.muted');
     const readReviewDays = () => (reviewSelect.value === '' ? null : Number(reviewSelect.value));
-    // Saving restarts the clock, so the preview counts from now.
-    const updateReviewHint = () => {
+    const showVerifiedDate = () => {
       verifiedShown.textContent = verifiedInput.value ? formatGuideDate(`${verifiedInput.value}T00:00`) : '';
-      const status = review.reviewStatus({
-        updatedAt: new Date().toISOString(),
-        metadata: { lastVerified: verifiedInput.value, reviewAfterDays: readReviewDays() },
-      }, defaultDays);
-      reviewHint.textContent = status
-        ? t('After you save, “May need review” shows in the library on {date} unless the guide is saved or verified again first.',
-          { date: formatGuideDate(status.due) })
-        : t('This guide is never flagged for review.');
     };
     const todayBtn = el('button', {
       type: 'button',
-      onClick: () => { verifiedInput.value = review.toDateOnly(Date.now()); updateReviewHint(); },
+      onClick: () => { verifiedInput.value = review.toDateOnly(Date.now()); showVerifiedDate(); },
     }, t('Today'));
-    verifiedInput.addEventListener('input', updateReviewHint);
-    reviewSelect.addEventListener('change', updateReviewHint);
-    updateReviewHint();
+    verifiedInput.addEventListener('input', showVerifiedDate);
+    showVerifiedDate();
     const authorInput = makeInput(values.author || '', 'text', { placeholder: t('e.g. Jane Doe') });
     const coAuthorsInput = makeInput(values.coAuthors || '', 'text', { placeholder: t('e.g. Alex Lee, Sam Patel') });
     const organizationInput = makeInput(values.organization || '', 'text', { placeholder: t('e.g. Acme Corp') });
@@ -2297,20 +2341,17 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
         labeledRow(t('Co-authors'), coAuthorsInput),
         labeledRow(t('Organization'), organizationInput),
         labeledRow(t('Estimated time'), el('div.row', {}, estimateInput, el('span', {}, t('min')))),
-        el('div.muted', { style: { marginTop: '-4px', marginBottom: '12px' } },
-          t('Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.')),
         el('div.form-row.stacked.guide-description', {},
           el('label', { htmlFor: descriptionId }, t('Description')),
           el('div.muted.guide-description-help', { id: descriptionHelpId },
             t('Shown on the first page of the PDF and at the top of other export formats.'), sentenceGap,
-            t('Markdown works here: **bold**, *italic*, `code`, [link](https://example.com), ~~strikethrough~~, # headings, > quotes, | tables |, --- for a divider, and lists that start with - or 1. (indent an item to nest it).')),
-          descriptionInput),
+            t('Markdown formatting works here.')),
+          markdownPreviewBox(descriptionInput)),
         el('h3', { style: { margin: '14px 0 6px' } }, t('Review')),
         labeledRow(t('Guide version'), guideVersionInput),
         labeledRow(t('Software version'), versionInput),
         labeledRow(t('Last verified'), el('div.row', {}, verifiedInput, todayBtn, verifiedShown)),
         labeledRow(t('Review again'), reviewSelect),
-        reviewHint,
         el('section.guide-info-cloud', { hidden: !cloudConnected, 'aria-label': t('Cloud sync') },
           el('h3', {}, t('Cloud sync')),
           el('label.cloud-enable', {}, shareInput, ' ', t('Include this guide in cloud sync')),

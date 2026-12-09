@@ -606,6 +606,7 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
   const TOC_LINE_H = TOC_SIZE * 1.35;
   const TOC_NUMBER_W = 36; // room kept on the right for the page number
   const tocLines = (step) => pdf.wrapText(`${step.number}.  ${step.title || t('Untitled step')}`, TOC_SIZE, usableW - 14 * step.depth - TOC_NUMBER_W, bodyFonts.regular);
+  const tocWidth = (text) => standardTextWidth(text, TOC_SIZE, bodyFonts.regular) ?? pdf.textWidth(text, TOC_SIZE, bodyFonts.regular);
   const tocHeight = () => 16 * 1.35 + 4 + ast.steps.reduce((sum, step) => sum + tocLines(step).length * TOC_LINE_H, 0);
 
   if (tpl.includeCover) {
@@ -634,20 +635,22 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
 
 
   // Each Contents entry's last line, so its page number can be added once the steps are laid out.
-  const tocRows = []; // { pageIndex, y, stepId }
+  const tocRows = []; // { pageIndex, y, stepId, textEnd }
   if (withToc) {
     writeLines(tc('Table of contents', 'Contents'), { size: 16, font: headFonts.bold });
     y += 4;
     for (const step of ast.steps) {
       const indent = 14 * step.depth;
       const target = tocTargets.get(step.stepId);
-      for (const line of tocLines(step)) {
+      const lines = tocLines(step);
+      for (const line of lines) {
         ensure(TOC_LINE_H);
         pdf.text(line, M + indent, y, { size: TOC_SIZE, font: bodyFonts.regular, color: tpl.accentColor });
         pdf.linkRect(M + indent, y, usableW - indent, TOC_LINE_H, target);
         y += TOC_LINE_H;
       }
-      tocRows.push({ pageIndex: pdf.pages.length - 1, y: y - TOC_LINE_H, stepId: step.stepId });
+      const textEnd = M + indent + tocWidth(lines[lines.length - 1]);
+      tocRows.push({ pageIndex: pdf.pages.length - 1, y: y - TOC_LINE_H, stepId: step.stepId, textEnd });
     }
     pdf.addPage();
     y = M;
@@ -831,12 +834,18 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
 
   const muted = [110, 116, 124];
   const total = pdf.pages.length;
-  // Contents entries end with the page their step starts on.
+  // Contents entries end with dot leaders and the page their step starts on.
+  const dotW = tocWidth('.');
   for (const row of tocRows) {
     const target = tocTargets.get(row.stepId);
     if (target?.pageIndex === undefined) continue;
     const label = String(target.pageIndex + 1);
-    pdf.onPage(row.pageIndex, () => pdf.text(label, size.width - M - pdf.textWidth(label, TOC_SIZE, bodyFonts.regular), row.y, { size: TOC_SIZE, font: bodyFonts.regular, color: muted }));
+    const labelX = size.width - M - pdf.textWidth(label, TOC_SIZE, bodyFonts.regular);
+    const dots = '.'.repeat(Math.max(0, Math.floor((labelX - row.textEnd - 8) / dotW)));
+    pdf.onPage(row.pageIndex, () => {
+      if (dots) pdf.text(dots, labelX - 4 - tocWidth(dots), row.y, { size: TOC_SIZE, font: bodyFonts.regular, color: muted });
+      pdf.text(label, labelX, row.y, { size: TOC_SIZE, font: bodyFonts.regular, color: muted });
+    });
   }
   if (!brand && M >= 24) {
     // Without a brand: the guide's title and the page number in the bottom margin, cover excepted.

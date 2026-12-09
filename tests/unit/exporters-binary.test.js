@@ -18,7 +18,7 @@ const { exportPptx } = require('../../exporters/pptx');
 const { TemplateManager } = require('../../core/templates');
 const { runExport, EXPORTERS } = require('../../exporters');
 const { unzipSync } = require('../../core/zip');
-const { pdfObjects } = require('./pdf-read');
+const { pdfObjects, extractText } = require('./pdf-read');
 const { decodePng, encodePng } = require('../../core/png');
 const raster = require('../../core/raster');
 const { decodeGif } = require('./gifdecode');
@@ -180,6 +180,28 @@ test('DOCX export: a description table gets real column widths', (t) => {
     assert.ok(widths.length >= 2, orientation);
     assert.ok(widths.every((w) => /^\d+$/.test(w)), `${orientation}: ${widths}`);
   }
+});
+
+test('PDF export: contents entries lead with dots to their page numbers', (t) => {
+  const { ast, root } = fixtureAst(t, 'pdftocdots');
+  const { file } = exportPdf(ast, root);
+  const cover = extractText(fs.readFileSync(file)).split('\n')[0];
+  assert.match(cover, /Contents/);
+  assert.equal((cover.match(/\.{10,}\d+/g) || []).length, ast.steps.length);
+});
+
+test('DOCX export: the table of contents shares the cover page', (t) => {
+  const { ast, root } = fixtureAst(t, 'docxtoccover');
+  const documentXml = (options) => {
+    const { file } = exportDocx(ast, path.join(root, String(options.includeToc)), options);
+    return unzipSync(fs.readFileSync(file)).find((e) => e.name === 'word/document.xml').data.toString('utf8');
+  };
+  const withToc = documentXml({ includeToc: true });
+  assert.ok(withToc.indexOf(' TOC \\o') < withToc.indexOf('<w:br w:type="page"/>'), 'contents before the first page break');
+  assert.match(withToc, /w:leader="dot"/);
+  // Without contents, the steps still start on a fresh page after the cover.
+  const withoutToc = documentXml({ includeToc: false });
+  assert.ok(withoutToc.indexOf('<w:br w:type="page"/>') < withoutToc.indexOf('<w:bookmarkStart'));
 });
 
 /** Parse the trailer's /Info reference and return that object's dictionary text. */

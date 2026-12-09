@@ -145,7 +145,8 @@ selftest() {
   # selftest <name> <env var>
   local data="$tmp/data-$1" log="$ARTIFACTS/$1.log"
   (
-    export STEPFORGE_DATA_DIR="$data" "$2=1"
+    # STEPFORGE_CAPTURE_LOG: the uploaded log says why each click was kept or dropped.
+    export STEPFORGE_DATA_DIR="$data" STEPFORGE_CAPTURE_LOG=1 "$2=1"
     with_timeout 240 "$app/Contents/MacOS/StepForge" --user-data-dir="$tmp/profile-$1" > "$log" 2>&1
   ) || true
   mkdir -p "$ARTIFACTS/$1-images"

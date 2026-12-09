@@ -56,6 +56,19 @@ function run(file, args) {
   execFileSync(file, args, { stdio: 'inherit' });
 }
 
+/** run(), retried: hdiutil sometimes fails with "Resource busy" while macOS still holds the image. */
+function runRetrying(file, args, tries = 5) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return run(file, args);
+    } catch (err) {
+      if (attempt >= tries) throw err;
+      console.warn(`${file} failed (attempt ${attempt} of ${tries}); trying again in ${attempt * 5} s`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, attempt * 5000);
+    }
+  }
+}
+
 function sign(appPath, identity) {
   const base = ['--force', '--sign', identity, '--timestamp=none'];
   // codesign --deep doesn't reach Resources, so sign the hook on its own first.
@@ -70,7 +83,7 @@ function makeDmg(appPath, dmgPath) {
     run('ditto', [appPath, path.join(staging, 'StepForge.app')]);
     fs.symlinkSync('/Applications', path.join(staging, 'Applications'));
     fs.rmSync(dmgPath, { force: true });
-    run('hdiutil', ['create', '-volname', 'StepForge', '-srcfolder', staging, '-ov', '-format', 'UDZO', dmgPath]);
+    runRetrying('hdiutil', ['create', '-volname', 'StepForge', '-srcfolder', staging, '-ov', '-format', 'UDZO', dmgPath]);
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
   }

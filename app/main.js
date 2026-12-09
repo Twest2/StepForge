@@ -459,6 +459,20 @@ function createWindow() {
           // them so every injected click is captured. A dedicated scenario
           // at the end re-enables it and verifies the debounce itself.
           settings.set('capture.clickDebounceMs', 0);
+          // The recorder can take several seconds to start on a slow host (CI);
+          // a click before its first frame has nothing to pair with.
+          const waitClickBackendReady = async () => {
+            for (let i = 0; i < 240; i++) {
+              const streamReady = Boolean(
+                capture.streamBackend
+                && typeof capture.streamBackend.isActive === 'function'
+                && capture.streamBackend.isActive(),
+              );
+              if (streamReady || capture.frameLoopRunning) return true;
+              await new Promise((res) => setTimeout(res, 50));
+            }
+            return false;
+          };
           const guide = store.createGuide({ title: 'click selftest' });
           capture.startSession(guide.guideId, { intervalSec: 0 });
           // Isolate the test from the user's real mouse: the session starts
@@ -473,7 +487,8 @@ function createWindow() {
           // the recorder itself must still be testable end to end.
           await capture.startClickFrameBackend();
           // Let the stream backend (or the fallback loop) come up and buffer.
-          await new Promise((res) => setTimeout(res, 3000));
+          if (!await waitClickBackendReady()) throw new Error('click selftest backend never became ready');
+          await new Promise((res) => setTimeout(res, 1500));
           console.log('CLICK-SELFTEST source:', capture.state().clickFrameSource);
           // Targets are chosen in DIP; the OS hook reports *physical* pixels,
           // so convert before injecting (identity on unscaled displays).
@@ -532,6 +547,7 @@ function createWindow() {
           capture.togglePause(false);
           mainWindow.hide();
           await capture.startClickFrameBackend();
+          if (!await waitClickBackendReady()) throw new Error('burst selftest backend never became ready');
           await new Promise((res) => setTimeout(res, 1500));
           const burstCount = 8;
           for (let i = 0; i < burstCount; i++) {
@@ -558,19 +574,6 @@ function createWindow() {
             for (let i = 0; i < 80 && capture.warmingUp; i++) {
               await new Promise((res) => setTimeout(res, 50));
             }
-          };
-
-          const waitClickBackendReady = async () => {
-            for (let i = 0; i < 240; i++) {
-              const streamReady = Boolean(
-                capture.streamBackend
-                && typeof capture.streamBackend.isActive === 'function'
-                && capture.streamBackend.isActive(),
-              );
-              if (streamReady || capture.frameLoopRunning) return true;
-              await new Promise((res) => setTimeout(res, 50));
-            }
-            return false;
           };
 
           // Third scenario: the real "Start recording" path. armRecording

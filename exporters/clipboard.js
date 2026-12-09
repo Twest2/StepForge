@@ -3,7 +3,7 @@
 const { escapeHtml, htmlToText } = require('../core/util');
 const { encodePng } = require('../core/png');
 const { highlightCode } = require('../core/code-highlight');
-const { renderAllImages, stepContentGroups, codeBlockText, LEVEL_LABEL, levelLabel, flowchartImageKey, flowchartAlt } = require('./common');
+const { tableBlockHtml, renderAllImages, stepContentGroups, codeBlockText, LEVEL_LABEL, levelLabel, flowchartImageKey, flowchartAlt } = require('./common');
 const { guideMetaLines, stepCount } = require('./document-layout');
 const { exportText } = require('../core/export-text');
 const { fitRaster, scaledPng, cssFontStack } = require('./branding');
@@ -81,14 +81,6 @@ function codeHtml(block, ast) {
   return `<pre${style(`${box};background:${hl.background};color:${hl.foreground}`)}>${lines.join('\n')}</pre>`;
 }
 
-function tableHtml(rows) {
-  const width = Math.max(...rows.map((row) => row.length));
-  const cell = (tag, value, extra = '') => `<${tag}${style(`border:1px solid ${BORDER};padding:4px 8px;text-align:left;vertical-align:top${extra}`)}>${escapeHtml(value ?? '')}</${tag}>`;
-  return `<table${style('border-collapse:collapse;margin:12px 0')}>${rows.map((row, r) => `<tr>${Array.from({ length: width }, (_, i) => (r === 0
-    ? cell('th', row[i], `;background:${SOFT}`)
-    : cell('td', row[i]))).join('')}</tr>`).join('')}</table>`;
-}
-
 /** A PNG data: URL for an RGBA image, scaled to at most maxWidth pixels wide. */
 function pngImage(img, maxWidth) {
   const out = fitRaster(img, maxWidth, Number.MAX_SAFE_INTEGER);
@@ -123,7 +115,7 @@ function renderStep(step, ast, images, tpl) {
   for (const block of groups.rest) {
     if (block.kind === 'text') out.push(callout(block, ast));
     else if (block.kind === 'code') out.push(codeHtml(block, ast));
-    else if (block.kind === 'table' && block.rows && block.rows.length) out.push(tableHtml(block.rows));
+    else if (block.kind === 'table' && block.rows && block.rows.length) out.push(inlineDescription(tableBlockHtml(block)));
   }
   return out.join('\n');
 }

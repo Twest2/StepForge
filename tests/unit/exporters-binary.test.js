@@ -807,12 +807,14 @@ test('PDF and Word tables fit their text, and a table too wide for the page fits
 
 test('PDF export: a long URL wraps inside table cells and text, and table blocks wrap instead of cutting text off', (t) => {
   const { standardTextWidth } = require('../../core/pdf-metrics');
-  const { ast, root } = fixtureAst(t, 'pdflongwords');
+  const { ast: built, root, store, guide } = fixtureAst(t, 'pdflongwords');
   const url = `https://example.com/${'very-long-path-segment-'.repeat(8)}end`;
   const sentence = `${'Normal words in a table block wrap. '.repeat(5)}Last words`;
+  const step = store.getStep(guide.guideId, built.steps.find((s) => (s.blocks || []).some((b) => b.kind === 'table')).stepId);
+  step.tableBlocks = step.tableBlocks.map((tb) => ({ ...tb, rows: [['Day', 'Notes'], ['Weekdays', sentence], ['Weekends', url]] }));
+  store.saveStep(guide.guideId, step);
+  const ast = buildRenderAst(store, guide.guideId);
   ast.steps[0].descriptionHtml = `<table><tr><th>Setting</th><th>Value</th></tr><tr><td>Callback</td><td>${url}</td></tr></table><p>Link: ${url}</p>`;
-  const tableBlock = ast.steps.flatMap((step) => step.blocks || []).find((block) => block.kind === 'table');
-  tableBlock.rows = [['Day', 'Notes'], ['Weekdays', sentence], ['Weekends', url]];
   const { file } = exportPdf(ast, root, { includeCover: false, includeToc: false, includeImages: false });
   const buf = fs.readFileSync(file);
   // Nothing is cut off: the URL (twice in the description, once in the block) and the sentence are all there.
@@ -833,4 +835,33 @@ test('PDF export: a long URL wraps inside table cells and text, and table blocks
     }
     assert.ok(end <= right, `text ends at ${end.toFixed(1)}: ${op.slice(0, 120)}`);
   }
+});
+
+test('table block cells are Markdown in every export, like a description table', (t) => {
+  const { ast: built, root, store, guide } = fixtureAst(t, 'tablemd');
+  const step = store.getStep(guide.guideId, built.steps.find((s) => (s.blocks || []).some((b) => b.kind === 'table')).stepId);
+  step.tableBlocks = step.tableBlocks.map((tb) => ({ ...tb, rows: [['Setting', 'Value'], ['Docs', '[Admin guide](https://example.com/admin)'], ['Mode', '**Strict** & `safe`']] }));
+  store.saveStep(guide.guideId, step);
+  const ast = buildRenderAst(store, guide.guideId);
+  const out = (name) => path.join(root, name);
+
+  const pdf = extractText(fs.readFileSync(exportPdf(ast, out('pdf')).file));
+  assert.match(pdf, /Admin guide/);
+  assert.doesNotMatch(pdf, /\[Admin guide\]|\*\*Strict/, 'PDF shows the formatted text, not the Markdown');
+
+  const docx = unzipSync(fs.readFileSync(exportDocx(ast, out('docx')).file));
+  const doc = docx.find((e) => e.name === 'word/document.xml').data.toString();
+  const rels = docx.find((e) => e.name === 'word/_rels/document.xml.rels').data.toString();
+  const link = doc.match(/<w:hyperlink r:id="([^"]+)">(?:(?!<\/w:hyperlink>).)*Admin guide/);
+  assert.ok(link, 'Word table cell has a hyperlink');
+  assert.match(rels, new RegExp(`Id="${link[1]}"[^>]*Target="https://example.com/admin"`));
+  assert.match(doc, /<w:b\/>(?:(?!<\/w:r>).)*Strict/, 'Strict is bold in Word');
+  assert.doesNotMatch(doc, /\*\*Strict/);
+
+  const html = fs.readFileSync(runExport('html-simple', ast, out('html')).file, 'utf8');
+  assert.match(html, /<td><a href="https:\/\/example.com\/admin">Admin guide<\/a><\/td>/);
+  assert.match(html, /<td><strong>Strict<\/strong> &amp; <code>safe<\/code><\/td>/);
+
+  const md = fs.readFileSync(runExport('markdown', ast, out('md')).file, 'utf8');
+  assert.match(md, /\| Docs \| \[Admin guide\]\(https:\/\/example.com\/admin\) \|/, 'Markdown keeps the cell Markdown as is');
 });

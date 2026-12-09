@@ -61,6 +61,11 @@
       .replace(/<li>(<p>)?\[[xX]\] /g, '<li>$1☑ ');
   }
 
+  /** One line of Markdown (a table cell) as (unsanitized) inline HTML: links, bold, italic, code. */
+  function renderInline(source) {
+    return md.renderInline(String(source || '').slice(0, 20000));
+  }
+
   /**
    * Web and mail addresses in plain text (with or without https://), as
    * [{ start, end, url, text }]: the rich-text editor links them as typed.
@@ -69,5 +74,5 @@
     return (md.linkify.match(String(text || '')) || []).map((m) => ({ start: m.index, end: m.lastIndex, url: m.url, text: m.text }));
   }
 
-  return { render, findLinks, withScheme };
+  return { render, renderInline, findLinks, withScheme };
 });

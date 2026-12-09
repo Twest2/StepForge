@@ -74,7 +74,7 @@ test('clipboard: the guide pastes as plain inline-styled HTML, steps in order wi
   // Blocks: a warning callout, a code block and a table, all inline-styled.
   assert.match(html, /<div style="[^"]*border:1px solid #9a6700[^"]*"><p style="[^"]*">Access<\/p><div><p>Admins only\.<\/p><\/div><\/div>/);
   assert.match(html, /<pre style="font-family:Consolas[^"]*">[\s\S]*acmesync[\s\S]*--backup[\s\S]*<\/pre>/);
-  assert.match(html, /<th style="[^"]*">Day<\/th><th style="[^"]*">Window<\/th><\/tr><tr><td style="[^"]*">Weekdays<\/td><td style="[^"]*">02:00-03:00<\/td>/);
+  assert.match(html, /<th style="[^"]*">Day<\/th><th style="[^"]*">Window<\/th><\/tr><\/thead><tbody><tr><td style="[^"]*">Weekdays<\/td><td style="[^"]*">02:00-03:00<\/td>/);
   // Links in step text keep working.
   assert.match(html, /<a href="https:\/\/docs\.example\.com">Settings<\/a>/);
 });

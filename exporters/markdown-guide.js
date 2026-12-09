@@ -327,18 +327,19 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
       } else if (block.kind === 'code') {
         lines.push(codeFence(codeBlockText(block), markdownFenceLanguage(block.language)), '');
       } else if (block.kind === 'table') {
-        if (!block.rows || !block.rows.length) continue;
-        const width = Math.max(...block.rows.map((r) => r.length));
+        const rows = block.markdownRows || block.rows;
+        if (!rows || !rows.length) continue;
+        const width = Math.max(...rows.map((r) => r.length));
         const tableRow = (row) => {
-          // Cells are literal text. Escape each pipe so it doesn't split the row, and
+          // Cells are Markdown, kept as is. Escape each pipe so it doesn't split the row, and
           // double any backslashes before it so they still show.
           const cells = row.map((cell) => cell.replace(/(\\*)\|/g, (m, slashes) => `${slashes}${slashes}\\|`));
           while (cells.length < width) cells.push('');
           return `| ${cells.join(' | ')} |`;
         };
-        lines.push(tableRow(block.rows[0]));
+        lines.push(tableRow(rows[0]));
         lines.push(`|${' --- |'.repeat(width)}`);
-        for (const row of block.rows.slice(1)) lines.push(tableRow(row));
+        for (const row of rows.slice(1)) lines.push(tableRow(row));
         lines.push('');
       }
     }

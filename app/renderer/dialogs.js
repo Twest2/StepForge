@@ -1083,27 +1083,11 @@ function showSettingsDialog({
       keyInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
       keyInput.addEventListener('input', () => { keyInput.value = keyInput.value.replace(/[\r\n]/g, ''); });
       const valueInput = el('textarea.global-placeholder-value', { rows: 4, 'aria-label': t('Placeholder content'), placeholder: t('Markdown or regular text') }, typeof value === 'object' ? value.text || '' : value);
-      const preview = el('div.rich-editor.description-preview', { hidden: true, 'aria-label': t('Preview') });
-      const previewBtn = el('button.placeholder-preview-toggle', {
-        type: 'button',
-        'aria-pressed': 'false',
-        onClick: () => {
-          const show = preview.hidden;
-          if (show) {
-            preview.style.height = `${valueInput.offsetHeight}px`;
-            // Same rule as savePlaceholders: an unchanged legacy value is plain text, the rest is Markdown.
-            const plain = typeof row.placeholderValue === 'string' && row.placeholderValue && valueInput.value === row.placeholderOriginalText;
-            preview.classList.toggle('plain', Boolean(plain));
-            if (plain) preview.textContent = valueInput.value;
-            else preview.innerHTML = window.StepForgeSanitize.sanitizeHtml(window.StepForgeMarkdown.render(valueInput.value));
-          }
-          preview.hidden = !show;
-          valueInput.hidden = show;
-          previewBtn.classList.toggle('active', show);
-          previewBtn.setAttribute('aria-pressed', String(show));
-        },
-      }, t('Preview'));
-      const valueCell = el('div.placeholder-markdown-content', {}, valueInput, preview, previewBtn);
+      // Same rule as savePlaceholders: an unchanged legacy value is plain text, the rest is Markdown.
+      const valueCell = markdownPreviewBox(valueInput, {
+        isPlain: () => typeof row.placeholderValue === 'string' && Boolean(row.placeholderValue) && valueInput.value === row.placeholderOriginalText,
+      });
+      valueCell.classList.add('placeholder-markdown-content');
 
       const removeBtn = el('button.icon', {
         type: 'button',
@@ -2252,6 +2236,33 @@ function showPlaceholdersDialog({ title = t('Placeholders'), hint = '', values =
  * shown at the top of the guide, below the title, and surfaced on the PDF
  * cover page and the top of other export formats.
  */
+/**
+ * A Markdown text box with a small Preview toggle in its corner. The preview
+ * takes the box's place at the same size; isPlain() shows the text as is.
+ */
+function markdownPreviewBox(input, { isPlain = () => false } = {}) {
+  const preview = el('div.rich-editor.description-preview', { hidden: true, 'aria-label': t('Preview') });
+  const button = el('button.markdown-preview-toggle', {
+    type: 'button',
+    'aria-pressed': 'false',
+    onClick: () => {
+      const show = preview.hidden;
+      if (show) {
+        preview.style.height = `${input.offsetHeight}px`;
+        const plain = isPlain();
+        preview.classList.toggle('plain', plain);
+        if (plain) preview.textContent = input.value;
+        else preview.innerHTML = window.StepForgeSanitize.sanitizeHtml(window.StepForgeMarkdown.render(input.value));
+      }
+      preview.hidden = !show;
+      input.hidden = show;
+      button.classList.toggle('active', show);
+      button.setAttribute('aria-pressed', String(show));
+    },
+  }, t('Preview'));
+  return el('div.markdown-preview-box', {}, input, preview, button);
+}
+
 let guideInfoDialogId = 0;
 function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = false, onSave, onCloudSnapshots, onDeleteCloudSnapshots } = {}) {
   return new Promise((resolve) => {
@@ -2347,8 +2358,8 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
           el('label', { htmlFor: descriptionId }, t('Description')),
           el('div.muted.guide-description-help', { id: descriptionHelpId },
             t('Shown on the first page of the PDF and at the top of other export formats.'), sentenceGap,
-            t('Markdown works here: **bold**, *italic*, `code`, [link](https://example.com), ~~strikethrough~~, # headings, > quotes, | tables |, --- for a divider, and lists that start with - or 1. (indent an item to nest it).')),
-          descriptionInput),
+            t('Markdown formatting works here.')),
+          markdownPreviewBox(descriptionInput)),
         el('h3', { style: { margin: '14px 0 6px' } }, t('Review')),
         labeledRow(t('Guide version'), guideVersionInput),
         labeledRow(t('Software version'), versionInput),

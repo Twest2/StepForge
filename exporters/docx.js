@@ -22,6 +22,7 @@ const { WordRichText } = require('./word-rich');
  */
 
 const DEFAULT_TEMPLATE = {
+  orientation: 'portrait',
   includeImages: true,
   includeToc: true,
   imageWidthTwips: 9000, // ~15.9cm inside A4 margins
@@ -29,6 +30,10 @@ const DEFAULT_TEMPLATE = {
 
 // The Export dialog's labels, groups and units for these options (exporters/index.js FORMAT_INFO).
 const OPTION_INFO = {
+  orientation: { label: 'Orientation', group: 'Page layout', choices: [
+    { value: 'portrait', label: 'Portrait' },
+    { value: 'landscape', label: 'Landscape' },
+  ] },
   includeImages: { label: 'Include screenshots', group: 'Contents' },
   includeToc: { label: 'Add a table of contents', group: 'Contents' },
   imageWidthTwips: { label: 'Screenshot width', group: 'Screenshots', unit: 'cm', scale: 1440 / 2.54, min: 0.1, step: 'any' },
@@ -44,12 +49,23 @@ const LEVEL_STYLE = {
 };
 
 const EMU_PER_PX = 9525; // 96 dpi
-// Match the fixed A4 section below. Leave headroom for font/layout differences
-// between Word and LibreOffice; this is a conservative fit estimate, not a
-// replacement for either application's pagination engine.
-const PRINTABLE_HEIGHT_TWIPS = 16838 - 1134 * 2;
-const PRINTABLE_WIDTH_TWIPS = 11906 - 1134 * 2;
-const STEP_KEEP_BUDGET = PRINTABLE_HEIGHT_TWIPS - 720;
+const PAGE_MARGIN_TWIPS = 1134;
+
+/**
+ * The A4 page in twips, portrait or landscape, and the space inside its
+ * margins. keepBudget leaves headroom for font/layout differences between
+ * Word and LibreOffice; it is a conservative fit estimate, not a replacement
+ * for either application's pagination engine.
+ */
+function pageLayout(orientation) {
+  const landscape = orientation === 'landscape';
+  const [width, height] = landscape ? [16838, 11906] : [11906, 16838];
+  const textWidth = width - PAGE_MARGIN_TWIPS * 2;
+  const textHeight = height - PAGE_MARGIN_TWIPS * 2;
+  // Side by side: the screenshot takes 55% of the text width, the description the rest.
+  const splitImage = Math.round((textWidth * 5300) / 9638);
+  return { landscape, width, height, textWidth, textHeight, keepBudget: textHeight - 720, splitImage, splitText: textWidth - splitImage };
+}
 
 function paragraphText(xml) {
   return xml.replace(/<w:br\b[^>]*\/>/g, '\n').replace(/<\/w:p>(?=.)/g, '\n')
@@ -58,7 +74,7 @@ function paragraphText(xml) {
 }
 
 /** Estimate emitted blocks only; do not read or resize screenshot pixels. */
-function blockHeight(xml, width = PRINTABLE_WIDTH_TWIPS) {
+function blockHeight(xml, width) {
   if (xml.startsWith('<w:tbl>')) {
     const cells = [...xml.matchAll(/<w:tc>([\s\S]*?)<\/w:tc>/g)];
     return 160 + Math.max(0, ...cells.map((cell) => {
@@ -109,14 +125,14 @@ function keepOne(xml, next, lines) {
  * release their long lead-in paragraphs, keeping only the fitting suffix
  * around the picture; long instructions may then split naturally.
  */
-function paginateStep(parts, screenshot, { hasChildren, forceNewPage }) {
+function paginateStep(parts, screenshot, { hasChildren, forceNewPage, page }) {
   const imageIndex = screenshot ? parts.findIndex((xml) => xml.includes(screenshot)) : -1;
   const headingIndex = parts.findIndex((xml) => /<w:bookmarkStart\b/.test(xml));
   if (imageIndex < 0) {
     // Preserve a process heading's attachment to its first child, but don't
     // attach a standalone title-only step to an unrelated following step.
     if (!hasChildren && headingIndex === parts.length - 1) {
-      parts[headingIndex] = paragraphKeeps(parts[headingIndex], false, blockHeight(parts[headingIndex]) <= STEP_KEEP_BUDGET);
+      parts[headingIndex] = paragraphKeeps(parts[headingIndex], false, blockHeight(parts[headingIndex], page.textWidth) <= page.keepBudget);
     }
     return parts;
   }
@@ -128,7 +144,7 @@ function paginateStep(parts, screenshot, { hasChildren, forceNewPage }) {
     // precede the callout's border and shading.
     parts[0] = paragraphKeeps(parts[0], true, true).replace('<w:keepLines w:val="1"/>', '$&<w:pageBreakBefore/>');
   }
-  const heights = parts.map((xml) => blockHeight(xml));
+  const heights = parts.map((xml) => blockHeight(xml, page.textWidth));
   let end = imageIndex;
   let height = heights[imageIndex];
   // Do not pull code blocks, tables, extra figures or long commentary into
@@ -137,20 +153,20 @@ function paginateStep(parts, screenshot, { hasChildren, forceNewPage }) {
     const note = parts[end + 1];
     if (!note.startsWith('<w:p>') || /<w:drawing>|Courier New|<w:rFonts/.test(note)
       || paragraphText(note).length > 600 || heights[end + 1] > 2800
-      || height + heights[end + 1] > STEP_KEEP_BUDGET) break;
+      || height + heights[end + 1] > page.keepBudget) break;
     height += heights[++end];
   }
   let start = imageIndex;
-  while (start > 0 && height + heights[start - 1] <= STEP_KEEP_BUDGET) height += heights[--start];
+  while (start > 0 && height + heights[start - 1] <= page.keepBudget) height += heights[--start];
   return parts.map((xml, i) => {
     if (xml.startsWith('<w:tbl>')) {
       // The normal side-by-side row stays atomic. An over-page row must be
       // allowed to split instead of overflowing or creating blank pages.
-      return heights[i] > STEP_KEEP_BUDGET ? xml.replace('<w:cantSplit/>', '') : xml;
+      return heights[i] > page.keepBudget ? xml.replace('<w:cantSplit/>', '') : xml;
     }
-    if (i >= start && i <= end && height <= STEP_KEEP_BUDGET) return paragraphKeeps(xml, i < end, true);
+    if (i >= start && i <= end && height <= page.keepBudget) return paragraphKeeps(xml, i < end, true);
     const next = i === headingIndex && i + 1 < parts.length;
-    return paragraphKeeps(xml, next, heights[i] <= STEP_KEEP_BUDGET);
+    return paragraphKeeps(xml, next, heights[i] <= page.keepBudget);
   });
 }
 
@@ -199,9 +215,6 @@ function pageBreak() {
   return p('<w:r><w:br w:type="page"/></w:r>');
 }
 
-// Width (in twips) of the text column inside the A4 page margins used by
-// <w:sectPr> below (11906 - 1134*2), i.e. where TOC page-number tabs land.
-const TOC_TAB_POS = 9638;
 
 /** Bookmark name anchoring a step's heading, referenced by its TOC entry. */
 function bookmarkName(step) {
@@ -231,7 +244,7 @@ function tocEntryContent(entry) {
  * open. Still wrapped in a `TOC` field (spanning the first..last paragraph)
  * so Word can refresh page numbers via Update Field / the updateFields prompt.
  */
-function tocFieldParagraphs(ast) {
+function tocFieldParagraphs(ast, tabPos) {
   const entries = tocEntries(ast);
   const beginField = '<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r>' +
     '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r>' +
@@ -240,7 +253,7 @@ function tocFieldParagraphs(ast) {
 
   return entries.map((entry, i) => {
     const pPr = `<w:pStyle w:val="TOC${Math.min(3, Math.max(1, entry.depth + 1))}"/>` +
-      `<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TOC_TAB_POS}"/></w:tabs>`;
+      `<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${tabPos}"/></w:tabs>`;
     const lead = i === 0 ? beginField : '';
     const trail = i === entries.length - 1 ? endField : '';
     return `<w:p><w:pPr>${pPr}</w:pPr>${lead}${tocEntryContent(entry)}${trail}</w:p>`;
@@ -278,9 +291,9 @@ function codeBoxProps(fill) {
  * A table across the full width of where it sits (the page, or a
  * side-by-side column), its first row shaded as a header.
  */
-function table(rows) {
+function table(rows, width) {
   const cols = Math.max(...rows.map((r) => r.length));
-  const colW = Math.floor(PRINTABLE_WIDTH_TWIPS / cols);
+  const colW = Math.floor(width / cols);
   const colPct = Math.floor(5000 / cols);
   const grid = `<w:tblGrid>${`<w:gridCol w:w="${colW}"/>`.repeat(cols)}</w:tblGrid>`;
   const borders = '<w:tblBorders>' +
@@ -297,19 +310,15 @@ function table(rows) {
   return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${borders}<w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/></w:tblCellMar></w:tblPr>${grid}${body}</w:tbl>`;
 }
 
-// Side by side: the screenshot's column and the description's, inside A4 margins.
-const SPLIT_IMAGE_TWIPS = 5300;
-const SPLIT_TEXT_TWIPS = 4338;
-
 /** A borderless two-column table: screenshot on the left, description on the right. */
-function splitTable(left, right) {
+function splitTable(left, right, { splitImage, splitText }) {
   const none = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((s) => `<w:${s} w:val="nil"/>`).join('');
   const cell = (width, content, margin) => `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>`
     + `<w:tcMar><w:${margin} w:w="180" w:type="dxa"/></w:tcMar></w:tcPr>${content}</w:tc>`;
-  return `<w:tbl><w:tblPr><w:tblW w:w="${SPLIT_IMAGE_TWIPS + SPLIT_TEXT_TWIPS}" w:type="dxa"/><w:tblLayout w:type="fixed"/>`
+  return `<w:tbl><w:tblPr><w:tblW w:w="${splitImage + splitText}" w:type="dxa"/><w:tblLayout w:type="fixed"/>`
     + `<w:tblBorders>${none}</w:tblBorders><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>`
-    + `<w:tblGrid><w:gridCol w:w="${SPLIT_IMAGE_TWIPS}"/><w:gridCol w:w="${SPLIT_TEXT_TWIPS}"/></w:tblGrid>`
-    + `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(SPLIT_IMAGE_TWIPS, left, 'right')}${cell(SPLIT_TEXT_TWIPS, right, 'left')}</w:tr></w:tbl>`;
+    + `<w:tblGrid><w:gridCol w:w="${splitImage}"/><w:gridCol w:w="${splitText}"/></w:tblGrid>`
+    + `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(splitImage, left, 'right')}${cell(splitText, right, 'left')}</w:tr></w:tbl>`;
 }
 
 function fontsXml(name) {
@@ -317,7 +326,7 @@ function fontsXml(name) {
   return `<w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/>`;
 }
 
-function stylesXml(brand) {
+function stylesXml(brand, tabPos) {
   const bodyFont = brand?.fonts.body.name || 'Calibri';
   const headingFont = brand?.fonts.heading.name || '';
   const primary = brand?.colors.primary.slice(1);
@@ -355,7 +364,7 @@ function stylesXml(brand) {
     <w:pPr>
       <w:spacing w:after="60"/>
       <w:ind w:left="${(level - 1) * 360}"/>
-      <w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TOC_TAB_POS}"/></w:tabs>
+      <w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${tabPos}"/></w:tabs>
     </w:pPr>
     <w:rPr>
       <w:sz w:val="20"/>
@@ -404,9 +413,9 @@ const HDR_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006
   + 'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
 
 /** A paragraph with something at the left margin and something at the right, as headers and footers have. */
-function marginParagraph(left, right) {
+function marginParagraph(left, right, tabPos) {
   return p(`${left}${right ? `<w:r><w:tab/></w:r>${right}` : ''}`,
-    `<w:tabs><w:tab w:val="right" w:pos="${TOC_TAB_POS}"/></w:tabs><w:spacing w:after="0"/>`);
+    `<w:tabs><w:tab w:val="right" w:pos="${tabPos}"/></w:tabs><w:spacing w:after="0"/>`);
 }
 
 function headerXml(content = '') {
@@ -431,6 +440,7 @@ function pageNumberRuns(rpr, ast) {
 
 function exportDocx(ast, outDir, template = {}) {
   const tpl = { ...DEFAULT_TEMPLATE, ...template };
+  const page = pageLayout(tpl.orientation);
   const { t, tc } = exportText(ast);
   const images = tpl.includeImages ? renderAllImages(ast) : new Map();
 
@@ -517,7 +527,7 @@ function exportDocx(ast, outDir, template = {}) {
       run(tc('Table of contents', 'Contents'), { bold: true, size: 28 }),
       `<w:pBdr><w:bottom w:val="single" w:sz="20" w:space="8" w:color="${primary}"/></w:pBdr>`
     ));
-    body.push(...tocFieldParagraphs(ast));
+    body.push(...tocFieldParagraphs(ast, page.textWidth));
     body.push(pageBreak());
   }
 
@@ -589,7 +599,7 @@ function exportDocx(ast, outDir, template = {}) {
       stepImageCount += 1;
       // Very tall pictures must still fit a printable page. Limit only their
       // on-page extent; the embedded PNG bytes and annotations are untouched.
-      const boundedWidth = Math.min(maxTwips, (img.width / img.height) * (PRINTABLE_HEIGHT_TWIPS - 1440));
+      const boundedWidth = Math.min(maxTwips, (img.width / img.height) * (page.textHeight - 1440));
       screenshotParagraph = p(drawing(relId, img.width, img.height, boundedWidth, step.altText, undefined, { border: shots.border ? shots.borderColor : '' }), alignProps);
       return screenshotParagraph;
     };
@@ -598,9 +608,9 @@ function exportDocx(ast, outDir, template = {}) {
       // place: before the image above it, after the description under it.
       for (const tb of beforeDescription) emit(tb);
       const cell = (fill) => { const start = body.length; fill(); return body.splice(start).join(''); };
-      const left = cell(() => { for (const tb of beforeImage) emit(tb, SPLIT_IMAGE_TWIPS); body.push(screenshot(SPLIT_IMAGE_TWIPS)); });
-      const right = cell(() => { body.push(description); for (const tb of afterDescription) emit(tb, SPLIT_TEXT_TWIPS); });
-      body.push(splitTable(left, right));
+      const left = cell(() => { for (const tb of beforeImage) emit(tb, page.splitImage); body.push(screenshot(page.splitImage)); });
+      const right = cell(() => { body.push(description); for (const tb of afterDescription) emit(tb, page.splitText); });
+      body.push(splitTable(left, right, page));
       if (step.image?.flowchart) chartLinkParagraph(step.image);
     } else {
       for (const tb of beforeDescription) emit(tb);
@@ -625,12 +635,12 @@ function exportDocx(ast, outDir, template = {}) {
           ? p(wordCodeRuns(hl, { size: 18 }), codeBoxProps(fill))
           : p(run(codeBlockText(block), { size: 18, font: 'Courier New', color: '1F2937' }), codeBoxProps(fill)));
       } else if (block.kind === 'table') {
-        if (block.rows && block.rows.length) body.push(table(block.rows), p(''));
+        if (block.rows && block.rows.length) body.push(table(block.rows, page.textWidth), p(''));
       }
     }
     const stepParts = body.splice(stepStart);
     body.push(...paginateStep(stepParts, screenshotParagraph, {
-      hasChildren: parentIds.has(step.stepId), forceNewPage: step.forceNewPage,
+      hasChildren: parentIds.has(step.stepId), forceNewPage: step.forceNewPage, page,
     }));
   }
 
@@ -660,8 +670,8 @@ function exportDocx(ast, outDir, template = {}) {
       rels.push(`<Relationship Id="rId${relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}${n}.xml"/>`);
       return `rId${relId}`;
     };
-    const header = add('header', 1, headerXml(headLogo || brand.header.text ? marginParagraph(headLogo, textRun(brand.header.text)) : ''), headerRels);
-    const footer = add('footer', 1, footerXml(brand.footer.text || pageNumbers ? marginParagraph(textRun(brand.footer.text), pageNumbers) : ''));
+    const header = add('header', 1, headerXml(headLogo || brand.header.text ? marginParagraph(headLogo, textRun(brand.header.text), page.textWidth) : ''), headerRels);
+    const footer = add('footer', 1, footerXml(brand.footer.text || pageNumbers ? marginParagraph(textRun(brand.footer.text), pageNumbers, page.textWidth) : ''));
     const firstHeader = add('header', 2, headerXml());
     const firstFooter = add('footer', 2, footerXml());
     sectionRefs = `<w:headerReference w:type="default" r:id="${header}"/><w:headerReference w:type="first" r:id="${firstHeader}"/>`
@@ -681,7 +691,7 @@ function exportDocx(ast, outDir, template = {}) {
  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <w:body>
 ${body.join('\n')}
-<w:sectPr>${sectionRefs}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"${brand ? ' w:header="567" w:footer="567"' : ''}/>${brand ? '<w:titlePg/>' : ''}</w:sectPr>
+<w:sectPr>${sectionRefs}<w:pgSz w:w="${page.width}" w:h="${page.height}"${page.landscape ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"${brand ? ' w:header="567" w:footer="567"' : ''}/>${brand ? '<w:titlePg/>' : ''}</w:sectPr>
 </w:body>
 </w:document>`;
 
@@ -716,7 +726,7 @@ ${rels.join('\n')}
 </Relationships>`,
     },
     { name: 'word/settings.xml', data: settingsXml },
-    { name: 'word/styles.xml', data: stylesXml(brand) },
+    { name: 'word/styles.xml', data: stylesXml(brand, page.textWidth) },
     ...parts.flatMap((part) => [
       { name: part.name, data: part.data },
       ...(part.rels.length ? [{

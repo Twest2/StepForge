@@ -151,6 +151,24 @@ test('PDF export: landscape turns every page on its side', (t) => {
   assert.ok(boxes.every((box) => box === '/MediaBox [0 0 792 612]'));
 });
 
+test('DOCX export: landscape turns the page and widens the contents tab', (t) => {
+  const { ast, root } = fixtureAst(t, 'docxlandscape');
+  const read = (options) => {
+    const { file } = exportDocx(ast, path.join(root, options.orientation), options);
+    const entries = new Map(unzipSync(fs.readFileSync(file)).map((e) => [e.name, e.data.toString('utf8')]));
+    return { doc: entries.get('word/document.xml'), styles: entries.get('word/styles.xml') };
+  };
+  const portrait = read({ orientation: 'portrait' });
+  assert.match(portrait.doc, /<w:pgSz w:w="11906" w:h="16838"\/>/);
+  assert.match(portrait.styles, /w:pos="9638"/);
+  const landscape = read({ orientation: 'landscape' });
+  assertWellFormedXml(landscape.doc, 'document.xml');
+  assert.match(landscape.doc, /<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"\/>/);
+  // The contents page numbers sit at the right margin of the wider page.
+  assert.match(landscape.doc, /w:leader="dot" w:pos="14570"/);
+  assert.match(landscape.styles, /w:pos="14570"/);
+});
+
 /** Parse the trailer's /Info reference and return that object's dictionary text. */
 function pdfInfoDict(buf) {
   const text = buf.toString('latin1');

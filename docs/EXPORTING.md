@@ -22,7 +22,7 @@ anyway.
 | Format | Best for |
 | --- | --- |
 | **PDF** | Emailing or printing. Page sizes A3, A4, A5, US Letter, US Legal and Tabloid, portrait or landscape. |
-| **DOCX** | Editing further in Word or Google Docs |
+| **DOCX** | Editing further in Word or Google Docs. A4, portrait or landscape. |
 | **PPTX** | Training sessions. One slide per step. |
 | **Markdown** | Git repos, READMEs and docs sites |
 | **HTML** | One web page. *Rich* adds a contents sidebar and done-checkboxes. |

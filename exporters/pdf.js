@@ -107,7 +107,8 @@ function wrapRuns(pdf, runs, size, maxWidth, fonts) {
     for (const part of run.text.split(/(\s+)/)) {
       if (part === '') continue;
       // Chinese, Japanese and Korean may break between any two characters.
-      for (const chunk of /^\s+$/.test(part) ? [part] : breakChunks(part)) words.push({ text: chunk, font, href: run.href, strike: run.strike });
+      // A word too long for a line (a URL, a path) is broken to fit.
+      for (const chunk of /^\s+$/.test(part) ? [part] : breakChunks(part).flatMap((c) => pdf.breakToWidth(c, size, maxWidth, font))) words.push({ text: chunk, font, href: run.href, strike: run.strike });
     }
   }
   const lines = [];
@@ -493,10 +494,17 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
     y += 6;
   };
 
-  const measureTable = (block) => {
-    if (!block.rows || !block.rows.length) return 0;
-    return block.rows.length * 16 + 8;
+  // A table block is laid out like a description table: its first row the
+  // header, every cell wrapping inside its column.
+  const tableLayouts = new Map();
+  const tableLayoutFor = (block) => {
+    if (!tableLayouts.has(block)) {
+      const rows = block.rows.map((row, r) => ({ header: r === 0, cellRuns: row.map((text) => [{ text: String(text ?? '') }]) }));
+      tableLayouts.set(block, layoutTable(pdf, rows, 0, usableW, 10, bodyFonts));
+    }
+    return tableLayouts.get(block);
   };
+  const measureTable = (block) => (block.rows && block.rows.length ? tableLayoutFor(block).height + 8 : 0);
 
   /**
    * Compute the vertical space a step will need: `head` is the title, the
@@ -772,22 +780,11 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
         drawCode(block);
       } else if (block.kind === 'table') {
         if (!block.rows || !block.rows.length) continue;
-        const cols = Math.max(...block.rows.map((r) => r.length));
-        const cell = (r, c) => String(block.rows[r][c] ?? '');
-        const font = (r) => (r === 0 ? bodyFonts.bold : bodyFonts.regular);
-        const colWidths = fitColumns(Array.from({ length: cols }, (_, c) => Math.max(...block.rows.map((_, r) => pdf.textWidth(cell(r, c), 9, font(r)))) + 8 + TABLE_ROOM), usableW);
-        const tableW = colWidths.reduce((a, b) => a + b, 0);
-        for (let r = 0; r < block.rows.length; r++) {
-          const rowH = 16;
-          ensure(rowH + 2);
-          pdf.rect(M, y, tableW, rowH, { fill: r === 0 ? TABLE_HEADER : tableFill(r - 1) });
-          pdf.rect(M, y, tableW, rowH, { stroke: [200, 204, 210], lineWidth: 0.6 });
-          let cx = M;
-          for (let c = 0; c < cols; c++) {
-            pdf.text(cell(r, c).slice(0, Math.floor(colWidths[c] / 5)), cx + 4, y + 3, { size: 9, font: font(r), color: ink });
-            cx += colWidths[c];
-          }
-          y += rowH;
+        const table = tableLayoutFor(block);
+        for (const row of table.rows) {
+          ensure(row.height + 2);
+          drawTableRow(pdf, table, row, M, y, { color: ink, linkColor });
+          y += row.height;
         }
         y += 8;
       }

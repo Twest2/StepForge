@@ -804,3 +804,33 @@ test('PDF and Word tables fit their text, and a table too wide for the page fits
   assert.ok(wordTableWidth(`${long} ${long}`) <= 9638, 'a long Word table stays inside the text width');
   assert.ok(wordTableWidth(`${long} ${long}`) > 9000);
 });
+
+test('PDF export: a long URL wraps inside table cells and text, and table blocks wrap instead of cutting text off', (t) => {
+  const { standardTextWidth } = require('../../core/pdf-metrics');
+  const { ast, root } = fixtureAst(t, 'pdflongwords');
+  const url = `https://example.com/${'very-long-path-segment-'.repeat(8)}end`;
+  const sentence = `${'Normal words in a table block wrap. '.repeat(5)}Last words`;
+  ast.steps[0].descriptionHtml = `<table><tr><th>Setting</th><th>Value</th></tr><tr><td>Callback</td><td>${url}</td></tr></table><p>Link: ${url}</p>`;
+  const tableBlock = ast.steps.flatMap((step) => step.blocks || []).find((block) => block.kind === 'table');
+  tableBlock.rows = [['Day', 'Notes'], ['Weekdays', sentence], ['Weekends', url]];
+  const { file } = exportPdf(ast, root, { includeCover: false, includeToc: false, includeImages: false });
+  const buf = fs.readFileSync(file);
+  // Nothing is cut off: the URL (twice in the description, once in the block) and the sentence are all there.
+  const text = extractText(buf);
+  assert.equal(text.split(url).length - 1, 3);
+  assert.ok(text.replace(/\s/g, '').includes(sentence.replace(/\s/g, '')), 'the whole sentence, across its lines');
+  // And no line runs past the right margin (A4, 48pt margins).
+  const right = 595.28 - 48 + 1;
+  const content = [...pdfObjects(buf).values()].map((o) => o.stream?.toString('latin1') || '').join('\n');
+  for (const [op] of content.matchAll(/BT [^\n]*?ET/g)) {
+    const x = Number(/1 0 0 1 ([\d.]+) [\d.]+ Tm/.exec(op)?.[1]);
+    let font = null;
+    let size = 0;
+    let end = x;
+    for (const [, f, s, str] of op.matchAll(/\/(\w+) ([\d.]+) Tf|\(((?:\\.|[^\\)])*)\) Tj/g)) {
+      if (f) { font = f; size = Number(s); continue; }
+      end += standardTextWidth(str.replace(/\\(.)/g, '$1'), size, font) ?? 0;
+    }
+    assert.ok(end <= right, `text ends at ${end.toFixed(1)}: ${op.slice(0, 120)}`);
+  }
+});

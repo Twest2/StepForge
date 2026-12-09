@@ -294,7 +294,9 @@ const TABLE_CELL_PAD = 250; // twips: Word's default cell margins on both sides,
 
 /**
  * A table as wide as its text, up to `width` (the page): a bold header row
- * on #A5A5A5, then body rows alternating white and #D8D8D8.
+ * on #A5A5A5, then body rows alternating white and #D8D8D8. Its layout is
+ * fixed, so Word keeps these widths and wraps a long URL inside its cell
+ * rather than widening the table past the margin.
  */
 function table(rows, width) {
   const cols = Math.max(...rows.map((r) => r.length));
@@ -312,7 +314,7 @@ function table(rows, width) {
     }
     return `<w:tr>${cells.join('')}</w:tr>`;
   }).join('');
-  return `<w:tbl><w:tblPr><w:tblW w:w="${colWidths.reduce((a, b) => a + b, 0)}" w:type="dxa"/>${borders}<w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/></w:tblCellMar></w:tblPr>${grid}${body}</w:tbl>`;
+  return `<w:tbl><w:tblPr><w:tblW w:w="${colWidths.reduce((a, b) => a + b, 0)}" w:type="dxa"/>${borders}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/></w:tblCellMar></w:tblPr>${grid}${body}</w:tbl>`;
 }
 
 /** A borderless two-column table: screenshot on the left, description on the right. */

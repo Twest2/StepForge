@@ -179,6 +179,7 @@ test('Word code blocks are padded and tables fit their text with a shaded header
   const cellWs = [...doc.match(/<w:tr>[^]*?<\/w:tr>/)[0].matchAll(/<w:tcW w:w="(\d+)" w:type="dxa"\/>/g)].map((m) => Number(m[1]));
   assert.ok(tableW < 9638 / 2, `fits its text: ${tableW}`);
   assert.equal(cellWs.reduce((a, b) => a + b, 0), tableW);
+  assert.match(doc, /<w:tblLayout w:type="fixed"\/>/, 'Word keeps the widths and wraps long text in its cell');
   assert.match(doc, /<w:tcW w:w="\d+" w:type="dxa"\/><w:shd w:val="clear" w:color="auto" w:fill="A5A5A5"\/><\/w:tcPr>[^]*?Field/, 'shaded header row');
 });
 

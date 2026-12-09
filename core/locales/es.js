@@ -1539,7 +1539,7 @@
   'This format can’t be shown here. Open it in its own app to check it.': 'Este formato no se puede mostrar aquí. Ábrelo en su aplicación para revisarlo.',
   'On the cover when it fits': 'En la portada si cabe',
   'On its own page': 'En su propia página',
-  'Where the PDF’s table of contents goes. On the cover, a contents list too long for it still gets its own page.': 'Dónde va la tabla de contenido del PDF. En la portada, una tabla demasiado larga para ella tiene igualmente su propia página.',
+  'Where the table of contents goes in PDF and Word exports. On the cover, a PDF contents list too long for it still gets its own page.': 'Dónde va la tabla de contenido en las exportaciones PDF y Word. En la portada, una tabla de contenido de PDF demasiado larga sigue teniendo su propia página.',
   'This guide': 'Esta guía',
   'Linked archive saved.': 'Archivo vinculado guardado.',
   'Could not save linked archive.': 'No se pudo guardar el archivo vinculado.',

@@ -623,7 +623,7 @@ test('large PNG assets are deferred to the renderer and oversized rasters are re
   assert.equal(decodes, 0, 'oversized raster rejected before PNG decode');
 });
 
-test('branding: the PDF contents list sits on the cover, or on its own page when the brand says so', (t) => {
+test('branding: the PDF and Word contents list sits on the cover, or on its own page when the brand says so', (t) => {
   assert.equal(normalizeProfile({}).contents, 'cover');
   assert.equal(normalizeProfile({ contents: 'back' }).contents, 'cover');
   assert.equal(normalizeProfile({ contents: 'own-page' }).contents, 'own-page');
@@ -632,4 +632,11 @@ test('branding: the PDF contents list sits on the cover, or on its own page when
   const tocPage = ({ root, ast }) => pdfPages(fs.readFileSync(exportPdf(ast, path.join(root, 'pdf')).file)).findIndex((p) => p.includes(' 16 Tf') && /\(Contents\) Tj|\(Table of contents\) Tj/.test(p));
   assert.equal(tocPage(onCover), 0);
   assert.equal(tocPage(ownPage), 1);
+  // Word: the number of page breaks before the contents.
+  const wordBreaks = ({ root, ast }) => {
+    const doc = unzipSync(fs.readFileSync(exportDocx(ast, path.join(root, 'docx')).file)).find((e) => e.name === 'word/document.xml').data.toString('utf8');
+    return (doc.slice(0, doc.indexOf(' TOC \\o')).match(/<w:br w:type="page"\/>/g) || []).length;
+  };
+  assert.equal(wordBreaks(onCover), 0);
+  assert.equal(wordBreaks(ownPage), 1);
 });

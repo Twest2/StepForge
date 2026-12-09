@@ -1539,7 +1539,7 @@
   "This format can’t be shown here. Open it in its own app to check it.": "Este formato não pode ser mostrado aqui. Abra-o no próprio aplicativo para conferir.",
   "On the cover when it fits": "Na capa, quando couber",
   "On its own page": "Em página própria",
-  "Where the PDF’s table of contents goes. On the cover, a contents list too long for it still gets its own page.": "Onde fica o sumário do PDF. Na opção de capa, uma lista longa demais ainda ganha uma página própria.",
+  "Where the table of contents goes in PDF and Word exports. On the cover, a PDF contents list too long for it still gets its own page.": "Onde fica o sumário nas exportações PDF e Word. Na capa, um sumário de PDF longo demais ainda ganha uma página própria.",
   "This guide": "Este guia",
   "Linked archive saved.": "Arquivo vinculado salvo.",
   "Could not save linked archive.": "Não foi possível salvar o arquivo vinculado.",

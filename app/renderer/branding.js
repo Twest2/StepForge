@@ -818,7 +818,7 @@ function showBrandProfileEditor(api, data = null) {
         fontList),
       settingsCard(t('Layout'),
         settingRow(t('Cover style'), t('The title page of PDF, Word and PowerPoint, the top of HTML pages and the GIF title card.'), cover),
-        settingRow(t('Contents'), t('Where the PDF’s table of contents goes. On the cover, a contents list too long for it still gets its own page.'), contents),
+        settingRow(t('Contents'), t('Where the table of contents goes in PDF and Word exports. On the cover, a PDF contents list too long for it still gets its own page.'), contents),
         settingRow(t('HTML color scheme'), t('Brand colors are usually picked for light pages.'), scheme)),
       settingsCard(t('Screenshots'),
         settingRow(t('Alignment'), t('Where screenshots and flowcharts narrower than the page sit in PDF, Word and HTML.'), imageAlign),

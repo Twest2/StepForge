@@ -1539,7 +1539,7 @@
   'This format can’t be shown here. Open it in its own app to check it.': '此格式无法在这里显示。请在对应应用中打开查看。',
   'On the cover when it fits': '放得下时放在封面上',
   'On its own page': '单独一页',
-  'Where the PDF’s table of contents goes. On the cover, a contents list too long for it still gets its own page.': 'PDF 目录的位置。放在封面上时，太长的目录仍会单独占一页。',
+  'Where the table of contents goes in PDF and Word exports. On the cover, a PDF contents list too long for it still gets its own page.': 'PDF 和 Word 导出中目录的位置。放在封面上时，太长的 PDF 目录仍会单独占一页。',
   'This guide': '此指南',
   'Linked archive saved.': '已保存链接的存档。',
   'Could not save linked archive.': '无法保存链接的存档。',

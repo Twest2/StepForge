@@ -45,9 +45,9 @@ profile you can edit, share and delete, and it becomes the active one.
      computers that don't have the font.
    - **Cover style**: **Standard**, **Centered**, or **Brand color band**
      (the title on a block of your primary color).
-   - **Contents**: where a PDF's table of contents goes. **On the cover when
-     it fits** puts it under the title; **On its own page** always gives it a
-     page of its own.
+   - **Contents**: where the table of contents goes in PDF and Word exports.
+     **On the cover when it fits** (the default) puts it under the title;
+     **On its own page** always gives it a page of its own.
    - **HTML color scheme**: **Always light**, or **Follow light or dark
      mode** to let web pages switch to dark colors when the reader's computer
      is in dark mode.

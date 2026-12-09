@@ -18,6 +18,7 @@ const { exportPptx } = require('../../exporters/pptx');
 const { TemplateManager } = require('../../core/templates');
 const { runExport, EXPORTERS } = require('../../exporters');
 const { unzipSync } = require('../../core/zip');
+const { pdfObjects } = require('./pdf-read');
 const { decodePng, encodePng } = require('../../core/png');
 const raster = require('../../core/raster');
 const { decodeGif } = require('./gifdecode');
@@ -725,4 +726,34 @@ test('a saved template changes exporter behavior through runExport', (t) => {
 
   assert.equal(Object.keys(EXPORTERS).length, 13, 'all eleven file formats, the clipboard and Notion wired');
   assert.throws(() => runExport('exe', ast, path.join(root, 'out3')));
+});
+
+/** A guide whose first step's description is a table: a header row, then `count` body rows. */
+function tableAst(t, label, count) {
+  const { ast, root } = fixtureAst(t, label);
+  const rows = Array.from({ length: count }, (_, i) => `<tr><td>Row ${i + 1}</td><td>Value ${i + 1}</td></tr>`).join('');
+  ast.steps[0].descriptionHtml = `<table><tr><th>Setting</th><th>Value</th></tr>${rows}</table>`;
+  return { ast, root };
+}
+
+test('PDF export: tables have a gray header row and white and light gray body rows', (t) => {
+  const { ast, root } = tableAst(t, 'pdftablebands', 4);
+  const { file } = exportPdf(ast, root, { includeCover: false, includeToc: false, includeImages: false });
+  const content = [...pdfObjects(fs.readFileSync(file)).values()].map((o) => o.stream?.toString('latin1') || '').join('\n');
+  const [head, white, gray] = ['0.647 0.647 0.647', '1.000 1.000 1.000', '0.847 0.847 0.847'];
+  const fills = [...content.matchAll(/([\d.]+ [\d.]+ [\d.]+) rg [-\d. ]+ re f/g)].map((m) => m[1])
+    .filter((c) => [head, white, gray].includes(c));
+  // The description's table, then the fixture's own table block (a header and two rows).
+  assert.deepEqual(fills, [head, white, gray, white, gray, head, white, gray]);
+});
+
+test('DOCX export: tables have a bold gray header row and white and light gray body rows', (t) => {
+  const { ast, root } = tableAst(t, 'docxtablebands', 4);
+  const { file } = exportDocx(ast, root);
+  const doc = unzipSync(fs.readFileSync(file)).find((e) => e.name === 'word/document.xml').data.toString('utf8');
+  const table = doc.slice(doc.indexOf('<w:tbl>'), doc.indexOf('</w:tbl>'));
+  const rows = table.split('<w:tr>').slice(1);
+  assert.deepEqual(rows.map((row) => /w:fill="(\w+)"/.exec(row)[1]), ['A5A5A5', 'FFFFFF', 'D8D8D8', 'FFFFFF', 'D8D8D8']);
+  assert.match(rows[0], /<w:b\/>/);
+  assert.doesNotMatch(rows[1], /<w:b\/>/);
 });

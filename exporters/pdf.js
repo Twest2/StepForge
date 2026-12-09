@@ -206,6 +206,9 @@ function layoutDescription(pdf, html, maxWidth, baseSize, fonts = FONT_FAMILIES.
 }
 
 const TABLE_PAD = 4;
+// Tables: a bold header row on #A5A5A5, then body rows alternating white and #D8D8D8.
+const TABLE_HEADER = [165, 165, 165];
+const tableFill = (bodyRow) => (bodyRow % 2 ? [216, 216, 216] : [255, 255, 255]);
 
 /**
  * A description table as rows of wrapped cells: equal columns across the
@@ -218,6 +221,7 @@ function layoutTable(pdf, blocks, indent, maxWidth, baseSize, fonts) {
   const cols = Math.max(1, ...blocks.map((block) => (block.cellRuns || []).length));
   const colW = (maxWidth - indent) / cols;
   let height = 0;
+  let bodyRow = 0;
   const rows = blocks.map((block) => {
     const cells = Array.from({ length: cols }, (_, c) => {
       const runs = (block.cellRuns || [])[c] || [];
@@ -225,7 +229,7 @@ function layoutTable(pdf, blocks, indent, maxWidth, baseSize, fonts) {
     });
     const rowHeight = Math.max(1, ...cells.map((lines) => lines.length)) * lineHeight + TABLE_PAD * 2;
     height += rowHeight;
-    return { cells, header: block.header, height: rowHeight };
+    return { cells, header: block.header, height: rowHeight, fill: block.header ? TABLE_HEADER : tableFill(bodyRow++) };
   });
   return { kind: 'table', rows, colW, size, lineHeight, indent, height };
 }
@@ -233,7 +237,7 @@ function layoutTable(pdf, blocks, indent, maxWidth, baseSize, fonts) {
 /** One row of a description table with its top-left corner at (x, y). */
 function drawTableRow(pdf, table, row, x, y, { color, linkColor }) {
   const width = table.colW * row.cells.length;
-  if (row.header) pdf.rect(x, y, width, row.height, { fill: [238, 240, 244] });
+  pdf.rect(x, y, width, row.height, { fill: row.fill });
   row.cells.forEach((lines, c) => {
     const cx = x + c * table.colW;
     pdf.rect(cx, y, table.colW, row.height, { stroke: [200, 204, 210], lineWidth: 0.6 });
@@ -763,7 +767,7 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
         for (let r = 0; r < block.rows.length; r++) {
           const rowH = 16;
           ensure(rowH + 2);
-          if (r === 0) pdf.rect(M, y, usableW, rowH, { fill: [238, 240, 244] });
+          pdf.rect(M, y, usableW, rowH, { fill: r === 0 ? TABLE_HEADER : tableFill(r - 1) });
           pdf.rect(M, y, usableW, rowH, { stroke: [200, 204, 210], lineWidth: 0.6 });
           for (let c = 0; c < cols; c++) {
             pdf.text(String(block.rows[r][c] ?? '').slice(0, Math.floor(colW / 5)), M + c * colW + 4, y + 3, {

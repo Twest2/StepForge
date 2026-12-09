@@ -1730,13 +1730,16 @@ fieldset legend {
    Options box gives up its frame, so nothing is squeezed side by side. */
 .export-layout > .export-dialog { gap: 16px; }
 .export-layout .export-dialog > .form-row { flex-direction: column; align-items: stretch; gap: 6px; margin: 0; }
-.export-layout .export-dialog > .form-row > label:first-child { width: auto; font-size: 12px; font-weight: 650; }
+.export-layout .export-dialog > .form-row > label:first-child { width: auto; font-size: 14px; font-weight: 650; color: var(--text); }
 .export-layout .export-dialog > .form-row .row { flex-wrap: wrap; }
 .export-layout .export-dialog > .form-row .row > span.muted { flex-basis: 100%; }
 .export-layout .export-dialog > .form-row .row > select, .export-layout .export-dialog > .form-row .row > input { flex: 1 1 160px; min-width: 0; width: auto; }
 .export-layout .export-dialog > .form-row > .export-format > select { width: 100%; }
 .export-layout .export-dialog > fieldset:not(.export-publish) { border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 8px 0 0; background: none; }
 .export-layout .export-dialog > fieldset:not(.export-publish) > legend { padding: 0 8px 0 0; }
+/* Section headings read first: option groups stay small and gray, option names regular weight. */
+.export-layout .export-dialog > fieldset:not(.export-publish) > legend { font-size: 14px; color: var(--text); }
+.export-options .setting-title { font-weight: 400; }
 .export-layout .export-options { padding: 0; }
 /* Choices, text and longer fields get the full width under their label; switches, numbers and colors stay beside it. */
 .export-layout .export-options .setting-row:has(select, textarea, input[type="text"]) { flex-direction: column; align-items: stretch; gap: 8px; }

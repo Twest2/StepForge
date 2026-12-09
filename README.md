@@ -198,3 +198,12 @@ commercial documentation tool.
 
 ## Feedback
 If you like this app, please let me know in [discussion #188](https://github.com/Twest2/StepForge/discussions/188), and if you love it, please give it a star!
+## Star History
+
+<a href="https://www.star-history.com/?repos=twest2%2Fstepforge&type=date&logscale=&releases=&legend=bottom-right">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=twest2/stepforge&type=date&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=twest2/stepforge&type=date&legend=bottom-right" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=twest2/stepforge&type=date&legend=bottom-right" />
+ </picture>
+</a>

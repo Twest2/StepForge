@@ -169,6 +169,18 @@ test('DOCX export: landscape turns the page and widens the contents tab', (t) =>
   assert.match(landscape.styles, /w:pos="14570"/);
 });
 
+test('DOCX export: a description table gets real column widths', (t) => {
+  const { ast, root } = fixtureAst(t, 'docxdesctable');
+  ast.steps[0].descriptionHtml = '<table><tr><th>Field</th><th>Value</th></tr><tr><td>Name</td><td>Ada</td></tr></table>';
+  for (const orientation of ['portrait', 'landscape']) {
+    const { file } = exportDocx(ast, path.join(root, orientation), { orientation });
+    const doc = unzipSync(fs.readFileSync(file)).find((e) => e.name === 'word/document.xml').data.toString('utf8');
+    const widths = [...doc.matchAll(/<w:gridCol w:w="([^"]*)"\/>/g)].map((m) => m[1]);
+    assert.ok(widths.length >= 2, orientation);
+    assert.ok(widths.every((w) => /^\d+$/.test(w)), `${orientation}: ${widths}`);
+  }
+});
+
 /** Parse the trailer's /Info reference and return that object's dictionary text. */
 function pdfInfoDict(buf) {
   const text = buf.toString('latin1');

@@ -472,7 +472,7 @@ function exportDocx(ast, outDir, template = {}) {
     linkColor: primary,
     bullet: '\u2022',
     anchorFor: bookmarkName,
-    table,
+    table: (rows) => table(rows, page.textWidth),
     rel: (type, target, external) => {
       const relId = ++relCounter;
       rels.push(`<Relationship Id="rId${relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${escapeXml(target)}"${external ? ' TargetMode="External"' : ''}/>`);

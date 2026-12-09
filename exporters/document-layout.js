@@ -59,7 +59,7 @@ function guideSummary(ast) {
   const count = ast?.steps?.length || 0;
   const date = String(ast?.generatedAt || '').slice(0, 10);
   const { tn } = exportText(ast);
-  return tn(count, '{count} step · generated {date}', '{count} steps · generated {date}', { date });
+  return tn(count, '{count} step · created on {date}', '{count} steps · created on {date}', { date });
 }
 
 module.exports = {

@@ -779,3 +779,28 @@ test('DOCX export: tables have a bold gray header row and white and light gray b
   assert.match(rows[0], /<w:b\/>/);
   assert.doesNotMatch(rows[1], /<w:b\/>/);
 });
+
+test('PDF and Word tables fit their text, and a table too wide for the page fits the text width', (t) => {
+  const { ast, root } = fixtureAst(t, 'tablefit');
+  const long = 'A long cell that keeps going well past the width of one column so it must wrap onto more lines';
+  const tableHtml = (cell) => `<table><tr><th>Setting</th><th>Value</th></tr><tr><td>Name</td><td>${cell}</td></tr></table>`;
+  const pdfTableWidth = (cell) => {
+    ast.steps[0].descriptionHtml = tableHtml(cell);
+    const { file } = exportPdf(ast, path.join(root, `pdf-${cell.length}`), { includeCover: false, includeToc: false, includeImages: false });
+    const content = [...pdfObjects(fs.readFileSync(file)).values()].map((o) => o.stream?.toString('latin1') || '').join('\n');
+    return Number(/0\.647 0\.647 0\.647 rg [-\d.]+ [-\d.]+ ([\d.]+) [\d.]+ re f/.exec(content)[1]);
+  };
+  const usableW = 595.28 - 2 * 48; // A4 inside the default margins
+  assert.ok(pdfTableWidth('Ada') < usableW / 2, 'a short table is narrower than the page');
+  assert.ok(Math.abs(pdfTableWidth(`${long} ${long}`) - usableW) < 0.5, 'a long table fills the text width');
+  const wordTableWidth = (cell) => {
+    ast.steps[0].descriptionHtml = tableHtml(cell);
+    const { file } = exportDocx(ast, path.join(root, `docx-${cell.length}`));
+    const doc = unzipSync(fs.readFileSync(file)).find((e) => e.name === 'word/document.xml').data.toString('utf8');
+    // The table whose header says "Setting": the last table start before it.
+    return Number([...doc.slice(0, doc.indexOf('Setting')).matchAll(/<w:tblW w:w="(\d+)" w:type="dxa"\/>/g)].pop()[1]);
+  };
+  assert.ok(wordTableWidth('Ada') < 9638 / 2, 'a short Word table is narrower than the page');
+  assert.ok(wordTableWidth(`${long} ${long}`) <= 9638, 'a long Word table stays inside the text width');
+  assert.ok(wordTableWidth(`${long} ${long}`) > 9000);
+});

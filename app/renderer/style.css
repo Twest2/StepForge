@@ -1785,28 +1785,30 @@ fieldset legend {
   resize: none;
 }
 .global-placeholder-rows textarea { display: block; }
-/* Preview: a small toggle in the content box's corner; the preview takes the box's place at the same size. */
-.placeholder-markdown-content { position: relative; }
-.global-placeholder-rows .global-placeholder-value,
-.placeholder-markdown-content .description-preview { padding-right: 78px; min-height: calc(4lh + 16px); }
-/* The starting size (4 lines, padding and border) is the smallest a content box can be dragged to. */
-body.platform-linux .global-placeholder-rows .global-placeholder-value,
-body.platform-linux .placeholder-markdown-content .description-preview { min-height: calc(4lh + 14px); }
-.global-placeholder-rows textarea[hidden], .placeholder-markdown-content .description-preview[hidden] { display: none; }
-.placeholder-markdown-content .description-preview {
+/* Markdown boxes with Preview (placeholders, guide description): a small toggle in the box's corner;
+   the preview takes the box's place at the same size. */
+.markdown-preview-box { position: relative; }
+.markdown-preview-box > textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; }
+.markdown-preview-box > textarea,
+.markdown-preview-box > .description-preview { padding-right: 78px; min-height: calc(4lh + 16px); }
+/* The starting size (4 lines, padding and border) is the smallest a box can be dragged to. */
+body.platform-linux .markdown-preview-box > textarea,
+body.platform-linux .markdown-preview-box > .description-preview { min-height: calc(4lh + 14px); }
+.markdown-preview-box > textarea[hidden], .markdown-preview-box > .description-preview[hidden] { display: none; }
+.markdown-preview-box > .description-preview {
   box-sizing: border-box; max-height: none; padding-top: 7px; padding-bottom: 7px; padding-left: 10px;
   border-radius: 10px; resize: vertical;
 }
-.placeholder-markdown-content .description-preview.plain { white-space: pre-wrap; }
-body.platform-linux .placeholder-markdown-content .description-preview { padding-top: 6px; padding-bottom: 6px; padding-left: 9px; }
-.placeholder-markdown-content .description-preview > :first-child { margin-top: 0; }
-.placeholder-markdown-content .description-preview > :last-child { margin-bottom: 0; }
-.placeholder-preview-toggle {
+.markdown-preview-box > .description-preview.plain { white-space: pre-wrap; }
+body.platform-linux .markdown-preview-box > .description-preview { padding-top: 6px; padding-bottom: 6px; padding-left: 9px; }
+.markdown-preview-box > .description-preview > :first-child { margin-top: 0; }
+.markdown-preview-box > .description-preview > :last-child { margin-bottom: 0; }
+.markdown-preview-toggle {
   position: absolute; top: 6px; right: 6px; height: 24px; padding: 0 10px; border-radius: 999px;
   font-size: 12px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border);
 }
-.placeholder-preview-toggle:hover { color: var(--text); }
-.placeholder-preview-toggle.active {
+.markdown-preview-toggle:hover { color: var(--text); }
+.markdown-preview-toggle.active {
   color: var(--accent); border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
   background: color-mix(in srgb, var(--accent) 10%, var(--panel-solid));
 }
@@ -2414,6 +2416,8 @@ button.cmp-fold:hover { background: var(--border); color: var(--text); }
 .cmp-step-body[hidden] { display: none; }
 
 .guide-description-help { font-size: 12px; line-height: 1.5; }
+/* Section headings (Description, Review, Cloud sync) match the dialog title, never larger. */
+.guide-info-body h3, .guide-info-body .guide-description > label:first-child { font-size: inherit; font-weight: 650; color: var(--text); }
 .guide-info-cloud { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .guide-info-cloud h3 { margin: 0 0 10px; }
 .guide-info-cloud > .row { margin-top: 10px; flex-wrap: wrap; }

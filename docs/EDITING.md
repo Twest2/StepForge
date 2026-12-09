@@ -69,8 +69,8 @@ inside a cell, type `\|`.
 
 **More → Guide information** sets the author, a version such as `1.1`, and a
 short description shown at the top of exports. The description takes the
-same Markdown as step descriptions. GIF and PowerPoint leave it off the title
-card.
+same Markdown as step descriptions, and **Preview** shows how it will look.
+GIF and PowerPoint leave it off the title card.
 
 **Estimated time** is filled in from how long you spent recording the guide
 (paused time doesn't count), rounded up to the next 5 minutes: 12 minutes of

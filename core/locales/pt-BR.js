@@ -1277,7 +1277,7 @@
   "Organization": "Organização",
   "Description": "Descrição",
   "Shown on the first page of the PDF and at the top of other export formats.": "Aparece na primeira página do PDF e no topo dos outros formatos de exportação.",
-  "Markdown works here: **bold**, *italic*, `code`, [link](https://example.com), ~~strikethrough~~, # headings, > quotes, | tables |, --- for a divider, and lists that start with - or 1. (indent an item to nest it).": "Markdown funciona aqui: **negrito**, *itálico*, `código`, [link](https://example.com), ~~tachado~~, # títulos, > citações, | tabelas |, --- para uma linha divisória e listas que começam com - ou 1. (recue um item para aninhá-lo).",
+  "Markdown formatting works here.": "A formatação Markdown funciona aqui.",
   "Review": "Revisão",
   "Guide version": "Versão do guia",
   "e.g. 1.1": "ex.: 1.1",

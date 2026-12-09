@@ -99,17 +99,29 @@ test('offline Guide information hides cloud controls and preserves existing meta
   assert.equal(saved.description, 'Keep **Markdown**');
 });
 
-test('description guidance follows its label and describes the textarea with full Markdown examples', () => {
+test('description guidance follows its label and describes the textarea; Preview shows the Markdown rendered', () => {
   const u = ui();
-  u.context.window.StepForgeDialogs.showGuideInfoDialog();
+  u.context.window.StepForgeMarkdown = require('../../core/markdown-description');
+  u.context.window.StepForgeSanitize = require('../../core/sanitize');
+  u.context.window.StepForgeDialogs.showGuideInfoDialog({ values: { description: 'Keep **Markdown**\n\n<script>x()</script>' } });
   const row = u.all(u.root).find(n => n.classes?.has('guide-description'));
-  const [label, help, input] = row.children;
+  const [label, help, box] = row.children;
+  const [input, preview, previewBtn] = box.children;
   assert.equal(label.htmlFor, input.id);
   assert.equal(input['aria-describedby'], help.id);
   assert.match(help.textContent, /first page of the PDF/);
-  assert.match(help.textContent, /\*\*bold\*\*, \*italic\*, `code`, \[link\]/);
-  assert.match(help.textContent, /lists that start with - or 1\./);
+  assert.match(help.textContent, /Markdown formatting works here\./);
   assert.equal(input.tag, 'textarea');
+
+  assert.equal(preview.hidden, true);
+  previewBtn.listeners.click();
+  assert.equal(input.hidden, true);
+  assert.equal(preview.hidden, false);
+  assert.match(preview.innerHTML, /<strong>Markdown<\/strong>/);
+  assert.doesNotMatch(preview.innerHTML, /script/);
+  previewBtn.listeners.click();
+  assert.equal(input.hidden, false);
+  assert.equal(preview.hidden, true);
 });
 
 test('connected cloud actions are outside the footer and successful removal cannot be undone by Save', async () => {

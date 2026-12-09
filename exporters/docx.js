@@ -5,7 +5,8 @@ const path = require('node:path');
 const { zipSync } = require('../core/zip');
 const { escapeXml } = require('../core/util');
 const { encodePng } = require('../core/png');
-const { guideSlug, renderAllImages, calloutLabel, stepContentGroups, codeBlockText, wordCodeRuns, flowchartImageKey, flowchartAlt, stepLinkText, goToParts } = require('./common');
+const { fitColumns, guideSlug, renderAllImages, calloutLabel, stepContentGroups, codeBlockText, wordCodeRuns, flowchartImageKey, flowchartAlt, stepLinkText, goToParts } = require('./common');
+const { fontMetrics } = require('./text-metrics');
 const { exportText } = require('../core/export-text');
 const { highlightCode } = require('../core/code-highlight');
 const { guideMetaLines, guideSummary, tocEntries } = require('./document-layout');
@@ -287,16 +288,19 @@ function codeBoxProps(fill) {
     + `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/><w:spacing w:before="120" w:after="160"/><w:ind w:left="140" w:right="140"/>`;
 }
 
+// Table text is 10pt; the estimate leans wide so short cells don't wrap.
+const TABLE_TEXT = [fontMetrics({ size: 10 }), fontMetrics({ size: 10, bold: true })];
+const TABLE_CELL_PAD = 250; // twips: Word's default cell margins on both sides, and a little room
+
 /**
- * A table across the full width of where it sits (the page, or a
- * side-by-side column): a bold header row on #A5A5A5, then body rows
- * alternating white and #D8D8D8.
+ * A table as wide as its text, up to `width` (the page): a bold header row
+ * on #A5A5A5, then body rows alternating white and #D8D8D8.
  */
 function table(rows, width) {
   const cols = Math.max(...rows.map((r) => r.length));
-  const colW = Math.floor(width / cols);
-  const colPct = Math.floor(5000 / cols);
-  const grid = `<w:tblGrid>${`<w:gridCol w:w="${colW}"/>`.repeat(cols)}</w:tblGrid>`;
+  const natural = Array.from({ length: cols }, (_, c) => Math.ceil(Math.max(...rows.map((row, ri) => TABLE_TEXT[ri === 0 ? 1 : 0].width(String(row[c] ?? '')) * 20)) + TABLE_CELL_PAD));
+  const colWidths = fitColumns(natural, width).map(Math.floor);
+  const grid = `<w:tblGrid>${colWidths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
   const borders = '<w:tblBorders>' +
     ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']
       .map((s) => `<w:${s} w:val="single" w:sz="4" w:color="C8CCD2"/>`).join('') +
@@ -304,11 +308,11 @@ function table(rows, width) {
   const body = rows.map((row, ri) => {
     const cells = [];
     for (let c = 0; c < cols; c++) {
-      cells.push(`<w:tc><w:tcPr><w:tcW w:w="${colPct}" w:type="pct"/><w:shd w:val="clear" w:color="auto" w:fill="${ri === 0 ? 'A5A5A5' : ri % 2 ? 'FFFFFF' : 'D8D8D8'}"/></w:tcPr>${p(run(row[c] ?? '', { bold: ri === 0, size: 20 }))}</w:tc>`);
+      cells.push(`<w:tc><w:tcPr><w:tcW w:w="${colWidths[c]}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${ri === 0 ? 'A5A5A5' : ri % 2 ? 'FFFFFF' : 'D8D8D8'}"/></w:tcPr>${p(run(row[c] ?? '', { bold: ri === 0, size: 20 }))}</w:tc>`);
     }
     return `<w:tr>${cells.join('')}</w:tr>`;
   }).join('');
-  return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${borders}<w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/></w:tblCellMar></w:tblPr>${grid}${body}</w:tbl>`;
+  return `<w:tbl><w:tblPr><w:tblW w:w="${colWidths.reduce((a, b) => a + b, 0)}" w:type="dxa"/>${borders}<w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/></w:tblCellMar></w:tblPr>${grid}${body}</w:tbl>`;
 }
 
 /** A borderless two-column table: screenshot on the left, description on the right. */

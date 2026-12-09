@@ -218,7 +218,23 @@ function calloutLabel(tb, ast) {
   return tb.title ? t('{label}: {title}', { label, title: tb.title }) : label;
 }
 
+/**
+ * Column widths for a table that fits its content: each column as wide as
+ * `natural` asks, or, when they add up to more than `available`, the columns
+ * narrower than an equal share keep their width and the wider ones share the
+ * rest in proportion (their text then wraps).
+ */
+function fitColumns(natural, available) {
+  const total = natural.reduce((a, b) => a + b, 0);
+  if (total <= available) return natural;
+  const share = available / natural.length;
+  const narrow = natural.filter((w) => w <= share).reduce((a, b) => a + b, 0);
+  const wide = total - narrow;
+  return natural.map((w) => (w <= share ? w : (w / wide) * (available - narrow)));
+}
+
 module.exports = {
+  fitColumns,
   guideSlug,
   flowchartImageKey,
   flowchartAlt,

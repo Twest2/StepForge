@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { PdfBuilder, FONT_FAMILIES, breakChunks, isWide } = require('../core/pdf');
 const { FallbackFonts, systemFontCandidates } = require('../core/pdf-fonts');
-const { guideSlug, renderAllImages, calloutLabel, stepContentGroups, codeBlockText, flowchartImageKey } = require('./common');
+const { fitColumns, guideSlug, renderAllImages, calloutLabel, stepContentGroups, codeBlockText, flowchartImageKey } = require('./common');
 const { exportText } = require('../core/export-text');
 const { htmlToText } = require('../core/util');
 const { htmlToBlocks } = require('../core/htmlblocks');
@@ -206,47 +206,54 @@ function layoutDescription(pdf, html, maxWidth, baseSize, fonts = FONT_FAMILIES.
 }
 
 const TABLE_PAD = 4;
+// Extra width for each column that fits its text, so neighboring cells don't crowd each other.
+const TABLE_ROOM = 12;
 // Tables: a bold header row on #A5A5A5, then body rows alternating white and #D8D8D8.
 const TABLE_HEADER = [165, 165, 165];
 const tableFill = (bodyRow) => (bodyRow % 2 ? [216, 216, 216] : [255, 255, 255]);
 
 /**
- * A description table as rows of wrapped cells: equal columns across the
- * width, header cells bold. Returns { kind: 'table', rows, colW, size,
+ * A description table as rows of wrapped cells: columns as wide as their
+ * text (up to the width), header cells bold. Returns { kind: 'table', rows, colWidths, size,
  * lineHeight, indent, height }; each row is { cells: [lines], header, height }.
  */
 function layoutTable(pdf, blocks, indent, maxWidth, baseSize, fonts) {
   const size = Math.max(8, baseSize - 1);
   const lineHeight = size * 1.3;
   const cols = Math.max(1, ...blocks.map((block) => (block.cellRuns || []).length));
-  const colW = (maxWidth - indent) / cols;
+  const cellRuns = (block, c) => {
+    const runs = (block.cellRuns || [])[c] || [];
+    return block.header ? runs.map((r) => ({ ...r, bold: true })) : runs;
+  };
+  const natural = Array.from({ length: cols }, (_, c) => Math.max(...blocks.map((block) => cellRuns(block, c)
+    .reduce((w, run) => w + pdf.textWidth(run.text, size, fontForRun(run, fonts)), 0))) + TABLE_PAD * 2 + TABLE_ROOM);
+  const colWidths = fitColumns(natural, maxWidth - indent);
   let height = 0;
   let bodyRow = 0;
   const rows = blocks.map((block) => {
-    const cells = Array.from({ length: cols }, (_, c) => {
-      const runs = (block.cellRuns || [])[c] || [];
-      return wrapRuns(pdf, block.header ? runs.map((r) => ({ ...r, bold: true })) : runs, size, colW - TABLE_PAD * 2, fonts);
-    });
+    const cells = colWidths.map((w, c) => wrapRuns(pdf, cellRuns(block, c), size, w - TABLE_PAD * 2, fonts));
     const rowHeight = Math.max(1, ...cells.map((lines) => lines.length)) * lineHeight + TABLE_PAD * 2;
     height += rowHeight;
     return { cells, header: block.header, height: rowHeight, fill: block.header ? TABLE_HEADER : tableFill(bodyRow++) };
   });
-  return { kind: 'table', rows, colW, size, lineHeight, indent, height };
+  return { kind: 'table', rows, colWidths, size, lineHeight, indent, height };
 }
 
 /** One row of a description table with its top-left corner at (x, y). */
 function drawTableRow(pdf, table, row, x, y, { color, linkColor }) {
-  const width = table.colW * row.cells.length;
+  const width = table.colWidths.reduce((a, b) => a + b, 0);
   pdf.rect(x, y, width, row.height, { fill: row.fill });
+  let cx = x;
   row.cells.forEach((lines, c) => {
-    const cx = x + c * table.colW;
-    pdf.rect(cx, y, table.colW, row.height, { stroke: [200, 204, 210], lineWidth: 0.6 });
+    const colW = table.colWidths[c];
+    pdf.rect(cx, y, colW, row.height, { stroke: [200, 204, 210], lineWidth: 0.6 });
     let ty = y + TABLE_PAD;
     for (const line of lines) {
       pdf.textRun(line.map((word) => ({ text: word.text, font: word.font, color: word.href ? linkColor : color })), cx + TABLE_PAD, ty, table.size);
       strikeWords(pdf, line, cx + TABLE_PAD, ty, table.size, color);
       ty += table.lineHeight;
     }
+    cx += colW;
   });
 }
 
@@ -766,16 +773,19 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
       } else if (block.kind === 'table') {
         if (!block.rows || !block.rows.length) continue;
         const cols = Math.max(...block.rows.map((r) => r.length));
-        const colW = usableW / cols;
+        const cell = (r, c) => String(block.rows[r][c] ?? '');
+        const font = (r) => (r === 0 ? bodyFonts.bold : bodyFonts.regular);
+        const colWidths = fitColumns(Array.from({ length: cols }, (_, c) => Math.max(...block.rows.map((_, r) => pdf.textWidth(cell(r, c), 9, font(r)))) + 8 + TABLE_ROOM), usableW);
+        const tableW = colWidths.reduce((a, b) => a + b, 0);
         for (let r = 0; r < block.rows.length; r++) {
           const rowH = 16;
           ensure(rowH + 2);
-          pdf.rect(M, y, usableW, rowH, { fill: r === 0 ? TABLE_HEADER : tableFill(r - 1) });
-          pdf.rect(M, y, usableW, rowH, { stroke: [200, 204, 210], lineWidth: 0.6 });
+          pdf.rect(M, y, tableW, rowH, { fill: r === 0 ? TABLE_HEADER : tableFill(r - 1) });
+          pdf.rect(M, y, tableW, rowH, { stroke: [200, 204, 210], lineWidth: 0.6 });
+          let cx = M;
           for (let c = 0; c < cols; c++) {
-            pdf.text(String(block.rows[r][c] ?? '').slice(0, Math.floor(colW / 5)), M + c * colW + 4, y + 3, {
-              size: 9, font: r === 0 ? bodyFonts.bold : bodyFonts.regular, color: ink,
-            });
+            pdf.text(cell(r, c).slice(0, Math.floor(colWidths[c] / 5)), cx + 4, y + 3, { size: 9, font: font(r), color: ink });
+            cx += colWidths[c];
           }
           y += rowH;
         }

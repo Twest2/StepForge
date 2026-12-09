@@ -1785,6 +1785,28 @@ fieldset legend {
   resize: none;
 }
 .global-placeholder-rows textarea { display: block; }
+/* Preview: a small toggle in the content box's corner; the preview takes the box's place at the same size. */
+.placeholder-markdown-content { position: relative; }
+.global-placeholder-rows .global-placeholder-value,
+.placeholder-markdown-content .description-preview { padding-right: 78px; }
+.global-placeholder-rows textarea[hidden], .placeholder-markdown-content .description-preview[hidden] { display: none; }
+.placeholder-markdown-content .description-preview {
+  box-sizing: border-box; min-height: 0; max-height: none; padding-top: 7px; padding-bottom: 7px; padding-left: 10px;
+  border-radius: 10px; resize: vertical;
+}
+.placeholder-markdown-content .description-preview.plain { white-space: pre-wrap; }
+body.platform-linux .placeholder-markdown-content .description-preview { padding-top: 6px; padding-bottom: 6px; padding-left: 9px; }
+.placeholder-markdown-content .description-preview > :first-child { margin-top: 0; }
+.placeholder-markdown-content .description-preview > :last-child { margin-bottom: 0; }
+.placeholder-preview-toggle {
+  position: absolute; top: 6px; right: 6px; height: 24px; padding: 0 10px; border-radius: 999px;
+  font-size: 12px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border);
+}
+.placeholder-preview-toggle:hover { color: var(--text); }
+.placeholder-preview-toggle.active {
+  color: var(--accent); border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel-solid));
+}
 
 /* Nested confirmations preserve the Settings form underneath. */
 .modal[hidden] { display: none; }

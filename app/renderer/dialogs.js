@@ -1077,21 +1077,46 @@ function showSettingsDialog({
       el('span', {}, t('Placeholder name')), el('span', {}, t('Content')));
     const placeholderRows = el('div', { className: 'placeholder-rows global-placeholder-rows' }, placeholderHeader);
     const rows = [];
+    const removedRows = []; // Ctrl+Z puts these back, newest first.
     const addPlaceholderRow = (key = '', value = '') => {
       const keyInput = el('textarea.global-placeholder-name', { rows: 4, 'aria-label': t('Placeholder name'), placeholder: '[[placeholder-name]]' }, key);
       keyInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
       keyInput.addEventListener('input', () => { keyInput.value = keyInput.value.replace(/[\r\n]/g, ''); });
       const valueInput = el('textarea.global-placeholder-value', { rows: 4, 'aria-label': t('Placeholder content'), placeholder: t('Markdown or regular text') }, typeof value === 'object' ? value.text || '' : value);
-      const valueCell = el('div.placeholder-markdown-content', {}, valueInput);
+      const preview = el('div.rich-editor.description-preview', { hidden: true, 'aria-label': t('Preview') });
+      const previewBtn = el('button.placeholder-preview-toggle', {
+        type: 'button',
+        'aria-pressed': 'false',
+        onClick: () => {
+          const show = preview.hidden;
+          if (show) {
+            preview.style.height = `${valueInput.offsetHeight}px`;
+            // Same rule as savePlaceholders: an unchanged legacy value is plain text, the rest is Markdown.
+            const plain = typeof row.placeholderValue === 'string' && row.placeholderValue && valueInput.value === row.placeholderOriginalText;
+            preview.classList.toggle('plain', Boolean(plain));
+            if (plain) preview.textContent = valueInput.value;
+            else preview.innerHTML = window.StepForgeSanitize.sanitizeHtml(window.StepForgeMarkdown.render(valueInput.value));
+          }
+          preview.hidden = !show;
+          valueInput.hidden = show;
+          previewBtn.classList.toggle('active', show);
+          previewBtn.setAttribute('aria-pressed', String(show));
+        },
+      }, t('Preview'));
+      const valueCell = el('div.placeholder-markdown-content', {}, valueInput, preview, previewBtn);
 
       const removeBtn = el('button.icon', {
         type: 'button',
         title: t('Remove placeholder'),
         onClick: () => {
+          const index = rows.indexOf(row);
+          removedRows.push({ row, index });
           row.remove();
-          rows.splice(rows.indexOf(row), 1);
+          rows.splice(index, 1);
           placeholderHeader.classList.toggle('hidden', rows.length === 0);
           savePlaceholders();
+          // Keep focus in the dialog, so the next key (Ctrl+Z among them) still reaches it.
+          (rows[index]?.querySelector('button.icon') || addPlaceholderBtn).focus();
         },
       }, '−');
       const row = el('div.placeholder-row', {},
@@ -1110,6 +1135,21 @@ function showSettingsDialog({
       return row;
     };
     Object.entries(placeholders || {}).forEach(([k, v]) => addPlaceholderRow(k, v));
+    // Ctrl+Z on the Placeholders page restores the last removed placeholder. Text boxes keep their own undo.
+    const undoRemovedPlaceholder = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'z') return;
+      const target = event.target;
+      if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
+      if (!placeholderRows.offsetParent || !removedRows.length) return;
+      event.preventDefault();
+      const { row, index } = removedRows.pop();
+      const at = Math.min(index, rows.length);
+      placeholderRows.insertBefore(row, rows[at] || null);
+      rows.splice(at, 0, row);
+      placeholderHeader.classList.remove('hidden');
+      savePlaceholders();
+    };
+    document.addEventListener('keydown', undoRemovedPlaceholder);
 
     const addPlaceholderBtn = el('button', {
       type: 'button',
@@ -1275,7 +1315,11 @@ function showSettingsDialog({
     const navMedia = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 720px)') : null;
     const syncNavOrientation = () => nav.setAttribute('aria-orientation', navMedia?.matches ? 'horizontal' : 'vertical');
     syncNavOrientation(); navMedia?.addEventListener?.('change', syncNavOrientation);
-    const disposeSettings = () => { navMedia?.removeEventListener?.('change', syncNavOrientation); accountsPanel.dispose(); };
+    const disposeSettings = () => {
+      navMedia?.removeEventListener?.('change', syncNavOrientation);
+      document.removeEventListener('keydown', undoRemovedPlaceholder);
+      accountsPanel.dispose();
+    };
     const content = el('div.settings-content');
     for (const item of sections) {
       const button = el('button.settings-nav-item', { type: 'button', role: 'tab', id: `settings-tab-${settingsId}-${item.id}`, 'aria-controls': `settings-pane-${settingsId}-${item.id}`, onClick: () => {

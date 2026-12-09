@@ -85,6 +85,9 @@ Define a placeholder in **Settings → Placeholders**, for example `Product` →
 cell. Exports and publishing replace it. Code blocks are left as written. For
 values that only apply to one guide, use **More → Guide placeholders**.
 
+In Settings, **Preview** on a placeholder shows its content as it will appear
+in a guide. If you remove a placeholder by mistake, **Ctrl+Z** brings it back.
+
 ### Find and replace
 
 **Ctrl+H** finds and replaces across the whole guide. One **Ctrl+Z** undoes

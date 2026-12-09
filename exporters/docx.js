@@ -520,8 +520,10 @@ function exportDocx(ast, outDir, template = {}) {
   for (const line of guideMetaLines(ast)) body.push(p(run(line, { size: 20, color: '6B7280' })));
   body.push(p(run(guideSummary(ast), { size: 18, color: '888888' })));
 
-  // The contents list follows the cover on its first page, as in PDF exports.
+  // The contents list follows the cover on its first page, as in PDF
+  // exports, unless the brand gives it a page of its own.
   if (tpl.includeToc && ast.steps.length > 1) {
+    if (brand?.contents === 'own-page') body.push(pageBreak());
     body.push(p(
       run(tc('Table of contents', 'Contents'), { bold: true, size: 28 }),
       `<w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="20" w:space="8" w:color="${primary}"/></w:pBdr><w:spacing w:before="480"/>`

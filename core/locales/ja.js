@@ -1539,7 +1539,7 @@
   'This format can’t be shown here. Open it in its own app to check it.': 'この形式はここでは表示できません。対応アプリで開いて確認してください。',
   'On the cover when it fits': '収まる場合は表紙に',
   'On its own page': '専用のページに',
-  'Where the PDF’s table of contents goes. On the cover, a contents list too long for it still gets its own page.': 'PDF の目次の位置です。表紙に収まらない長い目次は、専用のページになります。',
+  'Where the table of contents goes in PDF and Word exports. On the cover, a PDF contents list too long for it still gets its own page.': 'PDF と Word の目次の位置です。表紙に収まらない長い PDF の目次は、専用のページになります。',
   'This guide': 'このガイド',
   'Linked archive saved.': 'リンクされたアーカイブを保存しました。',
   'Could not save linked archive.': 'リンクされたアーカイブを保存できませんでした。',

@@ -1539,7 +1539,7 @@
   'This format can’t be shown here. Open it in its own app to check it.': 'Этот формат нельзя показать здесь. Откройте его в своём приложении, чтобы проверить.',
   'On the cover when it fits': 'На обложке, если помещается',
   'On its own page': 'На отдельной странице',
-  'Where the PDF’s table of contents goes. On the cover, a contents list too long for it still gets its own page.': 'Где в PDF находится оглавление. Если оно не помещается на обложке, оно всё равно получает отдельную страницу.',
+  'Where the table of contents goes in PDF and Word exports. On the cover, a PDF contents list too long for it still gets its own page.': 'Где находится оглавление в экспорте PDF и Word. Если оглавление PDF не помещается на обложке, оно всё равно получает отдельную страницу.',
   'This guide': 'Это руководство',
   'Linked archive saved.': 'Связанный архив сохранён.',
   'Could not save linked archive.': 'Не удалось сохранить связанный архив.',

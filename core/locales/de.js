@@ -1539,7 +1539,7 @@
   "This format can’t be shown here. Open it in its own app to check it.": "Dieses Format kann hier nicht angezeigt werden. Öffnen Sie es in der zugehörigen App, um es zu prüfen.",
   "On the cover when it fits": "Auf dem Deckblatt, wenn es passt",
   "On its own page": "Auf eigener Seite",
-  "Where the PDF’s table of contents goes. On the cover, a contents list too long for it still gets its own page.": "Wo das Inhaltsverzeichnis des PDF steht. Auf dem Deckblatt bekommt eine zu lange Liste trotzdem eine eigene Seite.",
+  "Where the table of contents goes in PDF and Word exports. On the cover, a PDF contents list too long for it still gets its own page.": "Wo das Inhaltsverzeichnis in PDF- und Word-Exporten steht. Auf dem Deckblatt bekommt ein zu langes Inhaltsverzeichnis im PDF trotzdem eine eigene Seite.",
   "This guide": "Diese Anleitung",
   "Linked archive saved.": "Verknüpftes Archiv gespeichert.",
   "Could not save linked archive.": "Das verknüpfte Archiv konnte nicht gespeichert werden.",

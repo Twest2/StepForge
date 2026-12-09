@@ -1788,10 +1788,13 @@ fieldset legend {
 /* Preview: a small toggle in the content box's corner; the preview takes the box's place at the same size. */
 .placeholder-markdown-content { position: relative; }
 .global-placeholder-rows .global-placeholder-value,
-.placeholder-markdown-content .description-preview { padding-right: 78px; }
+.placeholder-markdown-content .description-preview { padding-right: 78px; min-height: calc(4lh + 16px); }
+/* The starting size (4 lines, padding and border) is the smallest a content box can be dragged to. */
+body.platform-linux .global-placeholder-rows .global-placeholder-value,
+body.platform-linux .placeholder-markdown-content .description-preview { min-height: calc(4lh + 14px); }
 .global-placeholder-rows textarea[hidden], .placeholder-markdown-content .description-preview[hidden] { display: none; }
 .placeholder-markdown-content .description-preview {
-  box-sizing: border-box; min-height: 0; max-height: none; padding-top: 7px; padding-bottom: 7px; padding-left: 10px;
+  box-sizing: border-box; max-height: none; padding-top: 7px; padding-bottom: 7px; padding-left: 10px;
   border-radius: 10px; resize: vertical;
 }
 .placeholder-markdown-content .description-preview.plain { white-space: pre-wrap; }

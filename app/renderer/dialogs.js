@@ -2279,29 +2279,18 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
         ? [{ value: String(reviewDays), label: t('After {interval}', { interval: intervalText(reviewDays) }) }] : []),
       { value: '0', label: t('Never') },
     ]);
-    const reviewHint = el('div.muted', { style: { marginTop: '-4px', marginBottom: '12px' } });
     // The date input shows the system's format (e.g. 11/20/2026); repeat the date the way the rest of the app writes it.
     const verifiedShown = el('span.muted');
     const readReviewDays = () => (reviewSelect.value === '' ? null : Number(reviewSelect.value));
-    // Saving restarts the clock, so the preview counts from now.
-    const updateReviewHint = () => {
+    const showVerifiedDate = () => {
       verifiedShown.textContent = verifiedInput.value ? formatGuideDate(`${verifiedInput.value}T00:00`) : '';
-      const status = review.reviewStatus({
-        updatedAt: new Date().toISOString(),
-        metadata: { lastVerified: verifiedInput.value, reviewAfterDays: readReviewDays() },
-      }, defaultDays);
-      reviewHint.textContent = status
-        ? t('After you save, “May need review” shows in the library on {date} unless the guide is saved or verified again first.',
-          { date: formatGuideDate(status.due) })
-        : t('This guide is never flagged for review.');
     };
     const todayBtn = el('button', {
       type: 'button',
-      onClick: () => { verifiedInput.value = review.toDateOnly(Date.now()); updateReviewHint(); },
+      onClick: () => { verifiedInput.value = review.toDateOnly(Date.now()); showVerifiedDate(); },
     }, t('Today'));
-    verifiedInput.addEventListener('input', updateReviewHint);
-    reviewSelect.addEventListener('change', updateReviewHint);
-    updateReviewHint();
+    verifiedInput.addEventListener('input', showVerifiedDate);
+    showVerifiedDate();
     const authorInput = makeInput(values.author || '', 'text', { placeholder: t('e.g. Jane Doe') });
     const coAuthorsInput = makeInput(values.coAuthors || '', 'text', { placeholder: t('e.g. Alex Lee, Sam Patel') });
     const organizationInput = makeInput(values.organization || '', 'text', { placeholder: t('e.g. Acme Corp') });
@@ -2352,8 +2341,6 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
         labeledRow(t('Co-authors'), coAuthorsInput),
         labeledRow(t('Organization'), organizationInput),
         labeledRow(t('Estimated time'), el('div.row', {}, estimateInput, el('span', {}, t('min')))),
-        el('div.muted', { style: { marginTop: '-4px', marginBottom: '12px' } },
-          t('Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.')),
         el('div.form-row.stacked.guide-description', {},
           el('label', { htmlFor: descriptionId }, t('Description')),
           el('div.muted.guide-description-help', { id: descriptionHelpId },
@@ -2365,7 +2352,6 @@ function showGuideInfoDialog({ values = {}, reviewDefaultDays, cloudConnected = 
         labeledRow(t('Software version'), versionInput),
         labeledRow(t('Last verified'), el('div.row', {}, verifiedInput, todayBtn, verifiedShown)),
         labeledRow(t('Review again'), reviewSelect),
-        reviewHint,
         el('section.guide-info-cloud', { hidden: !cloudConnected, 'aria-label': t('Cloud sync') },
           el('h3', {}, t('Cloud sync')),
           el('label.cloud-enable', {}, shareInput, ' ', t('Include this guide in cloud sync')),

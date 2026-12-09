@@ -31,6 +31,7 @@ function paginationFixture(t, specs, { sideBySide = false } = {}) {
         title: note.title || '', order: i + 1,
         descriptionHtml: `<p>${escapeXml(note.text || '')}</p>`,
       })),
+      tableBlocks: spec.table ? [{ id: 'table-0', rows: spec.table }] : [],
     };
     let png = null;
     let size = null;

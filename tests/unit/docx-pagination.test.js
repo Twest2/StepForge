@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { exportDocx } = require('../../exporters/docx');
+const { exportPdf } = require('../../exporters/pdf');
+const { extractText } = require('./pdf-read');
 const { renderStepImage } = require('../../core/renderast');
 const { encodePng } = require('../../core/png');
 const { unzipSync } = require('../../core/zip');
@@ -163,4 +165,32 @@ test('DOCX pagination: Normal has no global keeps and Heading styles retain thei
   assert.doesNotMatch(normal, /<w:keep(?:Next|Lines)/);
   assert.equal((styles.match(/<w:keepNext\/>/g) || []).length, 3);
   assert.equal((styles.match(/<w:keepLines\/>/g) || []).length, 3);
+});
+
+test('Landscape fixture: Word and PDF pages turn sideways and steps still keep together', t => {
+  const r = exported(t, fixtures.landscape, { orientation: 'landscape' });
+  const size = r.xml.match(/<w:pgSz w:w="(\d+)" w:h="(\d+)" w:orient="landscape"\/>/);
+  assert.ok(size && Number(size[1]) > Number(size[2]), 'Word page is landscape');
+  assert.equal(r.paragraphs.length, 6);
+  r.paragraphs.forEach((xml, i) => assert.equal(kept(xml), i % 3 !== 2));
+  const pdf = fs.readFileSync(exportPdf(r.ast, path.join(r.root, 'pdf'), { orientation: 'landscape' }).file).toString('latin1');
+  const boxes = [...pdf.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)];
+  assert.ok(boxes.length && boxes.every(([, w, h]) => Number(w) > Number(h)), 'every PDF page is landscape');
+});
+
+test('Table fixture: Word and PDF table blocks are banded, fit their text, and format their Markdown', t => {
+  const r = exported(t, fixtures.table);
+  const table = r.xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/)[0];
+  const fills = [...table.matchAll(/<w:tr>[\s\S]*?w:fill="([0-9A-F]{6})"/g)].map((m) => m[1]);
+  assert.deepEqual(fills, ['A5A5A5', 'FFFFFF', 'D8D8D8', 'FFFFFF']);
+  const [, pageW] = r.xml.match(/<w:pgSz w:w="(\d+)"/);
+  const [, right, left] = r.xml.match(/<w:pgMar[^>]*w:right="(\d+)"[^>]*w:left="(\d+)"/);
+  const tableW = Number(table.match(/<w:tblW w:w="(\d+)" w:type="dxa"\/>/)[1]);
+  assert.ok(tableW < (Number(pageW) - Number(left) - Number(right)) / 2, 'a short table is narrower than half the text width');
+  assert.match(table, /<w:hyperlink r:id="[^"]+">(?:(?!<\/w:hyperlink>).)*Admin guide/);
+  assert.match(table, /<w:b\/>(?:(?!<\/w:r>).)*Strict/);
+  assert.doesNotMatch(table, /\*\*|\]\(/, 'no Markdown left in the cells');
+  const pdf = extractText(fs.readFileSync(exportPdf(r.ast, path.join(r.root, 'pdf')).file));
+  assert.match(pdf, /Admin guide/);
+  assert.doesNotMatch(pdf, /\*\*Strict|\[Admin guide\]/);
 });

@@ -30,5 +30,17 @@
       ]
     },
     { "title": "Continue setup", "instructions": "Proceed to the next action.", "screenshot": [240, 120] }
+  ],
+  "landscape": [
+    { "title": "Open the wide dashboard", "instructions": "Choose the report to show.", "screenshot": [480, 120] },
+    { "title": "Export the report", "instructions": "Save the report as a file.", "screenshot": [480, 120] }
+  ],
+  "table": [
+    { "title": "Review the backup settings", "instructions": "Check each value before saving.", "table": [
+      ["Setting", "Value"],
+      ["Guide", "[Admin guide](https://example.com/admin)"],
+      ["Mode", "**Strict**"],
+      ["Schedule", "Nightly"]
+    ] }
   ]
 }

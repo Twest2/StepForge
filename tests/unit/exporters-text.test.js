@@ -247,7 +247,7 @@ test('Wiki.js export: wiki callouts, no raw HTML decoration, images exist', (t) 
   const lines = md.split('\n');
   // Wiki.js shows the page title itself, so the body starts with the summary.
   assert.ok(!lines.some((l) => l.startsWith('# ')));
-  assert.equal(lines[0], '*3 steps · generated ' + ast.generatedAt.slice(0, 10) + '*');
+  assert.equal(lines[0], '*3 steps · created on ' + ast.generatedAt.slice(0, 10) + '*');
   // Wiki.js shows its own page TOC; no inline one or HTML anchors by default.
   assert.ok(!lines.includes('## Contents'));
   assert.ok(!md.includes('<div') && !md.includes('<a id='), 'no raw HTML');

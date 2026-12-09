@@ -141,6 +141,16 @@ test('PDF export: every page size in the Export dialog sizes every page', (t) =>
   }
 });
 
+test('PDF export: landscape turns every page on its side', (t) => {
+  const { ast, root } = fixtureAst(t, 'pdflandscape');
+  const { OPTION_INFO } = require('../../exporters/pdf');
+  assert.deepEqual(OPTION_INFO.orientation.choices.map((choice) => choice.value), ['portrait', 'landscape']);
+  const { file, pageCount } = exportPdf(ast, root, { pageSize: 'letter', orientation: 'landscape' });
+  const boxes = fs.readFileSync(file).toString('latin1').match(/\/MediaBox \[[^\]]*\]/g);
+  assert.equal(boxes.length, pageCount);
+  assert.ok(boxes.every((box) => box === '/MediaBox [0 0 792 612]'));
+});
+
 /** Parse the trailer's /Info reference and return that object's dictionary text. */
 function pdfInfoDict(buf) {
   const text = buf.toString('latin1');

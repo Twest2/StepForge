@@ -21,7 +21,7 @@ anyway.
 
 | Format | Best for |
 | --- | --- |
-| **PDF** | Emailing or printing. Page sizes A3, A4, A5, US Letter, US Legal and Tabloid. |
+| **PDF** | Emailing or printing. Page sizes A3, A4, A5, US Letter, US Legal and Tabloid, portrait or landscape. |
 | **DOCX** | Editing further in Word or Google Docs |
 | **PPTX** | Training sessions. One slide per step. |
 | **Markdown** | Git repos, READMEs and docs sites |

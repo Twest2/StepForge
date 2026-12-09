@@ -265,6 +265,7 @@ const PAGE_SIZES = {
 
 const DEFAULT_TEMPLATE = {
   pageSize: 'a4',
+  orientation: 'portrait',
   margin: 48,
   includeCover: true,
   includeToc: true,
@@ -282,6 +283,10 @@ const OPTION_INFO = {
     { value: 'letter', label: 'US Letter (8.5 × 11 in)' },
     { value: 'legal', label: 'US Legal (8.5 × 14 in)' },
     { value: 'tabloid', label: 'Tabloid (11 × 17 in)' },
+  ] },
+  orientation: { label: 'Orientation', group: 'Page layout', choices: [
+    { value: 'portrait', label: 'Portrait' },
+    { value: 'landscape', label: 'Landscape' },
   ] },
   margin: { label: 'Page margins', group: 'Page layout', unit: 'pt', min: 0, step: 'any', hint: 'Applied on every side. 72 points = 1 inch.' },
   includeCover: { label: 'Add a cover page', group: 'Contents' },
@@ -317,7 +322,8 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
   const headFonts = FONT_FAMILIES[brand ? fontKind(brand.fonts.heading.name) : 'sans'];
   const ink = brand ? hexToRgb(brand.colors.text) : [0, 0, 0];
   const linkColor = brand ? hexToRgb(brand.colors.accent) : tpl.accentColor;
-  const size = PAGE_SIZES[tpl.pageSize] || PAGE_SIZES.a4;
+  const paper = PAGE_SIZES[tpl.pageSize] || PAGE_SIZES.a4;
+  const size = tpl.orientation === 'landscape' ? { width: paper.height, height: paper.width } : paper;
   const pdf = new PdfBuilder({
     pageWidth: size.width,
     pageHeight: size.height,

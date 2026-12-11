@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { slugify, fileNameSlug, escapeXml } = require('../core/util');
+const { slugify, fileNameSlug, escapeXml, escapeHtml } = require('../core/util');
 const { encodePng } = require('../core/png');
 const { renderStepImage, renderFlowchartImage, flowchartAltText } = require('../core/renderast');
 const { flowchartImageKey } = require('../core/image-format');
@@ -218,7 +218,36 @@ function calloutLabel(tb, ast) {
   return tb.title ? t('{label}: {title}', { label, title: tb.title }) : label;
 }
 
+/**
+ * Column widths for a table that fits its content: each column as wide as
+ * `natural` asks, or, when they add up to more than `available`, the columns
+ * narrower than an equal share keep their width and the wider ones share the
+ * rest in proportion (their text then wraps).
+ */
+function fitColumns(natural, available) {
+  const total = natural.reduce((a, b) => a + b, 0);
+  if (total <= available) return natural;
+  const share = available / natural.length;
+  const narrow = natural.filter((w) => w <= share).reduce((a, b) => a + b, 0);
+  const wide = total - narrow;
+  return natural.map((w) => (w <= share ? w : (w / wide) * (available - narrow)));
+}
+
+/**
+ * A table block as the HTML table a Markdown description makes: its first
+ * row the header, each cell its Markdown as sanitized HTML (core/renderast.js).
+ */
+function tableBlockHtml(block) {
+  const cells = block.cellsHtml || (block.rows || []).map((row) => row.map((cell) => escapeHtml(cell)));
+  const width = Math.max(...cells.map((row) => row.length));
+  const row = (r, tag) => `<tr>${Array.from({ length: width }, (_, i) => `<${tag}>${r[i] ?? ''}</${tag}>`).join('')}</tr>`;
+  const [head, ...body] = cells;
+  return `<table><thead>${row(head, 'th')}</thead><tbody>${body.map((r) => row(r, 'td')).join('')}</tbody></table>`;
+}
+
 module.exports = {
+  fitColumns,
+  tableBlockHtml,
   guideSlug,
   flowchartImageKey,
   flowchartAlt,

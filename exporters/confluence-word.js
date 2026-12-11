@@ -4,7 +4,7 @@ const { zipSync } = require('../core/zip');
 const { escapeXml } = require('../core/util');
 const { encodePng } = require('../core/png');
 const { WordRichText, runXml, paragraph } = require('./word-rich');
-const { levelLabel, stepContentGroups, codeBlockText, wordCodeRuns, wordCodeShading, flowchartImageKey, flowchartAlt, chartLinksHtml } = require('./common');
+const { tableBlockHtml, levelLabel, stepContentGroups, codeBlockText, wordCodeRuns, wordCodeShading, flowchartImageKey, flowchartAlt, chartLinksHtml } = require('./common');
 const { highlightCode } = require('../core/code-highlight');
 const { guideMetaLines, stepCount } = require('./document-layout');
 const { exportText } = require('../core/export-text');
@@ -42,7 +42,7 @@ class WordDocument {
     this.media = [];
     // Descriptions and callouts: real lists, links, quotes (exporters/word-rich.js).
     this.rich = new WordRichText({
-      ast, rel: (...args) => this.rel(...args), anchorFor: (step) => this.anchorFor(step), table: (rows) => this.table(rows),
+      ast, rel: (...args) => this.rel(...args), anchorFor: (step) => this.anchorFor(step), table: (rows, cells) => this.table(rows, cells),
     });
     this.nextRel = 3; // rId1 styles, rId2 numbering
     this.nextBookmark = 1;
@@ -74,14 +74,15 @@ class WordDocument {
       + paragraph('');
   }
 
-  table(rows) {
+  /** `cells`, when given, is each cell's formatted runs; otherwise cells are plain text. */
+  table(rows, cells = null) {
     const cols = Math.max(...rows.map((r) => r.length));
     const colW = Math.floor(9360 / cols);
     const borders = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']
       .map((s) => `<w:${s} w:val="single" w:sz="4" w:color="C1C7D0"/>`).join('');
     const body = rows.map((row, r) => `<w:tr>${Array.from({ length: cols }, (_, c) => (
       `<w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/>${r === 0 ? '<w:shd w:val="clear" w:color="auto" w:fill="F4F5F7"/>' : ''}</w:tcPr>`
-      + `${paragraph(runXml(row[c] ?? '', { bold: r === 0 }))}</w:tc>`
+      + `${paragraph(cells ? cells[r]?.[c] ?? '' : runXml(row[c] ?? '', { bold: r === 0 }))}</w:tc>`
     )).join('')}</w:tr>`).join('');
     return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${borders}</w:tblBorders></w:tblPr>`
       + `<w:tblGrid>${`<w:gridCol w:w="${colW}"/>`.repeat(cols)}</w:tblGrid>${body}</w:tbl>${paragraph('')}`;
@@ -148,7 +149,7 @@ class WordDocument {
         parts.push(hl
           ? paragraph(wordCodeRuns(hl), `<w:pStyle w:val="Code"/>${wordCodeShading(hl)}`)
           : paragraph(runXml(codeBlockText(block), { code: true }), '<w:pStyle w:val="Code"/>'));
-      } else if (block.kind === 'table' && block.rows && block.rows.length) parts.push(this.table(block.rows));
+      } else if (block.kind === 'table' && block.rows && block.rows.length) parts.push(this.richText(tableBlockHtml(block)));
     }
     return parts.join('');
   }

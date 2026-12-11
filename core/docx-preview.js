@@ -401,6 +401,8 @@ a { color: inherit; text-decoration: none; }
 .tabs > .leader { flex: 1; }
 .tab { display: inline-block; width: 36pt; }
 table { border-collapse: collapse; table-layout: fixed; }
+/* A word too long for its cell (a URL, a path) wraps inside it, as Word does. */
+td, th { overflow-wrap: anywhere; }
 #flow { display: none; }
 </style></head><body>
 <div id="flow">${content}</div>

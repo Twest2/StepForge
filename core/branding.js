@@ -29,7 +29,7 @@ const { isThemeId, brandThemes, brandTheme } = require('./brand-themes');
  */
 
 const COVER_STYLES = ['standard', 'band', 'centered'];
-// Where the PDF's contents list goes: under the cover's title when it fits there, or on a page of its own.
+// Where the PDF and Word contents list goes: under the cover's title (when it fits, in a PDF), or on a page of its own.
 const CONTENTS_PLACEMENTS = ['cover', 'own-page'];
 const WATERMARK_POSITIONS = ['bottom-right', 'bottom-left', 'top-right', 'top-left'];
 const COLOR_SCHEMES = ['light', 'auto'];

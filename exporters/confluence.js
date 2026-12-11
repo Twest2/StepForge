@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { slugify, escapeXml, htmlToText, NAMED_ENTITIES } = require('../core/util');
 const { encodePng } = require('../core/png');
-const { guideSlug, renderAllImages, stepContentGroups, codeBlockText, flowchartImageKey, flowchartAlt, chartLinksHtml } = require('./common');
+const { tableBlockHtml, guideSlug, renderAllImages, stepContentGroups, codeBlockText, flowchartImageKey, flowchartAlt, chartLinksHtml } = require('./common');
 const { anchorFor, guideMetaLines, stepCount } = require('./document-layout');
 const { exportText } = require('../core/export-text');
 const { buildConfluenceWord } = require('./confluence-word');
@@ -137,14 +137,6 @@ function panel(tb, ast) {
   return macro(PANEL_FOR_LEVEL[tb.level] || 'info', params, `<ac:rich-text-body>${body}</ac:rich-text-body>`);
 }
 
-function table(rows) {
-  const width = Math.max(...rows.map((row) => row.length));
-  return `<table><tbody>${rows.map((row, r) => `<tr>${Array.from({ length: width }, (_, i) => {
-    const cell = escapeXml(row[i] ?? '');
-    return r === 0 ? `<th><p>${cell}</p></th>` : `<td><p>${cell}</p></td>`;
-  }).join('')}</tr>`).join('')}</tbody></table>`;
-}
-
 function renderStep(step, ast, attachmentNames, tpl) {
   const groups = stepContentGroups(step);
   const chart = () => {
@@ -182,7 +174,8 @@ function renderStep(step, ast, attachmentNames, tpl) {
       const params = language ? { language } : {};
       out.push(macro('code', params, `<ac:plain-text-body>${cdata(codeBlockText(block))}</ac:plain-text-body>`));
     } else if (block.kind === 'table' && block.rows && block.rows.length) {
-      out.push(table(block.rows));
+      // Formatted like a description's table: its cells' Markdown as links, bold, ….
+      out.push(toStorage(tableBlockHtml(block), ast));
     }
   }
   return out.join('\n');

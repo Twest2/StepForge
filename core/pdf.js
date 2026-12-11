@@ -71,6 +71,7 @@ const BOLD_FONTS = new Set(['F2', 'F5', 'F6', 'F8', 'F10', 'F12']);
 
 // Line breaks for Chinese, Japanese and Korean (core/text-wrap.js, shared with annotations).
 const { breakChunks, isWide } = require('./text-wrap');
+const { standardTextWidth } = require('./pdf-metrics');
 
 function toLatin1(text) {
   let out = '';
@@ -184,6 +185,10 @@ class PdfBuilder {
   }
 
   textWidth(text, size, font = 'F1') {
+    // The built-in fonts' real glyph widths where known, so wrapping and table
+    // columns match what the viewer draws; an estimate only for other text.
+    const exact = standardTextWidth(text, size, font);
+    if (exact != null) return exact;
     if (!this.needsFallback(text)) return String(text).length * size * (FONT_WIDTH_FACTOR[font] || 0.51);
     let width = 0;
     for (const run of this.segments(text, font)) {
@@ -231,7 +236,7 @@ class PdfBuilder {
       if (!words.length) { lines.push(''); continue; }
       let line = '';
       for (const word of words) {
-        breakChunks(word).forEach((chunk, i) => {
+        breakChunks(word).flatMap((chunk) => this.breakToWidth(chunk, size, maxWidth, font)).forEach((chunk, i) => {
           const candidate = line ? `${line}${i ? '' : ' '}${chunk}` : chunk;
           if (this.textWidth(candidate, size, font) <= maxWidth || !line) line = candidate;
           else { lines.push(line); line = chunk; }
@@ -240,6 +245,19 @@ class PdfBuilder {
       lines.push(line);
     }
     return lines;
+  }
+
+  /** `word` in pieces no wider than `maxWidth`: a word too long for a line (a URL, a path) wraps mid-word. */
+  breakToWidth(word, size, maxWidth, font = 'F1') {
+    const width = (text) => this.textWidth(text, size, font);
+    if (width(word) <= maxWidth) return [word];
+    const pieces = [];
+    let piece = '';
+    for (const ch of word) {
+      if (piece && width(piece + ch) > maxWidth) { pieces.push(piece); piece = ch; } else piece += ch;
+    }
+    if (piece) pieces.push(piece);
+    return pieces;
   }
 
   text(str, x, yTop, { size = 11, font = 'F1', color = [0, 0, 0] } = {}) {

@@ -65,12 +65,16 @@ screenshot.
 In a table, type one row per line with `|` between cells. To put a pipe
 inside a cell, type `\|`.
 
+Table cells take Markdown, the same as a description: `**bold**`, `*italic*`,
+`` `code` ``, `~~strikethrough~~` and `[text](https://…)` links. To show a
+Markdown character such as `*` as is, type `\` before it.
+
 ### Guide information
 
 **More → Guide information** sets the author, a version such as `1.1`, and a
 short description shown at the top of exports. The description takes the
-same Markdown as step descriptions. GIF and PowerPoint leave it off the title
-card.
+same Markdown as step descriptions, and **Preview** shows how it will look.
+GIF and PowerPoint leave it off the title card.
 
 **Estimated time** is filled in from how long you spent recording the guide
 (paused time doesn't count), rounded up to the next 5 minutes: 12 minutes of
@@ -84,6 +88,9 @@ Define a placeholder in **Settings → Placeholders**, for example `Product` →
 `Admin Portal`, then type `[[Product]]` in any title, description or table
 cell. Exports and publishing replace it. Code blocks are left as written. For
 values that only apply to one guide, use **More → Guide placeholders**.
+
+In Settings, **Preview** on a placeholder shows its content as it will appear
+in a guide. If you remove a placeholder by mistake, **Ctrl+Z** brings it back.
 
 ### Find and replace
 

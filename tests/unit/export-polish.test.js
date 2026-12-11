@@ -159,7 +159,7 @@ test('PDF keeps a short callout after a screenshot on the screenshot’s page', 
   }
 });
 
-test('Word code blocks are padded and tables span the text width with a shaded header', (t) => {
+test('Word code blocks are padded and tables fit their text with a shaded header', (t) => {
   const root = tmp(t, 'docx-polish');
   const store = new GuideStore(path.join(root, 'data'));
   const guide = store.createGuide({ title: 'Code' });
@@ -174,8 +174,13 @@ test('Word code blocks are padded and tables span the text width with a shaded h
   const code = doc.match(/<w:p><w:pPr>((?:(?!<\/w:pPr>)[^])*)<\/w:pPr>(?:(?!<\/w:p>)[^])*adminctl/)[1];
   assert.match(code, /<w:pBdr><w:top w:val="single" w:sz="4" w:space="6" w:color="([0-9A-F]{6})"\/>[^]*<\/w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="\1"\/>/, 'borders in the fill color pad the box');
   assert.match(code, /<w:ind w:left="140" w:right="140"\/>/);
-  assert.match(doc, /<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"\/>/, 'full width');
-  assert.match(doc, /<w:tcW w:w="2500" w:type="pct"\/><w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"\/><\/w:tcPr>[^]*?Field/, 'shaded header row');
+  // Two short columns: far narrower than the 9638-twip text width, and the cells add up to the table.
+  const tableW = Number(doc.match(/<w:tbl><w:tblPr><w:tblW w:w="(\d+)" w:type="dxa"\/>/)[1]);
+  const cellWs = [...doc.match(/<w:tr>[^]*?<\/w:tr>/)[0].matchAll(/<w:tcW w:w="(\d+)" w:type="dxa"\/>/g)].map((m) => Number(m[1]));
+  assert.ok(tableW < 9638 / 2, `fits its text: ${tableW}`);
+  assert.equal(cellWs.reduce((a, b) => a + b, 0), tableW);
+  assert.match(doc, /<w:tblLayout w:type="fixed"\/>/, 'Word keeps the widths and wraps long text in its cell');
+  assert.match(doc, /<w:tcW w:w="\d+" w:type="dxa"\/><w:shd w:val="clear" w:color="auto" w:fill="A5A5A5"\/><\/w:tcPr>[^]*?Field/, 'shaded header row');
 });
 
 test('HTML: callouts after a step title sit in the step body, and step heads align to the top', (t) => {

@@ -18,7 +18,9 @@ const { exportPptx } = require('../../exporters/pptx');
 const { TemplateManager } = require('../../core/templates');
 const { runExport, EXPORTERS } = require('../../exporters');
 const { unzipSync } = require('../../core/zip');
+const { pdfObjects, extractText } = require('./pdf-read');
 const { decodePng, encodePng } = require('../../core/png');
+const { standardTextWidth } = require('../../core/pdf-metrics');
 const raster = require('../../core/raster');
 const { decodeGif } = require('./gifdecode');
 const { buildFixtureGuide } = require('./fixture-guide');
@@ -139,6 +141,68 @@ test('PDF export: every page size in the Export dialog sizes every page', (t) =>
     assert.equal(boxes.length, pageCount, name);
     assert.ok(boxes.every((box) => box === `/MediaBox [0 0 ${size.width} ${size.height}]`), name);
   }
+});
+
+test('PDF export: landscape turns every page on its side', (t) => {
+  const { ast, root } = fixtureAst(t, 'pdflandscape');
+  const { OPTION_INFO } = require('../../exporters/pdf');
+  assert.deepEqual(OPTION_INFO.orientation.choices.map((choice) => choice.value), ['portrait', 'landscape']);
+  const { file, pageCount } = exportPdf(ast, root, { pageSize: 'letter', orientation: 'landscape' });
+  const boxes = fs.readFileSync(file).toString('latin1').match(/\/MediaBox \[[^\]]*\]/g);
+  assert.equal(boxes.length, pageCount);
+  assert.ok(boxes.every((box) => box === '/MediaBox [0 0 792 612]'));
+});
+
+test('DOCX export: landscape turns the page and widens the contents tab', (t) => {
+  const { ast, root } = fixtureAst(t, 'docxlandscape');
+  const read = (options) => {
+    const { file } = exportDocx(ast, path.join(root, options.orientation), options);
+    const entries = new Map(unzipSync(fs.readFileSync(file)).map((e) => [e.name, e.data.toString('utf8')]));
+    return { doc: entries.get('word/document.xml'), styles: entries.get('word/styles.xml') };
+  };
+  const portrait = read({ orientation: 'portrait' });
+  assert.match(portrait.doc, /<w:pgSz w:w="11906" w:h="16838"\/>/);
+  assert.match(portrait.styles, /w:pos="9638"/);
+  const landscape = read({ orientation: 'landscape' });
+  assertWellFormedXml(landscape.doc, 'document.xml');
+  assert.match(landscape.doc, /<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"\/>/);
+  // The contents page numbers sit at the right margin of the wider page.
+  assert.match(landscape.doc, /w:leader="dot" w:pos="14570"/);
+  assert.match(landscape.styles, /w:pos="14570"/);
+});
+
+test('DOCX export: a description table gets real column widths', (t) => {
+  const { ast, root } = fixtureAst(t, 'docxdesctable');
+  ast.steps[0].descriptionHtml = '<table><tr><th>Field</th><th>Value</th></tr><tr><td>Name</td><td>Ada</td></tr></table>';
+  for (const orientation of ['portrait', 'landscape']) {
+    const { file } = exportDocx(ast, path.join(root, orientation), { orientation });
+    const doc = unzipSync(fs.readFileSync(file)).find((e) => e.name === 'word/document.xml').data.toString('utf8');
+    const widths = [...doc.matchAll(/<w:gridCol w:w="([^"]*)"\/>/g)].map((m) => m[1]);
+    assert.ok(widths.length >= 2, orientation);
+    assert.ok(widths.every((w) => /^\d+$/.test(w)), `${orientation}: ${widths}`);
+  }
+});
+
+test('PDF export: contents entries lead with dots to their page numbers', (t) => {
+  const { ast, root } = fixtureAst(t, 'pdftocdots');
+  const { file } = exportPdf(ast, root);
+  const cover = extractText(fs.readFileSync(file)).split('\n')[0];
+  assert.match(cover, /Contents/);
+  assert.equal((cover.match(/\.{10,}\d+/g) || []).length, ast.steps.length);
+});
+
+test('DOCX export: the table of contents shares the cover page', (t) => {
+  const { ast, root } = fixtureAst(t, 'docxtoccover');
+  const documentXml = (options) => {
+    const { file } = exportDocx(ast, path.join(root, String(options.includeToc)), options);
+    return unzipSync(fs.readFileSync(file)).find((e) => e.name === 'word/document.xml').data.toString('utf8');
+  };
+  const withToc = documentXml({ includeToc: true });
+  assert.ok(withToc.indexOf(' TOC \\o') < withToc.indexOf('<w:br w:type="page"/>'), 'contents before the first page break');
+  assert.match(withToc, /w:leader="dot"/);
+  // Without contents, the steps still start on a fresh page after the cover.
+  const withoutToc = documentXml({ includeToc: false });
+  assert.ok(withoutToc.indexOf('<w:br w:type="page"/>') < withoutToc.indexOf('<w:bookmarkStart'));
 });
 
 /** Parse the trailer's /Info reference and return that object's dictionary text. */
@@ -271,7 +335,7 @@ test('PDF pagination: short steps pack onto a page; a step that does not fit mov
   store.addStep(guide.guideId, { kind: 'empty', title: 'Step B', descriptionHtml: '<p>Short content B.</p>' });
   // Doesn't fit in what's left of page 1, but fits comfortably on its own
   // page — with enough room left for step D to pack onto that same page.
-  store.addStep(guide.guideId, { kind: 'empty', title: 'Step C', descriptionHtml: filler(95) });
+  store.addStep(guide.guideId, { kind: 'empty', title: 'Step C', descriptionHtml: filler(100) });
   store.addStep(guide.guideId, { kind: 'empty', title: 'Step D', descriptionHtml: '<p>Short content D.</p>' });
   const ast = buildRenderAst(store, guide.guideId);
   const { file, pageCount } = exportPdf(ast, path.join(root, 'out'), { includeCover: false, includeToc: false });
@@ -290,7 +354,7 @@ test('PDF pagination: a step longer than one page starts fresh and overflows; th
   store.addStep(guide.guideId, { kind: 'empty', title: 'Step A', descriptionHtml: '<p>Short content A.</p>' });
   store.addStep(guide.guideId, { kind: 'empty', title: 'Step B', descriptionHtml: '<p>Short content B.</p>' });
   // Longer than a full page: starts on its own page and overflows onto the next.
-  store.addStep(guide.guideId, { kind: 'empty', title: 'Step C', descriptionHtml: filler(120) });
+  store.addStep(guide.guideId, { kind: 'empty', title: 'Step C', descriptionHtml: filler(140) });
   store.addStep(guide.guideId, { kind: 'empty', title: 'Step D', descriptionHtml: '<p>Short content D.</p>' });
   const ast = buildRenderAst(store, guide.guideId);
   const { file, pageCount } = exportPdf(ast, path.join(root, 'out'), { includeCover: false, includeToc: false });
@@ -685,4 +749,137 @@ test('a saved template changes exporter behavior through runExport', (t) => {
 
   assert.equal(Object.keys(EXPORTERS).length, 13, 'all eleven file formats, the clipboard and Notion wired');
   assert.throws(() => runExport('exe', ast, path.join(root, 'out3')));
+});
+
+/** A guide whose first step's description is a table: a header row, then `count` body rows. */
+function tableAst(t, label, count) {
+  const { ast, root } = fixtureAst(t, label);
+  const rows = Array.from({ length: count }, (_, i) => `<tr><td>Row ${i + 1}</td><td>Value ${i + 1}</td></tr>`).join('');
+  ast.steps[0].descriptionHtml = `<table><tr><th>Setting</th><th>Value</th></tr>${rows}</table>`;
+  return { ast, root };
+}
+
+test('PDF export: tables have a gray header row and white and light gray body rows', (t) => {
+  const { ast, root } = tableAst(t, 'pdftablebands', 4);
+  const { file } = exportPdf(ast, root, { includeCover: false, includeToc: false, includeImages: false });
+  const content = [...pdfObjects(fs.readFileSync(file)).values()].map((o) => o.stream?.toString('latin1') || '').join('\n');
+  const [head, white, gray] = ['0.647 0.647 0.647', '1.000 1.000 1.000', '0.847 0.847 0.847'];
+  const fills = [...content.matchAll(/([\d.]+ [\d.]+ [\d.]+) rg [-\d. ]+ re f/g)].map((m) => m[1])
+    .filter((c) => [head, white, gray].includes(c));
+  // The description's table, then the fixture's own table block (a header and two rows).
+  assert.deepEqual(fills, [head, white, gray, white, gray, head, white, gray]);
+});
+
+test('DOCX export: tables have a bold gray header row and white and light gray body rows', (t) => {
+  const { ast, root } = tableAst(t, 'docxtablebands', 4);
+  const { file } = exportDocx(ast, root);
+  const doc = unzipSync(fs.readFileSync(file)).find((e) => e.name === 'word/document.xml').data.toString('utf8');
+  const table = doc.slice(doc.indexOf('<w:tbl>'), doc.indexOf('</w:tbl>'));
+  const rows = table.split('<w:tr>').slice(1);
+  assert.deepEqual(rows.map((row) => /w:fill="(\w+)"/.exec(row)[1]), ['A5A5A5', 'FFFFFF', 'D8D8D8', 'FFFFFF', 'D8D8D8']);
+  assert.match(rows[0], /<w:b\/>/);
+  assert.doesNotMatch(rows[1], /<w:b\/>/);
+});
+
+test('PDF and Word tables fit their text, and a table too wide for the page fits the text width', (t) => {
+  const { ast, root } = fixtureAst(t, 'tablefit');
+  const long = 'A long cell that keeps going well past the width of one column so it must wrap onto more lines';
+  const tableHtml = (cell) => `<table><tr><th>Setting</th><th>Value</th></tr><tr><td>Name</td><td>${cell}</td></tr></table>`;
+  const pdfTableWidth = (cell) => {
+    ast.steps[0].descriptionHtml = tableHtml(cell);
+    const { file } = exportPdf(ast, path.join(root, `pdf-${cell.length}`), { includeCover: false, includeToc: false, includeImages: false });
+    const content = [...pdfObjects(fs.readFileSync(file)).values()].map((o) => o.stream?.toString('latin1') || '').join('\n');
+    return Number(/0\.647 0\.647 0\.647 rg [-\d.]+ [-\d.]+ ([\d.]+) [\d.]+ re f/.exec(content)[1]);
+  };
+  const usableW = 595.28 - 2 * 48; // A4 inside the default margins
+  assert.ok(pdfTableWidth('Ada') < usableW / 2, 'a short table is narrower than the page');
+  assert.ok(Math.abs(pdfTableWidth(`${long} ${long}`) - usableW) < 0.5, 'a long table fills the text width');
+  const wordTableWidth = (cell) => {
+    ast.steps[0].descriptionHtml = tableHtml(cell);
+    const { file } = exportDocx(ast, path.join(root, `docx-${cell.length}`));
+    const doc = unzipSync(fs.readFileSync(file)).find((e) => e.name === 'word/document.xml').data.toString('utf8');
+    // The table whose header says "Setting": the last table start before it.
+    return Number([...doc.slice(0, doc.indexOf('Setting')).matchAll(/<w:tblW w:w="(\d+)" w:type="dxa"\/>/g)].pop()[1]);
+  };
+  assert.ok(wordTableWidth('Ada') < 9638 / 2, 'a short Word table is narrower than the page');
+  assert.ok(wordTableWidth(`${long} ${long}`) <= 9638, 'a long Word table stays inside the text width');
+  assert.ok(wordTableWidth(`${long} ${long}`) > 9000);
+});
+
+test('PDF export: a long URL wraps inside table cells and text, and table blocks wrap instead of cutting text off', (t) => {
+  const { ast: built, root, store, guide } = fixtureAst(t, 'pdflongwords');
+  const url = `https://example.com/${'very-long-path-segment-'.repeat(8)}end`;
+  const sentence = `${'Normal words in a table block wrap. '.repeat(5)}Last words`;
+  const step = store.getStep(guide.guideId, built.steps.find((s) => (s.blocks || []).some((b) => b.kind === 'table')).stepId);
+  step.tableBlocks = step.tableBlocks.map((tb) => ({ ...tb, rows: [['Day', 'Notes'], ['Weekdays', sentence], ['Weekends', url]] }));
+  store.saveStep(guide.guideId, step);
+  const ast = buildRenderAst(store, guide.guideId);
+  ast.steps[0].descriptionHtml = `<table><tr><th>Setting</th><th>Value</th></tr><tr><td>Callback</td><td>${url}</td></tr></table><p>Link: ${url}</p>`;
+  const { file } = exportPdf(ast, root, { includeCover: false, includeToc: false, includeImages: false });
+  const buf = fs.readFileSync(file);
+  // Nothing is cut off: the URL (twice in the description, once in the block) and the sentence are all there.
+  const text = extractText(buf);
+  assert.equal(text.split(url).length - 1, 3);
+  assert.ok(text.replace(/\s/g, '').includes(sentence.replace(/\s/g, '')), 'the whole sentence, across its lines');
+  // And no line runs past the right margin (A4, 48pt margins).
+  const right = 595.28 - 48 + 1;
+  const content = [...pdfObjects(buf).values()].map((o) => o.stream?.toString('latin1') || '').join('\n');
+  for (const [op] of content.matchAll(/BT [^\n]*?ET/g)) {
+    const x = Number(/1 0 0 1 ([\d.]+) [\d.]+ Tm/.exec(op)?.[1]);
+    let font = null;
+    let size = 0;
+    let end = x;
+    for (const [, f, s, str] of op.matchAll(/\/(\w+) ([\d.]+) Tf|\(((?:\\.|[^\\)])*)\) Tj/g)) {
+      if (f) { font = f; size = Number(s); continue; }
+      end += standardTextWidth(str.replace(/\\(.)/g, '$1'), size, font) ?? 0;
+    }
+    assert.ok(end <= right, `text ends at ${end.toFixed(1)}: ${op.slice(0, 120)}`);
+  }
+});
+
+test('table block cells are Markdown in every export, like a description table', (t) => {
+  const { ast: built, root, store, guide } = fixtureAst(t, 'tablemd');
+  const step = store.getStep(guide.guideId, built.steps.find((s) => (s.blocks || []).some((b) => b.kind === 'table')).stepId);
+  step.tableBlocks = step.tableBlocks.map((tb) => ({ ...tb, rows: [['Setting', 'Value'], ['Docs', '[Admin guide](https://example.com/admin)'], ['Mode', '**Strict** & `safe`']] }));
+  store.saveStep(guide.guideId, step);
+  const ast = buildRenderAst(store, guide.guideId);
+  const out = (name) => path.join(root, name);
+
+  const pdf = extractText(fs.readFileSync(exportPdf(ast, out('pdf')).file));
+  assert.match(pdf, /Admin guide/);
+  assert.doesNotMatch(pdf, /\[Admin guide\]|\*\*Strict/, 'PDF shows the formatted text, not the Markdown');
+
+  const docx = unzipSync(fs.readFileSync(exportDocx(ast, out('docx')).file));
+  const doc = docx.find((e) => e.name === 'word/document.xml').data.toString();
+  const rels = docx.find((e) => e.name === 'word/_rels/document.xml.rels').data.toString();
+  const link = doc.match(/<w:hyperlink r:id="([^"]+)">(?:(?!<\/w:hyperlink>).)*Admin guide/);
+  assert.ok(link, 'Word table cell has a hyperlink');
+  assert.match(rels, new RegExp(`Id="${link[1]}"[^>]*Target="https://example.com/admin"`));
+  assert.match(doc, /<w:b\/>(?:(?!<\/w:r>).)*Strict/, 'Strict is bold in Word');
+  assert.doesNotMatch(doc, /\*\*Strict/);
+
+  const html = fs.readFileSync(runExport('html-simple', ast, out('html')).file, 'utf8');
+  assert.match(html, /<td><a href="https:\/\/example.com\/admin">Admin guide<\/a><\/td>/);
+  assert.match(html, /<td><strong>Strict<\/strong> &amp; <code>safe<\/code><\/td>/);
+
+  const md = fs.readFileSync(runExport('markdown', ast, out('md')).file, 'utf8');
+  assert.match(md, /\| Docs \| \[Admin guide\]\(https:\/\/example.com\/admin\) \|/, 'Markdown keeps the cell Markdown as is');
+});
+
+test('PDF export: a table cell of wide letters stays inside its column', (t) => {
+  const { ast, root } = fixtureAst(t, 'pdfwideglyphs');
+  const wide = 'W'.repeat(20);
+  ast.steps[0].descriptionHtml = `<table><tr><th>${wide}</th><th>Next</th></tr><tr><td>a</td><td>b</td></tr></table>`;
+  const { file } = exportPdf(ast, path.join(root, 'out'), { includeCover: false, includeToc: false });
+  const page = pageContents(fs.readFileSync(file))[0];
+  const shown = [...page.matchAll(/1 0 0 1 ([\d.]+) [\d.]+ Tm \/(F\d) ([\d.]+) Tf [^(]*\(([^)]*)\) Tj/g)]
+    .map(([, x, font, size, text]) => ({ font, size: Number(size), x: Number(x), text }));
+  const header = shown.filter((s) => /^W+$/.test(s.text));
+  const next = shown.find((s) => s.text === 'Next');
+  assert.ok(header.length && next, 'both header cells are drawn');
+  assert.equal(header.map((s) => s.text).join(''), wide);
+  for (const s of header) {
+    const end = s.x + standardTextWidth(s.text, s.size, s.font);
+    assert.ok(end < next.x, `"${s.text}" ends at ${end.toFixed(1)}, past the next column at ${next.x}`);
+  }
 });

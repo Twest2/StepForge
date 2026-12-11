@@ -4,11 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { PdfBuilder, FONT_FAMILIES, breakChunks, isWide } = require('../core/pdf');
 const { FallbackFonts, systemFontCandidates } = require('../core/pdf-fonts');
-const { guideSlug, renderAllImages, calloutLabel, stepContentGroups, codeBlockText, flowchartImageKey } = require('./common');
+const { fitColumns, tableBlockHtml, guideSlug, renderAllImages, calloutLabel, stepContentGroups, codeBlockText, flowchartImageKey } = require('./common');
 const { exportText } = require('../core/export-text');
 const { htmlToText } = require('../core/util');
 const { htmlToBlocks } = require('../core/htmlblocks');
-const { standardTextWidth } = require('../core/pdf-metrics');
 const { highlightCode } = require('../core/code-highlight');
 const { guideMetaLines } = require('./document-layout');
 const { withBrand, brandRaster, fitSize, fontKind, textOn, hexToRgb, coverLogo, screenshotOptions } = require('./branding');
@@ -107,7 +106,8 @@ function wrapRuns(pdf, runs, size, maxWidth, fonts) {
     for (const part of run.text.split(/(\s+)/)) {
       if (part === '') continue;
       // Chinese, Japanese and Korean may break between any two characters.
-      for (const chunk of /^\s+$/.test(part) ? [part] : breakChunks(part)) words.push({ text: chunk, font, href: run.href, strike: run.strike });
+      // A word too long for a line (a URL, a path) is broken to fit.
+      for (const chunk of /^\s+$/.test(part) ? [part] : breakChunks(part).flatMap((c) => pdf.breakToWidth(c, size, maxWidth, font))) words.push({ text: chunk, font, href: run.href, strike: run.strike });
     }
   }
   const lines = [];
@@ -131,14 +131,14 @@ function wrapRuns(pdf, runs, size, maxWidth, fonts) {
 
 /**
  * A line through each ~~struck~~ word of a wrapped line drawn at (x, yTop).
- * The viewer places the words with the font's real widths, so measure them
- * the same way where the widths are known (textWidth is only an estimate).
+ * The viewer places the words with the font's real widths, which textWidth
+ * uses where it knows them.
  */
 function strikeWords(pdf, line, x, yTop, size, color) {
   if (!line.some((word) => word.strike)) return;
   let wx = x;
   for (const word of line) {
-    const ww = standardTextWidth(word.text, size, word.font) ?? pdf.textWidth(word.text, size, word.font);
+    const ww = pdf.textWidth(word.text, size, word.font);
     if (word.strike) pdf.rect(wx, yTop + size * 0.62, ww, Math.max(0.5, size * 0.06), { fill: color });
     wx += ww;
   }
@@ -206,43 +206,54 @@ function layoutDescription(pdf, html, maxWidth, baseSize, fonts = FONT_FAMILIES.
 }
 
 const TABLE_PAD = 4;
+// Extra width for each column that fits its text, so neighboring cells don't crowd each other.
+const TABLE_ROOM = 12;
+// Tables: a bold header row on #A5A5A5, then body rows alternating white and #D8D8D8.
+const TABLE_HEADER = [165, 165, 165];
+const tableFill = (bodyRow) => (bodyRow % 2 ? [216, 216, 216] : [255, 255, 255]);
 
 /**
- * A description table as rows of wrapped cells: equal columns across the
- * width, header cells bold. Returns { kind: 'table', rows, colW, size,
+ * A description table as rows of wrapped cells: columns as wide as their
+ * text (up to the width), header cells bold. Returns { kind: 'table', rows, colWidths, size,
  * lineHeight, indent, height }; each row is { cells: [lines], header, height }.
  */
 function layoutTable(pdf, blocks, indent, maxWidth, baseSize, fonts) {
   const size = Math.max(8, baseSize - 1);
   const lineHeight = size * 1.3;
   const cols = Math.max(1, ...blocks.map((block) => (block.cellRuns || []).length));
-  const colW = (maxWidth - indent) / cols;
+  const cellRuns = (block, c) => {
+    const runs = (block.cellRuns || [])[c] || [];
+    return block.header ? runs.map((r) => ({ ...r, bold: true })) : runs;
+  };
+  const natural = Array.from({ length: cols }, (_, c) => Math.max(...blocks.map((block) => cellRuns(block, c)
+    .reduce((w, run) => w + pdf.textWidth(run.text, size, fontForRun(run, fonts)), 0))) + TABLE_PAD * 2 + TABLE_ROOM);
+  const colWidths = fitColumns(natural, maxWidth - indent);
   let height = 0;
+  let bodyRow = 0;
   const rows = blocks.map((block) => {
-    const cells = Array.from({ length: cols }, (_, c) => {
-      const runs = (block.cellRuns || [])[c] || [];
-      return wrapRuns(pdf, block.header ? runs.map((r) => ({ ...r, bold: true })) : runs, size, colW - TABLE_PAD * 2, fonts);
-    });
+    const cells = colWidths.map((w, c) => wrapRuns(pdf, cellRuns(block, c), size, w - TABLE_PAD * 2, fonts));
     const rowHeight = Math.max(1, ...cells.map((lines) => lines.length)) * lineHeight + TABLE_PAD * 2;
     height += rowHeight;
-    return { cells, header: block.header, height: rowHeight };
+    return { cells, header: block.header, height: rowHeight, fill: block.header ? TABLE_HEADER : tableFill(bodyRow++) };
   });
-  return { kind: 'table', rows, colW, size, lineHeight, indent, height };
+  return { kind: 'table', rows, colWidths, size, lineHeight, indent, height };
 }
 
 /** One row of a description table with its top-left corner at (x, y). */
 function drawTableRow(pdf, table, row, x, y, { color, linkColor }) {
-  const width = table.colW * row.cells.length;
-  if (row.header) pdf.rect(x, y, width, row.height, { fill: [238, 240, 244] });
+  const width = table.colWidths.reduce((a, b) => a + b, 0);
+  pdf.rect(x, y, width, row.height, { fill: row.fill });
+  let cx = x;
   row.cells.forEach((lines, c) => {
-    const cx = x + c * table.colW;
-    pdf.rect(cx, y, table.colW, row.height, { stroke: [200, 204, 210], lineWidth: 0.6 });
+    const colW = table.colWidths[c];
+    pdf.rect(cx, y, colW, row.height, { stroke: [200, 204, 210], lineWidth: 0.6 });
     let ty = y + TABLE_PAD;
     for (const line of lines) {
       pdf.textRun(line.map((word) => ({ text: word.text, font: word.font, color: word.href ? linkColor : color })), cx + TABLE_PAD, ty, table.size);
       strikeWords(pdf, line, cx + TABLE_PAD, ty, table.size, color);
       ty += table.lineHeight;
     }
+    cx += colW;
   });
 }
 
@@ -265,6 +276,7 @@ const PAGE_SIZES = {
 
 const DEFAULT_TEMPLATE = {
   pageSize: 'a4',
+  orientation: 'portrait',
   margin: 48,
   includeCover: true,
   includeToc: true,
@@ -282,6 +294,10 @@ const OPTION_INFO = {
     { value: 'letter', label: 'US Letter (8.5 × 11 in)' },
     { value: 'legal', label: 'US Legal (8.5 × 14 in)' },
     { value: 'tabloid', label: 'Tabloid (11 × 17 in)' },
+  ] },
+  orientation: { label: 'Orientation', group: 'Page layout', choices: [
+    { value: 'portrait', label: 'Portrait' },
+    { value: 'landscape', label: 'Landscape' },
   ] },
   margin: { label: 'Page margins', group: 'Page layout', unit: 'pt', min: 0, step: 'any', hint: 'Applied on every side. 72 points = 1 inch.' },
   includeCover: { label: 'Add a cover page', group: 'Contents' },
@@ -317,7 +333,8 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
   const headFonts = FONT_FAMILIES[brand ? fontKind(brand.fonts.heading.name) : 'sans'];
   const ink = brand ? hexToRgb(brand.colors.text) : [0, 0, 0];
   const linkColor = brand ? hexToRgb(brand.colors.accent) : tpl.accentColor;
-  const size = PAGE_SIZES[tpl.pageSize] || PAGE_SIZES.a4;
+  const paper = PAGE_SIZES[tpl.pageSize] || PAGE_SIZES.a4;
+  const size = tpl.orientation === 'landscape' ? { width: paper.height, height: paper.width } : paper;
   const pdf = new PdfBuilder({
     pageWidth: size.width,
     pageHeight: size.height,
@@ -393,7 +410,7 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
         let open = null; // { href, x, w, target }: the words of one link on this line
         const close = () => { if (open) pdf.linkRect(open.x, y, open.w, item.lineHeight, open.target); open = null; };
         for (const word of line) {
-          const ww = standardTextWidth(word.text, item.size, word.font) ?? pdf.textWidth(word.text, item.size, word.font);
+          const ww = pdf.textWidth(word.text, item.size, word.font);
           const target = word.href && word.href.startsWith('step:') ? tocTargets.get(word.href.slice(5)) : null;
           if (target && open?.href === word.href) open.w = wx + ww - open.x;
           else {
@@ -476,10 +493,17 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
     y += 6;
   };
 
-  const measureTable = (block) => {
-    if (!block.rows || !block.rows.length) return 0;
-    return block.rows.length * 16 + 8;
+  // A table block is laid out as a description table: its first row the
+  // header, its cells' Markdown formatted, every cell wrapping in its column.
+  const tableLayouts = new Map();
+  const tableLayoutFor = (block) => {
+    if (!tableLayouts.has(block)) {
+      const rows = htmlToBlocks(tableBlockHtml(block)).filter((b) => b.type === 'tr');
+      tableLayouts.set(block, layoutTable(pdf, rows, 0, usableW, 10, bodyFonts));
+    }
+    return tableLayouts.get(block);
   };
+  const measureTable = (block) => (block.rows && block.rows.length ? tableLayoutFor(block).height + 8 : 0);
 
   /**
    * Compute the vertical space a step will need: `head` is the title, the
@@ -596,6 +620,7 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
   const TOC_LINE_H = TOC_SIZE * 1.35;
   const TOC_NUMBER_W = 36; // room kept on the right for the page number
   const tocLines = (step) => pdf.wrapText(`${step.number}.  ${step.title || t('Untitled step')}`, TOC_SIZE, usableW - 14 * step.depth - TOC_NUMBER_W, bodyFonts.regular);
+  const tocWidth = (text) => pdf.textWidth(text, TOC_SIZE, bodyFonts.regular);
   const tocHeight = () => 16 * 1.35 + 4 + ast.steps.reduce((sum, step) => sum + tocLines(step).length * TOC_LINE_H, 0);
 
   if (tpl.includeCover) {
@@ -616,7 +641,7 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
     if (metaLines.length) y += 8;
     if (ast.guide.descriptionHtml) writeDescription(ast.guide.descriptionHtml, { size: 12, color: [70, 70, 70] });
     y += 14;
-    coverLine(tn(ast.steps.length, '{count} step — generated {date}', '{count} steps — generated {date}', { date: ast.generatedAt.slice(0, 10) }), { size: 10, color: [120, 120, 120] });
+    coverLine(tn(ast.steps.length, '{count} step — created on {date}', '{count} steps — created on {date}', { date: ast.generatedAt.slice(0, 10) }), { size: 10, color: [120, 120, 120] });
     // The contents list shares the cover page when all of it fits there, unless the brand gives it a page of its own.
     if (withToc && brand?.contents !== 'own-page' && y + 36 + tocHeight() <= size.height - M) y += 36;
     else { pdf.addPage(); y = M; }
@@ -624,20 +649,22 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
 
 
   // Each Contents entry's last line, so its page number can be added once the steps are laid out.
-  const tocRows = []; // { pageIndex, y, stepId }
+  const tocRows = []; // { pageIndex, y, stepId, textEnd }
   if (withToc) {
     writeLines(tc('Table of contents', 'Contents'), { size: 16, font: headFonts.bold });
     y += 4;
     for (const step of ast.steps) {
       const indent = 14 * step.depth;
       const target = tocTargets.get(step.stepId);
-      for (const line of tocLines(step)) {
+      const lines = tocLines(step);
+      for (const line of lines) {
         ensure(TOC_LINE_H);
         pdf.text(line, M + indent, y, { size: TOC_SIZE, font: bodyFonts.regular, color: tpl.accentColor });
         pdf.linkRect(M + indent, y, usableW - indent, TOC_LINE_H, target);
         y += TOC_LINE_H;
       }
-      tocRows.push({ pageIndex: pdf.pages.length - 1, y: y - TOC_LINE_H, stepId: step.stepId });
+      const textEnd = M + indent + tocWidth(lines[lines.length - 1]);
+      tocRows.push({ pageIndex: pdf.pages.length - 1, y: y - TOC_LINE_H, stepId: step.stepId, textEnd });
     }
     pdf.addPage();
     y = M;
@@ -752,19 +779,11 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
         drawCode(block);
       } else if (block.kind === 'table') {
         if (!block.rows || !block.rows.length) continue;
-        const cols = Math.max(...block.rows.map((r) => r.length));
-        const colW = usableW / cols;
-        for (let r = 0; r < block.rows.length; r++) {
-          const rowH = 16;
-          ensure(rowH + 2);
-          if (r === 0) pdf.rect(M, y, usableW, rowH, { fill: [238, 240, 244] });
-          pdf.rect(M, y, usableW, rowH, { stroke: [200, 204, 210], lineWidth: 0.6 });
-          for (let c = 0; c < cols; c++) {
-            pdf.text(String(block.rows[r][c] ?? '').slice(0, Math.floor(colW / 5)), M + c * colW + 4, y + 3, {
-              size: 9, font: r === 0 ? bodyFonts.bold : bodyFonts.regular, color: ink,
-            });
-          }
-          y += rowH;
+        const table = tableLayoutFor(block);
+        for (const row of table.rows) {
+          ensure(row.height + 2);
+          drawTableRow(pdf, table, row, M, y, { color: ink, linkColor });
+          y += row.height;
         }
         y += 8;
       }
@@ -821,12 +840,18 @@ function exportPdf(ast, outDir, template = {}, { fallbackFonts = null } = {}) {
 
   const muted = [110, 116, 124];
   const total = pdf.pages.length;
-  // Contents entries end with the page their step starts on.
+  // Contents entries end with dot leaders and the page their step starts on.
+  const dotW = tocWidth('.');
   for (const row of tocRows) {
     const target = tocTargets.get(row.stepId);
     if (target?.pageIndex === undefined) continue;
     const label = String(target.pageIndex + 1);
-    pdf.onPage(row.pageIndex, () => pdf.text(label, size.width - M - pdf.textWidth(label, TOC_SIZE, bodyFonts.regular), row.y, { size: TOC_SIZE, font: bodyFonts.regular, color: muted }));
+    const labelX = size.width - M - pdf.textWidth(label, TOC_SIZE, bodyFonts.regular);
+    const dots = '.'.repeat(Math.max(0, Math.floor((labelX - row.textEnd - 8) / dotW)));
+    pdf.onPage(row.pageIndex, () => {
+      if (dots) pdf.text(dots, labelX - 4 - tocWidth(dots), row.y, { size: TOC_SIZE, font: bodyFonts.regular, color: muted });
+      pdf.text(label, labelX, row.y, { size: TOC_SIZE, font: bodyFonts.regular, color: muted });
+    });
   }
   if (!brand && M >= 24) {
     // Without a brand: the guide's title and the page number in the bottom margin, cover excepted.

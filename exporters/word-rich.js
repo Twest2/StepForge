@@ -58,8 +58,9 @@ function paragraph(content, props = '') {
 class WordRichText {
   /**
    * `rel(type, target, external)` adds a relationship and returns its id;
-   * `anchorFor(step)` is the bookmark a step's heading carries; `table(rows)`
-   * writes a description's table rows (arrays of cell text).
+   * `anchorFor(step)` is the bookmark a step's heading carries; `table(rows, cells)`
+   * writes a description's table rows (arrays of cell text), with `cells`
+   * each cell's formatted runs (header cells bold).
    */
   constructor({ ast, rel, anchorFor, table, styled = true, size = 0, color = '', linkColor = '0563C1', bullet = SYMBOL_BULLET }) {
     this.ast = ast;
@@ -106,10 +107,16 @@ class WordRichText {
     const out = [];
     const lists = []; // the open list at each depth: { ordered, id }
     let rows = []; // consecutive table rows, written as one Word table
-    const endTable = () => { if (rows.length) out.push(this.tableXml(rows)); rows = []; };
+    const endTable = () => {
+      if (rows.length) {
+        const cells = rows.map((b) => (b.cellRuns || []).map((runs) => this.runs(b.header ? runs.map((r) => ({ ...r, bold: true })) : runs, options)));
+        out.push(this.tableXml(rows.map((b) => b.cells), cells));
+      }
+      rows = [];
+    };
     const props = (own) => paragraphProps({ ...ppr, ...own });
     for (const block of htmlToBlocks(html || '')) {
-      if (block.type === 'tr') { lists.length = 0; rows.push(block.cells); continue; }
+      if (block.type === 'tr') { lists.length = 0; rows.push(block); continue; }
       endTable();
       const isList = block.type === 'li' || block.type === 'oli';
       const ordered = block.type === 'oli';

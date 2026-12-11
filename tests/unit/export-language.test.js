@@ -21,7 +21,7 @@ const { buildFixtureGuide } = require('./fixture-guide');
  * doesn't change.
  */
 
-const ENGLISH_LABELS = ['Last verified', 'Author:', 'Contents', 'Screenshot for step', 'steps · generated', 'Untitled step', '(skipped)'];
+const ENGLISH_LABELS = ['Last verified', 'Author:', 'Contents', 'Screenshot for step', 'steps · created on', 'Untitled step', '(skipped)'];
 
 function fixture(t) {
   const dir = makeTmpDir('export-language');
@@ -123,7 +123,7 @@ test('HTML, Markdown and Wiki.js: labels, script text and the page language foll
   assert.match(gfm, /> \[!WARNING\]/, 'GitHub alert names stay English: GitHub only knows those');
   const wiki = fs.readFileSync(runExport('wikijs', ast('fr'), path.join(dir, 'wiki'), { frontMatter: true }).file, 'utf8');
   assert.match(wiki, /> \*\*Access\*\*/);
-  assert.match(wiki, /^\*5 étapes · généré le 2026-11-09\*$/m);
+  assert.match(wiki, /^\*5 étapes · créé le 2026-11-09\*$/m);
 });
 
 test('clipboard, PPTX and JSON summaries follow the language', (t) => {
@@ -140,7 +140,7 @@ test('clipboard, PPTX and JSON summaries follow the language', (t) => {
   assert.ok(!slides.includes('>Contents<') && !slides.includes('Last verified'));
 
   const json = JSON.parse(fs.readFileSync(runExport('json', ast('fr'), path.join(dir, 'json')).file, 'utf8'));
-  assert.equal(json.guide.summary, '5 étapes · généré le 2026-11-09');
+  assert.equal(json.guide.summary, '5 étapes · créé le 2026-11-09');
 });
 
 test('German and Brazilian Portuguese exports carry their labels, with no English left over', (t) => {

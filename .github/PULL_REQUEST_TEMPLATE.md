@@ -59,10 +59,14 @@ Closes #<!-- issue number -->
 <!-- AI is allowed in this project but you must understand what your coding
 agent is doing and all feedback and comments must be written by a human. -->
 
-Did you use AI for this pull request? If yes, name the tool.
+Did you use AI for this pull request? If yes, name the tool and model.
 
-- [ ] Yes: <!-- e.g. Claude Code, GitHub Copilot, Cursor -->
+- [ ] Yes: 
+<!-- Replace Model with the coding model like opus 5.5, Sol 6.2. ect and tool with the harness like claude code, codex, or opencode. -->
+**Model** via **tool**.
+
 - [ ] No:
+
 
 ## Checklist
 

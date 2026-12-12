@@ -389,22 +389,30 @@ function addFirstGuide() {
   }
 }
 
-// Set once quitting has started from inside StepForge (app.quit()) rather
-// than by closing the window.
-let quitRequested = false;
+// Set by quitWithoutAsking(): StepForge is quitting on its own, not because
+// the user asked it to.
+let quittingWithoutAsking = false;
 let portableCloseConfirmed = false;
 
+/** Quits without the portable build's question (test hooks, Update now). */
+function quitWithoutAsking() {
+  quittingWithoutAsking = true;
+  app.quit();
+}
+
 /**
- * The portable build's guides go when it closes (app/portable.js). When the
- * window is closed while there are any, say so and let the user go back and
- * export them. Quits StepForge itself starts (Update now, test hooks) don't ask.
+ * The portable build's guides go when it closes (app/portable.js). Whenever
+ * the user closes the window or quits (File → Exit included) while there are
+ * any, say so and let them go back and export them. Asks once. Returns
+ * whether StepForge may close.
  */
-function confirmPortableClose(event) {
-  if (quitRequested || portableCloseConfirmed || !store) return;
+function portableCloseAllowed() {
+  if (!portable || quittingWithoutAsking || portableCloseConfirmed || !store) return true;
   let guides = 0;
   try { guides = store.listGuides().length; } catch { /* nothing to warn about */ }
-  if (!guides) return;
-  const choice = dialog.showMessageBoxSync(mainWindow, {
+  if (!guides) return true;
+  const parent = mainWindow && !mainWindow.isDestroyed() ? [mainWindow] : [];
+  const choice = dialog.showMessageBoxSync(...parent, {
     type: 'warning',
     title: t('Close StepForge'),
     message: tn(guides, 'Close StepForge and delete {count} guide?', 'Close StepForge and delete {count} guides?'),
@@ -415,7 +423,7 @@ function confirmPortableClose(event) {
     noLink: true,
   });
   if (choice === 0) portableCloseConfirmed = true;
-  else event.preventDefault();
+  return portableCloseConfirmed;
 }
 
 function createWindow() {
@@ -443,7 +451,7 @@ function createWindow() {
       plugins: true,
     },
   });
-  if (portable) mainWindow.on('close', confirmPortableClose);
+  mainWindow.on('close', (event) => { if (!portableCloseAllowed()) event.preventDefault(); });
   // The main window may only ever display our index.html: all navigation
   // away from it and every popup is denied, so no other document can run
   // with this window's preload bridge.
@@ -482,7 +490,7 @@ function createWindow() {
         } catch (err) {
           console.error('screenshot failed:', err.message);
         } finally {
-          app.quit();
+          quitWithoutAsking();
         }
       }, 1500);
     }
@@ -697,7 +705,7 @@ function createWindow() {
         } catch (err) {
           console.log('CLICK-SELFTEST ERROR', err.message);
         } finally {
-          app.quit();
+          quitWithoutAsking();
         }
       }, 1500);
     }
@@ -733,7 +741,7 @@ function createWindow() {
         } catch (err) {
           console.log('SELFTEST ERROR', err.message);
         } finally {
-          app.quit();
+          quitWithoutAsking();
         }
       }, 1500);
     }
@@ -2355,7 +2363,7 @@ function setupIpc() {
       store: windowsStore.isStoreInstall(),
       lastCheck: lastUpdateCheck,
     });
-    if (result.ok) setTimeout(() => app.quit(), 250);
+    if (result.ok) setTimeout(() => quitWithoutAsking(), 250);
     return result;
   }, { validate: (a) => Object.keys(a).length === 0 });
   // Platform capture-capability profile (session type, portal/PipeWire,
@@ -2710,7 +2718,11 @@ if (!gotLock) {
   // once with a bounded deadline, then let it proceed.
   let quitDrained = false;
   app.on('before-quit', (event) => {
-    quitRequested = true;
+    // Quitting from the menu (Alt → File → Exit) gets here before any window closes.
+    if (!portableCloseAllowed()) {
+      event.preventDefault();
+      return;
+    }
     if (quitDrained || !capture) return;
     quitDrained = true;
     event.preventDefault();

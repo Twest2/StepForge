@@ -394,7 +394,7 @@ function addFirstGuide() {
 let quittingWithoutAsking = false;
 let portableCloseConfirmed = false;
 
-/** Quits without the portable build's question (test hooks, Update now). */
+/** Quits without the portable build's question (the test hooks). */
 function quitWithoutAsking() {
   quittingWithoutAsking = true;
   app.quit();
@@ -2363,7 +2363,7 @@ function setupIpc() {
       store: windowsStore.isStoreInstall(),
       lastCheck: lastUpdateCheck,
     });
-    if (result.ok) setTimeout(() => quitWithoutAsking(), 250);
+    if (result.ok) setTimeout(() => app.quit(), 250);
     return result;
   }, { validate: (a) => Object.keys(a).length === 0 });
   // Platform capture-capability profile (session type, portal/PipeWire,

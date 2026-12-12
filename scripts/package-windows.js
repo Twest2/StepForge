@@ -147,25 +147,34 @@ async function buildWindowsInstaller() {
   console.log(`StepForge ${BUILD_VERSION} Windows installer written to ${releaseInstaller}`);
 }
 
-async function buildWindowsPortable() {
-  const releaseDir = path.resolve(process.env.STEPFORGE_RELEASE_DIR || path.join(ROOT_DIR, 'releases'));
+/**
+ * Builds the portable .exe and copies it, alone, into the release folder
+ * (STEPFORGE_RELEASE_DIR, else releases/). Returns its path. `builder` is
+ * electron-builder's build(); tests pass their own.
+ */
+async function buildWindowsPortable({
+  builder = build,
+  releaseDir = path.resolve(process.env.STEPFORGE_RELEASE_DIR || path.join(ROOT_DIR, 'releases')),
+} = {}) {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stepforge-win-portable-'));
   const outputDir = path.join(workDir, 'output');
   fs.mkdirSync(releaseDir, { recursive: true });
 
   try {
-    await build(createWindowsPortableBuildOptions(outputDir));
+    await builder(createWindowsPortableBuildOptions(outputDir));
   } catch (err) {
     throw new Error(`Windows portable build failed: ${err.message}`);
   }
 
   // Only the top folder: win-unpacked holds StepForge.exe too.
-  const built = fs.readdirSync(outputDir).find((name) => name.toLowerCase().endsWith(PORTABLE_SUFFIX));
+  const built = fs.existsSync(outputDir)
+    && fs.readdirSync(outputDir).find((name) => name.toLowerCase().endsWith(PORTABLE_SUFFIX));
   if (!built) throw new Error(`No portable .exe artifact was produced in ${outputDir}`);
   const releasePortable = path.join(releaseDir, built);
   fs.copyFileSync(path.join(outputDir, built), releasePortable);
 
   console.log(`StepForge ${BUILD_VERSION} portable Windows .exe written to ${releasePortable}`);
+  return releasePortable;
 }
 
 if (require.main === module) {

@@ -19,6 +19,7 @@
     "translations": "node scripts/check-translations.js",
     "icons": "node scripts/make-icons.js",
     "package:windows": "node scripts/package-windows.js",
+    "package:windows:portable": "node scripts/package-windows.js --portable",
     "package:windows:store": "node scripts/package-windows-store.js",
     "package:windows:store:test": "node scripts/package-windows-store.js --test-identity",
     "package:macos": "bash scripts/build-macos-hook.sh && node scripts/package-macos.js",

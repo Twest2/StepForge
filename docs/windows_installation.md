@@ -8,6 +8,9 @@ work PC where the Store is turned off. It takes about two minutes.
 > instead. It's signed by Microsoft, so there's no SmartScreen warning, it
 > needs no admin rights, and it updates itself. PCs managed with Chocolatey
 > can use [Chocolatey](windows/chocolatey.md).
+>
+> To make a guide on someone else's PC without installing StepForge there,
+> use the [portable version](windows/portable.md).
 
 Requires Windows 10 or 11, 64-bit.
 

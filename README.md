@@ -61,7 +61,7 @@ It's a free, open-source replacement for the deprecated Windows Steps Recorder
 
 | System | Install with | Guide |
 | --- | --- | --- |
-| Windows 10 / 11, 64-bit | Microsoft Store | [Store](docs/windows/microsoft-store.md) · [Chocolatey](docs/windows/chocolatey.md) · [`.exe`](docs/windows_installation.md) |
+| Windows 10 / 11, 64-bit | Microsoft Store | [Store](docs/windows/microsoft-store.md) · [Chocolatey](docs/windows/chocolatey.md) · [`.exe`](docs/windows_installation.md) · [Portable](docs/windows/portable.md) |
 | Ubuntu 26.04 / 26.10, Kubuntu 26.04 | APT | [Ubuntu](docs/linux/apt.md) |
 | Fedora 44 Workstation / KDE | DNF | [Fedora](docs/linux/dnf.md) |
 | Other Linux | Portable `.tar.gz` | [Linux](docs/linux/linux_install.md) |
@@ -70,7 +70,8 @@ It's a free, open-source replacement for the deprecated Windows Steps Recorder
 **Windows:** click **Get it from Microsoft** above, then **Get**. The Store
 version is signed by Microsoft, needs no admin rights and updates itself. If
 your PC blocks the Store, use [Chocolatey](docs/windows/chocolatey.md) or the
-[`.exe` installer](docs/windows_installation.md).
+[`.exe` installer](docs/windows_installation.md). To make a guide on someone else's PC
+without installing anything, use the [portable version](docs/windows/portable.md).
 
 **Ubuntu:**
 

@@ -150,3 +150,43 @@ test('Chocolatey packages do not shim the embedded installer', () => {
   const pack = job.indexOf('choco pack');
   assert.ok(copy > 0 && ignore > copy && pack > ignore);
 });
+
+test('the portable build is StepForge.v<version>.portable.exe, runs without admin rights, and has no installer pages', () => {
+  const { createWindowsPortableConfig, createWindowsPortableBuildOptions } = require('../../scripts/package-windows');
+  const config = createWindowsPortableConfig('/tmp/stepforge-output');
+  assert.deepEqual(config.win.target, ['portable']);
+  assert.equal(config.win.icon, 'app/assets/stepforge.ico');
+  // build/installer.nsh adds the Chocolatey page, which only the installer has.
+  assert.equal(config.nsis, undefined);
+  assert.equal(config.portable.requestExecutionLevel, 'user');
+  // Each launch unpacks to its own folder, so a second launch can't empty the
+  // folder (and the guides) of one that's running.
+  assert.equal(config.portable.unpackDirName, true);
+  assert.equal(config.buildVersion, BUILD_VERSION);
+  assert.deepEqual(config.files, createWindowsInstallerConfig('/tmp/stepforge-output').files);
+  const fileName = config.portable.artifactName.replace('${productName}', 'StepForge').replace('${buildVersion}', '1.8.6').replace('${ext}', 'exe');
+  assert.equal(fileName, 'StepForge.v1.8.6.portable.exe');
+
+  const buildOptions = createWindowsPortableBuildOptions('/tmp/stepforge-output');
+  assert.equal(buildOptions.publish, 'never');
+  assert.deepEqual([...buildOptions.targets.keys()].map((platform) => platform.name), ['windows']);
+
+  // The Chocolatey package must never take the portable .exe for the installer.
+  const job = read('.github/workflows/release.yml').split('  publish-chocolatey:')[1];
+  const installerName = new RegExp(job.match(/-notmatch '(\^StepForge\\.v[^']+)'/)[1]);
+  assert.equal(installerName.test(fileName), false);
+});
+
+test('a release builds the portable .exe on its own and attaches it to the GitHub Release', () => {
+  const workflow = read('.github/workflows/release.yml');
+  const windowsJob = workflow.split('  build-windows:')[1].split('\n  build-windows-store:')[0];
+  assert.match(windowsJob, /run: npm run package:windows:portable/);
+  assert.match(windowsJob, /STEPFORGE_RELEASE_DIR: releases\/portable/);
+  assert.match(windowsJob, /name: windows-portable\n\s+path: releases\/portable\/\*\.portable\.exe/);
+  // The installer artifact keeps only the top folder's installer.
+  assert.match(windowsJob, /name: windows-installer\n\s+path: releases\/\*\.exe/);
+  const releaseJob = workflow.split('\n  release:')[1].split('\n  publish-debian:')[0];
+  assert.match(releaseJob, /dist\/windows-portable\/\*\.portable\.exe/);
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.scripts['package:windows:portable'], 'node scripts/package-windows.js --portable');
+});

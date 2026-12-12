@@ -2501,4 +2501,12 @@
   "Estimated time": "所要時間の目安",
   "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "変更するまでは、録画すると5分単位で切り上げた値が自動で入ります。空欄にすると表示されません。",
   "min": "分",
+  'Close StepForge': 'StepForge を閉じる',
+  'Close StepForge and delete {count} guides?': { other: 'StepForge を閉じて、ガイド {count} 件を削除しますか？' },
+  'This is the portable version of StepForge. When it closes, it deletes its guides and settings from this computer. Export each guide you want to keep before you close it.': 'これは StepForge のポータブル版です。閉じると、このコンピューターからガイドと設定を削除します。残したいガイドは、閉じる前にそれぞれエクスポートしてください。',
+  'Close and delete': '閉じて削除',
+  'This is the portable version of StepForge.': 'これは StepForge のポータブル版です。',
+  'When you close it, it deletes its guides and settings from this computer. Export each guide you want to keep. Exports are saved to the desktop unless you choose another folder.': '閉じると、このコンピューターからガイドと設定を削除します。残したいガイドはそれぞれエクスポートしてください。別のフォルダーを選ばない限り、エクスポートはデスクトップに保存されます。',
+  'The portable version keeps its guides in a temporary folder and deletes them when it closes.': 'ポータブル版はガイドを一時フォルダーに保存し、閉じるときに削除します。',
+  'The portable version of StepForge can’t connect to AI agents. Install StepForge to use them.': 'StepForge のポータブル版は AI エージェントに接続できません。使うには StepForge をインストールしてください。',
 });

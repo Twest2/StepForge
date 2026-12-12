@@ -2501,4 +2501,12 @@
   "Estimated time": "Примерное время",
   "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "Пока вы его не измените, запись заполняет это поле, округляя вверх до 5 минут. Оставьте пустым, чтобы не показывать.",
   "min": "мин",
+  'Close StepForge': 'Закрыть StepForge',
+  'Close StepForge and delete {count} guides?': { one: 'Закрыть StepForge и удалить {count} руководство?', few: 'Закрыть StepForge и удалить {count} руководства?', many: 'Закрыть StepForge и удалить {count} руководств?', other: 'Закрыть StepForge и удалить {count} руководств?' },
+  'This is the portable version of StepForge. When it closes, it deletes its guides and settings from this computer. Export each guide you want to keep before you close it.': 'Это портативная версия StepForge. При закрытии она удаляет свои руководства и настройки с этого компьютера. Экспортируйте каждое руководство, которое хотите сохранить, перед закрытием.',
+  'Close and delete': 'Закрыть и удалить',
+  'This is the portable version of StepForge.': 'Это портативная версия StepForge.',
+  'When you close it, it deletes its guides and settings from this computer. Export each guide you want to keep. Exports are saved to the desktop unless you choose another folder.': 'При закрытии она удаляет свои руководства и настройки с этого компьютера. Экспортируйте каждое руководство, которое хотите сохранить. Экспорт сохраняется на рабочий стол, если вы не выберете другую папку.',
+  'The portable version keeps its guides in a temporary folder and deletes them when it closes.': 'Портативная версия хранит руководства во временной папке и удаляет их при закрытии.',
+  'The portable version of StepForge can’t connect to AI agents. Install StepForge to use them.': 'Портативная версия StepForge не может подключаться к ИИ-агентам. Установите StepForge, чтобы использовать их.',
 });

@@ -81,6 +81,14 @@ const devBuild = !app.isPackaged && fs.existsSync(path.join(__dirname, '..', '.g
 
 const APP_ID = 'com.stepforge.app';
 
+// The portable Windows build keeps everything it writes in the temporary
+// folder its launcher deletes on exit (app/portable.js). Decided before the
+// app is ready, because Chromium opens its profile then.
+const portableApp = require('./portable');
+const portable = portableApp.portableMode({ packaged: app.isPackaged });
+portableApp.clearLauncherVariables();
+if (portable) portableApp.usePortablePaths(app, portable);
+
 if (process.platform === 'win32') {
   app.setAppUserModelId(APP_ID);
 }
@@ -381,6 +389,35 @@ function addFirstGuide() {
   }
 }
 
+// Set once quitting has started from inside StepForge (app.quit()) rather
+// than by closing the window.
+let quitRequested = false;
+let portableCloseConfirmed = false;
+
+/**
+ * The portable build's guides go when it closes (app/portable.js). When the
+ * window is closed while there are any, say so and let the user go back and
+ * export them. Quits StepForge itself starts (Update now, test hooks) don't ask.
+ */
+function confirmPortableClose(event) {
+  if (quitRequested || portableCloseConfirmed || !store) return;
+  let guides = 0;
+  try { guides = store.listGuides().length; } catch { /* nothing to warn about */ }
+  if (!guides) return;
+  const choice = dialog.showMessageBoxSync(mainWindow, {
+    type: 'warning',
+    title: t('Close StepForge'),
+    message: tn(guides, 'Close StepForge and delete {count} guide?', 'Close StepForge and delete {count} guides?'),
+    detail: t('This is the portable version of StepForge. When it closes, it deletes its guides and settings from this computer. Export each guide you want to keep before you close it.'),
+    buttons: [t('Close and delete'), t('Cancel')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (choice === 0) portableCloseConfirmed = true;
+  else event.preventDefault();
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'stepforge.ico' : 'stepforge.png'),
@@ -406,6 +443,7 @@ function createWindow() {
       plugins: true,
     },
   });
+  if (portable) mainWindow.on('close', confirmPortableClose);
   // The main window may only ever display our index.html: all navigation
   // away from it and every popup is denied, so no other document can run
   // with this window's preload bridge.
@@ -1719,7 +1757,7 @@ function setupIpc() {
   // uploads the library or the folder it's moving to, so Settings can warn.
   const storageStatus = (status) => {
     const folders = syncedFolders();
-    return { ...status, syncedBy: { current: syncServiceFor(status.current, { folders }), pending: syncServiceFor(status.pending, { folders }) } };
+    return { ...status, portable: Boolean(portable), syncedBy: { current: syncServiceFor(status.current, { folders }), pending: syncServiceFor(status.pending, { folders }) } };
   };
   h('storage:status', () => storageStatus(libraryLocation.status()));
   h('storage:choose', async () => {
@@ -1794,8 +1832,10 @@ function setupIpc() {
       && (a.css === undefined || c.string(a.css, MAX_CSS_CHARS))
       && (a.profile === undefined || security.isPlainArgs(a.profile)),
   });
-  h('agents:setup', () => agentSetupTexts());
+  // The portable build has no MCP server (app/boot.js).
+  h('agents:setup', () => (portable ? { unavailable: true } : agentSetupTexts()));
   h('agents:copy', async ({ kind }) => {
+    if (portable) return { ok: false, reason: 'the portable version has no MCP server' };
     await clipboard.writeText(agentSetupTexts()[kind]);
     return { ok: true };
   }, { validate: (a) => c.oneOf(a.kind, ['claude', 'codex', 'json']) });
@@ -2030,10 +2070,12 @@ function setupIpc() {
     if (!mod) return {};
     return { ...require(mod).DEFAULT_TEMPLATE, ...brandTemplateDefaults(format, exportBranding(brandProfileId)?.profile) };
   }, { validate: (a) => c.string(a.format, 40) && validBrandChoice(a.brandProfileId) });
-  // The first-time default output folder: the user's Documents folder, if it exists.
+  // The first-time default output folder: the user's Documents folder, if it
+  // exists. The portable build's is the desktop, where whoever it was made
+  // for finds the guide after StepForge is gone.
   const defaultOutputDir = () => {
     try {
-      const dir = app.getPath('documents');
+      const dir = app.getPath(portable ? 'desktop' : 'documents');
       return fs.existsSync(dir) ? dir : null;
     } catch { return null; }
   };
@@ -2251,13 +2293,17 @@ function setupIpc() {
     version: app.getVersion(),
     buildVersion: PACKAGE_JSON.buildVersion || app.getVersion(),
     devBuild,
+    // The portable Windows build (app/portable.js): its library is deleted when it closes.
+    portable: Boolean(portable),
     dataDir: store.root,
     platform: process.platform,
     captureDesktop: require('./platform/linux/desktop').waylandCaptureDesktop(),
     license: PACKAGE_JSON.license || 'Apache-2.0',
     // "Update available" in the top bar, for every install. Source checkouts
-    // don't check. A Microsoft Store install's notice opens its Store page.
-    checkUpdatesOnStart: !devBuild && settings.get('updates.checkOnStart') !== false,
+    // don't check, and neither does the portable build: its settings are new
+    // every time, and a technician brings the version they want. A Microsoft
+    // Store install's notice opens its Store page.
+    checkUpdatesOnStart: !devBuild && !portable && settings.get('updates.checkOnStart') !== false,
   }));
   // Settings → About "Check for updates", and the check at startup
   // (checkUpdatesOnStart above): one request to GitHub's latest-release endpoint,
@@ -2270,7 +2316,9 @@ function setupIpc() {
       currentVersion: PACKAGE_JSON.buildVersion || app.getVersion(),
       platform: process.platform,
       hasCommand: (name) => ['/usr/bin', '/bin', '/usr/local/bin'].some((dir) => fs.existsSync(path.join(dir, name))),
-      chocolatey: require('./windows-update').updateNowAvailable({ platform: process.platform, packaged: app.isPackaged, store }),
+      // A Chocolatey install on the PC isn't the portable build: Update now
+      // would upgrade that one.
+      chocolatey: !portable && require('./windows-update').updateNowAvailable({ platform: process.platform, packaged: app.isPackaged, store }),
       store,
       // brew keeps each installed cask in its Caskroom (Apple silicon, then Intel).
       homebrew: process.platform === 'darwin' && ['/opt/homebrew', '/usr/local'].some((prefix) => fs.existsSync(path.join(prefix, 'Caskroom', 'stepforge'))),
@@ -2300,6 +2348,7 @@ function setupIpc() {
   // window has started, StepForge quits normally so before-quit can drain
   // pending writes; the window waits for that, then runs the upgrade.
   h('app:updateNow', async () => {
+    if (portable) return { ok: false, reason: 'the portable version does not update itself' };
     const result = await require('./windows-update').updateNow({
       platform: process.platform,
       packaged: app.isPackaged,
@@ -2362,7 +2411,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    libraryLocation = libraryLocationFor(app.getPath('userData'));
+    libraryLocation = libraryLocationFor(app.getPath('userData'), { override: portable?.library });
     // A Windows library still in %APPDATA%\stepforge moves to the new default
     // now, copied and checked before it's used (app/data-dir.js).
     libraryLocation.scheduleMigration();
@@ -2375,14 +2424,17 @@ if (!gotLock) {
     });
     // Messages from the services below follow the interface language from the start.
     setUiLanguage(uiLanguage());
-    if (newLibrary && !settings.get('welcomeGuideAdded')) addFirstGuide();
+    // A portable library starts empty: it lasts one visit to someone's PC.
+    if (newLibrary && !portable && !settings.get('welcomeGuideAdded')) addFirstGuide();
     // Shared lossless codec, also available in export workers and headless MCP.
     imageCodec = createImageCodec();
     setImageCodec(imageCodec);
     branding = new BrandingStore(store.settingsDir);
     // Dev builds keep their sign-in to their own data folder instead of
-    // sharing (and possibly clearing) the release build's OS backup.
-    const cloudVault = (slot) => (devBuild ? null : createCredentialVault({ slot }));
+    // sharing (and possibly clearing) the release build's OS backup. The
+    // portable build does too: that backup is in the registry, which it
+    // mustn't leave anything in, and it belongs to an installed StepForge.
+    const cloudVault = (slot) => (devBuild || portable ? null : createCredentialVault({ slot }));
     const openSignInPage = (url) => { cloudSignInLink = url; return shell.openExternal(url); };
     const cloudOptions = { directory: store.settingsDir, safeStorage, openExternal: openSignInPage };
     googleDrive = new GoogleDrive({ ...cloudOptions, vault: cloudVault('google') });
@@ -2658,6 +2710,7 @@ if (!gotLock) {
   // once with a bounded deadline, then let it proceed.
   let quitDrained = false;
   app.on('before-quit', (event) => {
+    quitRequested = true;
     if (quitDrained || !capture) return;
     quitDrained = true;
     event.preventDefault();

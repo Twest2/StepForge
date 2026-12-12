@@ -355,6 +355,14 @@ Older Windows versions kept the library in `%APPDATA%\stepforge`. A new
 version copies it to `%USERPROFILE%\StepForge` on its first start, checks the
 copy, and keeps the old folder as a backup until you delete it yourself.
 
+The [portable Windows version](windows/portable.md) keeps its library,
+settings, sign-ins and Chromium profile in the temporary folder it unpacks to
+(`%TEMP%\ns<number>.tmp\app\portable-data`). The portable launcher deletes
+that folder when StepForge closes, so only the guides you exported stay on the
+computer.
+It doesn't check for updates, doesn't back up sign-ins to the Windows registry,
+and doesn't read or change an installed StepForge's library.
+
 **Keep the library out of folders that OneDrive, Dropbox, Google Drive or
 Nextcloud sync,** such as a Documents folder that OneDrive backs up. Those apps
 upload everything in their folders, screenshots included, whether or not you

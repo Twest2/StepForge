@@ -722,7 +722,8 @@ function showSettingsDialog({
         storagePath.title = storageInfo.current;
         const notes = [storageInfo.current === storageInfo.defaultPath ? t('Default location.') : t('Default: {path}', { path: storageInfo.defaultPath })];
         if (storageInfo.pending) notes.push(t('Moving to {path} the next time StepForge starts.', { path: storageInfo.pending }));
-        if (storageInfo.locked) notes.push(t('Set by STEPFORGE_DATA_DIR for this session.'));
+        if (storageInfo.portable) notes.splice(0, notes.length, t('The portable version keeps its guides in a temporary folder and deletes them when it closes.'));
+        else if (storageInfo.locked) notes.push(t('Set by STEPFORGE_DATA_DIR for this session.'));
         if (storageInfo.error) notes.push(storageInfo.error);
         storageNote.textContent = notes.join(' ');
         storageNote.classList.toggle('error', Boolean(storageInfo.error));
@@ -901,12 +902,22 @@ function showSettingsDialog({
     const agentsBranding = el('input', { type: 'checkbox', checked: Boolean(settings.ai?.agents?.branding) });
     // How Claude Code, Codex, or any MCP app starts StepForge for agents.
     const agentSetup = el('div.agent-setup', {}, el('div.setting-desc', {}, t('Loading the setup commands…')));
+    const agentsPortableNote = el('div.setting-desc', { hidden: true }, t('The portable version of StepForge can’t connect to AI agents. Install StepForge to use them.'));
     const AGENT_SETUPS = [
       ['claude', 'Claude Code', t('Run this in a terminal once.')],
       ['codex', 'Codex', t('Run this in a terminal once.')],
       ['json', t('Claude Desktop, Cursor, and other apps'), t('Add this to the app’s MCP servers settings.')],
     ];
     api.agents.setup().then((texts) => {
+      // The portable build has no MCP server (app/boot.js): the switch is off
+      // and can't be turned on. The saved setting isn't changed.
+      if (texts.unavailable) {
+        agentsEnabled.checked = false;
+        agentsEnabled.disabled = true;
+        agentsPortableNote.hidden = false;
+        updateAiVisibility();
+        return;
+      }
       agentSetup.replaceChildren(...AGENT_SETUPS.map(([kind, label, hint]) => {
         const copy = el('button', {
           type: 'button',
@@ -1256,6 +1267,7 @@ function showSettingsDialog({
         settingsCard(t('MCP'),
           el('div.setting-desc', {}, t('AI apps such as Claude and Codex can connect to StepForge and edit your guides. They can create and delete guides and steps, reorder steps, replace or remove screenshots, edit text, add placeholders, and add or delete annotations except blurs. StepForge saves snapshots before step creation, moves, deletions and screenshot changes; restore them from More → Backups & snapshots. Deleted guides go to the Trash.')),
           settingRow(t('Let AI agents edit your guides'), null, makeSwitch(agentsEnabled, t('Let AI agents edit your guides'))),
+          agentsPortableNote,
           agentOptions),
       ] },
       { id: 'accounts', label: t('Accounts'), description: t('Sync guides across your computers, or publish them to the web, wikis, help centers and docs sites.'), content: [accountsPanel.node] },

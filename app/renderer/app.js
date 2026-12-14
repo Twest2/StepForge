@@ -425,6 +425,7 @@ class StepForgeApp {
           el('h1', {}, 'StepForge'),
           el('p.muted', {}, t('Capture, annotate, and export step-by-step guides.')),
         ),
+        this.portableNotice(),
         this.renderRecentGuides(),
         el('div.welcome-actions', {},
           el('button.welcome-btn.primary', {
@@ -451,6 +452,17 @@ class StepForgeApp {
         ),
       ),
     );
+  }
+
+  // The portable build deletes its library when it closes (app/portable.js),
+  // so the start screen and the library both say so.
+  portableNotice() {
+    if (!this.state.info?.portable) return null;
+    return el('div.portable-notice', { role: 'note' },
+      el('span.gh-warning-icon', { 'aria-hidden': 'true' }, '!'),
+      el('div', {},
+        el('strong', {}, t('This is the portable version of StepForge.')),
+        el('p', {}, t('When you close it, it deletes its guides and settings from this computer. Export each guide you want to keep. Exports are saved to the desktop unless you choose another folder.'))));
   }
 
   renderRecentGuides() {
@@ -784,6 +796,7 @@ class StepForgeApp {
             trash ? null : el('button.primary', { type: 'button', onClick: () => this.createGuide() }, t('New guide')),
           ),
         ),
+        this.portableNotice(),
         this.domBulkBar = el('div', {}),
         this.domLibraryResults = el('div', {}),
       ),

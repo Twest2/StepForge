@@ -2501,4 +2501,12 @@
   "Estimated time": "Tiempo estimado",
   "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "La grabación rellena este campo, redondeado hacia arriba a los siguientes 5 minutos, hasta que lo cambies. Déjalo vacío para no mostrarlo.",
   "min": "min",
+  'Close StepForge': 'Cerrar StepForge',
+  'Close StepForge and delete {count} guides?': { one: '¿Cerrar StepForge y eliminar {count} guía?', other: '¿Cerrar StepForge y eliminar {count} guías?' },
+  'This is the portable version of StepForge. When it closes, it deletes its guides and settings from this computer. Export each guide you want to keep before you close it.': 'Esta es la versión portátil de StepForge. Al cerrarse, elimina sus guías y su configuración de este equipo. Exporta cada guía que quieras conservar antes de cerrarla.',
+  'Close and delete': 'Cerrar y eliminar',
+  'This is the portable version of StepForge.': 'Esta es la versión portátil de StepForge.',
+  'When you close it, it deletes its guides and settings from this computer. Export each guide you want to keep. Exports are saved to the desktop unless you choose another folder.': 'Al cerrarla, elimina sus guías y su configuración de este equipo. Exporta cada guía que quieras conservar. Las exportaciones se guardan en el escritorio, salvo que elijas otra carpeta.',
+  'The portable version keeps its guides in a temporary folder and deletes them when it closes.': 'La versión portátil guarda sus guías en una carpeta temporal y las elimina al cerrarse.',
+  'The portable version of StepForge can’t connect to AI agents. Install StepForge to use them.': 'La versión portátil de StepForge no puede conectarse con agentes de IA. Instala StepForge para usarlos.',
 });

@@ -150,3 +150,75 @@ test('Chocolatey packages do not shim the embedded installer', () => {
   const pack = job.indexOf('choco pack');
   assert.ok(copy > 0 && ignore > copy && pack > ignore);
 });
+
+test('the portable build is StepForge.v<version>.portable.exe, runs without admin rights, and has no installer pages', () => {
+  const { createWindowsPortableConfig, createWindowsPortableBuildOptions } = require('../../scripts/package-windows');
+  const config = createWindowsPortableConfig('/tmp/stepforge-output');
+  assert.deepEqual(config.win.target, ['portable']);
+  assert.equal(config.win.icon, 'app/assets/stepforge.ico');
+  // build/installer.nsh adds the Chocolatey page, which only the installer has.
+  assert.equal(config.nsis, undefined);
+  assert.equal(config.portable.requestExecutionLevel, 'user');
+  // Each launch unpacks to its own folder, so a second launch can't empty the
+  // folder (and the guides) of one that's running.
+  assert.equal(config.portable.unpackDirName, true);
+  assert.equal(config.buildVersion, BUILD_VERSION);
+  assert.deepEqual(config.files, createWindowsInstallerConfig('/tmp/stepforge-output').files);
+  const fileName = config.portable.artifactName.replace('${productName}', 'StepForge').replace('${buildVersion}', '1.8.6').replace('${ext}', 'exe');
+  assert.equal(fileName, 'StepForge.v1.8.6.portable.exe');
+
+  const buildOptions = createWindowsPortableBuildOptions('/tmp/stepforge-output');
+  assert.equal(buildOptions.publish, 'never');
+  assert.deepEqual([...buildOptions.targets.keys()].map((platform) => platform.name), ['windows']);
+
+  // The Chocolatey package must never take the portable .exe for the installer.
+  const job = read('.github/workflows/release.yml').split('  publish-chocolatey:')[1];
+  const installerName = new RegExp(job.match(/-notmatch '(\^StepForge\\.v[^']+)'/)[1]);
+  assert.equal(installerName.test(fileName), false);
+});
+
+// Stands in for electron-builder's build(): writes what its portable target
+// leaves in the output folder, named from the options it was given.
+function fakePortableBuilder(calls, { produce = true } = {}) {
+  return async (options) => {
+    calls.push(options);
+    const { config } = options;
+    const out = config.directories.output;
+    fs.mkdirSync(path.join(out, 'win-unpacked'), { recursive: true });
+    fs.writeFileSync(path.join(out, 'win-unpacked', 'StepForge.exe'), 'the unpacked app, not for release');
+    fs.writeFileSync(path.join(out, 'builder-debug.yml'), 'x: 1');
+    if (!produce) return;
+    const name = config.portable.artifactName
+      .replace('${productName}', config.productName).replace('${buildVersion}', config.buildVersion).replace('${ext}', 'exe');
+    fs.writeFileSync(path.join(out, name), `portable ${config.buildVersion}`);
+  };
+}
+
+test('building the portable .exe puts only StepForge.v<version>.portable.exe in the release folder', async (t) => {
+  const { buildWindowsPortable } = require('../../scripts/package-windows');
+  const releaseDir = makeTmpDir('windows-portable-release');
+  t.after(() => rmrf(releaseDir));
+  const calls = [];
+
+  const written = await buildWindowsPortable({ builder: fakePortableBuilder(calls), releaseDir });
+
+  assert.equal(calls.length, 1);
+  assert.deepEqual([...calls[0].targets.keys()].map((platform) => platform.name), ['windows']);
+  assert.equal(calls[0].config.win.target[0], 'portable');
+  assert.equal(written, path.join(releaseDir, `StepForge.v${BUILD_VERSION}.portable.exe`));
+  // Not win-unpacked's StepForge.exe, nor anything else the build leaves.
+  assert.deepEqual(fs.readdirSync(releaseDir), [`StepForge.v${BUILD_VERSION}.portable.exe`]);
+  assert.equal(fs.readFileSync(written, 'utf8'), `portable ${BUILD_VERSION}`);
+});
+
+test('a portable build that produces no .exe, or fails, fails the release', async (t) => {
+  const { buildWindowsPortable } = require('../../scripts/package-windows');
+  const releaseDir = makeTmpDir('windows-portable-missing');
+  t.after(() => rmrf(releaseDir));
+
+  await assert.rejects(buildWindowsPortable({ builder: fakePortableBuilder([], { produce: false }), releaseDir }),
+    /No portable \.exe artifact was produced/);
+  await assert.rejects(buildWindowsPortable({ builder: async () => { throw new Error('makensis exited with 1'); }, releaseDir }),
+    /Windows portable build failed: makensis exited with 1/);
+  assert.deepEqual(fs.readdirSync(releaseDir), []);
+});

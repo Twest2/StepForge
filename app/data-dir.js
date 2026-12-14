@@ -28,15 +28,22 @@ function legacyWindowsDataDir(env = process.env, homeDir = os.homedir()) {
   return path.join(env.APPDATA || path.join(homeDir, 'AppData', 'Roaming'), 'stepforge');
 }
 
-/** The library-location bookkeeping the app keeps in Electron's userData folder. */
-function libraryLocationFor(userDataDir, { homeDir } = {}) {
+/**
+ * The library-location bookkeeping the app keeps in Electron's userData folder.
+ * `override` fixes the library for this session the way STEPFORGE_DATA_DIR
+ * does (the portable build's library), without putting it in the environment
+ * programs StepForge starts inherit. Like STEPFORGE_DATA_DIR, it also stops the
+ * automatic move out of the old Windows folder: that library isn't ours.
+ */
+function libraryLocationFor(userDataDir, { homeDir, override = null } = {}) {
+  const fixed = override || process.env.STEPFORGE_DATA_DIR || null;
   return new LibraryLocation({
     // Keep this bootstrap setting outside the movable library so a selected
     // destination can be resolved before the store is opened.
     file: path.join(userDataDir, 'library-location.json'),
-    defaultPath: resolveDataDir({ homeDir }),
+    defaultPath: fixed || resolveDataDir({ homeDir }),
     legacyPath: process.platform === 'win32' ? legacyWindowsDataDir(process.env, homeDir) : null,
-    override: process.env.STEPFORGE_DATA_DIR || null,
+    override: fixed,
   });
 }
 

@@ -1,8 +1,8 @@
 name: Release
 
-# Manual release: the Windows installer, the Microsoft Store package, the
-# two Linux packages and the two macOS disk images build concurrently,
-# followed by one GitHub Release, then concurrent ProGet publication for the
+# Manual release: the Windows installer and portable .exe, the Microsoft
+# Store package, the two Linux packages and the two macOS disk images build
+# concurrently, followed by one GitHub Release, then concurrent ProGet publication for the
 # Linux packages and the Windows Chocolatey package, submission of the Store
 # package to Partner Center, and the Homebrew cask update.
 on:
@@ -97,6 +97,20 @@ jobs:
         with:
           name: windows-installer
           path: releases/*.exe
+          if-no-files-found: error
+
+      # StepForge.v<version>.portable.exe runs without installing
+      # (app/portable.js). It's a separate artifact because the Chocolatey
+      # package expects exactly one installer in windows-installer.
+      - name: Package portable Windows .exe
+        env:
+          STEPFORGE_RELEASE_DIR: releases/portable
+        run: npm run package:windows:portable
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: releases/portable/*.portable.exe
           if-no-files-found: error
 
 
@@ -401,7 +415,7 @@ jobs:
           fi
 
           # Shown above the release text, for people who land here first.
-          store_note='**On Windows, [get StepForge from the Microsoft Store](https://apps.microsoft.com/detail/9NDH81CF1HGV).** Microsoft checks and signs every version, Windows installs it without warnings, and it updates itself. Only use the `.exe` below if your PC can'"'"'t use the Store.'$'\n\n''**On a Mac, install StepForge with [Homebrew](https://brew.sh):** `brew install --cask twest2/stepforge/stepforge`'
+          store_note='**On Windows, [get StepForge from the Microsoft Store](https://apps.microsoft.com/detail/9NDH81CF1HGV).** Microsoft checks and signs every version, Windows installs it without warnings, and it updates itself. Only use the `.exe` below if your PC can'"'"'t use the Store.'$'\n\n''**To run StepForge on a Windows PC without installing it**, use the `.portable.exe`. It deletes its guides when it closes, so export the ones you want to keep first.'$'\n\n''**On a Mac, install StepForge with [Homebrew](https://brew.sh):** `brew install --cask twest2/stepforge/stepforge`'
 
           # The release text is the "## What's new" section of the merged release/<tag>
           # pull request, up to the next "##" heading. Looked up by branch because
@@ -449,6 +463,7 @@ jobs:
 
           files=(
             dist/windows-installer/*.exe
+            dist/windows-portable/*.portable.exe
             dist/linux-ubuntu/*.deb
             dist/linux-ubuntu/*.tar.gz
             dist/linux-ubuntu/*.sha256

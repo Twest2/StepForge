@@ -2001,12 +2001,15 @@ body.platform-linux .markdown-preview-box > .description-preview { padding-top: 
 .account-back { align-self: flex-start; }
 
 /* GitHub Pages sharing panel and the Publish to the web dialog. */
-.gh-warning, .storage-warning {
+.gh-warning, .storage-warning, .portable-notice {
   display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; font-size: 12px;
   border: 1px solid color-mix(in srgb, var(--caution) 55%, var(--border));
   background: color-mix(in srgb, var(--caution) 12%, var(--panel-solid));
 }
 .gh-warning p, .storage-warning p { margin: 6px 0 0; }
+/* The portable build's reminder above the library: its guides go when it closes. */
+.portable-notice { margin-bottom: 18px; font-size: 13px; }
+.welcome .portable-notice { width: min(640px, 100%); margin: 28px 0 0; }
 .storage-warning[hidden] { display: none; }
 .gh-warning-icon {
   flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;

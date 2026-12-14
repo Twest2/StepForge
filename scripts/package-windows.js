@@ -71,6 +71,38 @@ function createWindowsInstallerConfig(outputDir) {
   };
 }
 
+// The portable build: one .exe that runs StepForge without installing it.
+// electron-builder's launcher unpacks the app into a temporary folder, runs
+// it, and deletes the folder when StepForge exits; app/portable.js keeps
+// everything StepForge writes in that folder. It runs without administrator
+// rights. Signed like the installer when the signing secrets are set.
+const PORTABLE_SUFFIX = '.portable.exe';
+
+function createWindowsPortableConfig(outputDir) {
+  const { nsis, ...config } = createWindowsInstallerConfig(outputDir);
+  return {
+    ...config,
+    win: { ...config.win, target: ['portable'] },
+    portable: {
+      artifactName: '${productName}.v${buildVersion}.portable.${ext}',
+      requestExecutionLevel: 'user',
+      // true: unpack to a new folder each launch (NSIS's own temporary
+      // folder). Without it electron-builder unpacks every launch of this
+      // .exe to the same %TEMP% folder, which the launcher empties first, so
+      // opening it a second time would delete the running copy's guides.
+      unpackDirName: true,
+    },
+  };
+}
+
+function createWindowsPortableBuildOptions(outputDir) {
+  return {
+    targets: Platform.WINDOWS.createTarget('portable'),
+    config: createWindowsPortableConfig(outputDir),
+    publish: 'never',
+  };
+}
+
 function createWindowsInstallerBuildOptions(outputDir) {
   return {
     targets: Platform.WINDOWS.createTarget('nsis'),
@@ -115,8 +147,39 @@ async function buildWindowsInstaller() {
   console.log(`StepForge ${BUILD_VERSION} Windows installer written to ${releaseInstaller}`);
 }
 
+/**
+ * Builds the portable .exe and copies it, alone, into the release folder
+ * (STEPFORGE_RELEASE_DIR, else releases/). Returns its path. `builder` is
+ * electron-builder's build(); tests pass their own.
+ */
+async function buildWindowsPortable({
+  builder = build,
+  releaseDir = path.resolve(process.env.STEPFORGE_RELEASE_DIR || path.join(ROOT_DIR, 'releases')),
+} = {}) {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stepforge-win-portable-'));
+  const outputDir = path.join(workDir, 'output');
+  fs.mkdirSync(releaseDir, { recursive: true });
+
+  try {
+    await builder(createWindowsPortableBuildOptions(outputDir));
+  } catch (err) {
+    throw new Error(`Windows portable build failed: ${err.message}`);
+  }
+
+  // Only the top folder: win-unpacked holds StepForge.exe too.
+  const built = fs.existsSync(outputDir)
+    && fs.readdirSync(outputDir).find((name) => name.toLowerCase().endsWith(PORTABLE_SUFFIX));
+  if (!built) throw new Error(`No portable .exe artifact was produced in ${outputDir}`);
+  const releasePortable = path.join(releaseDir, built);
+  fs.copyFileSync(path.join(outputDir, built), releasePortable);
+
+  console.log(`StepForge ${BUILD_VERSION} portable Windows .exe written to ${releasePortable}`);
+  return releasePortable;
+}
+
 if (require.main === module) {
-  buildWindowsInstaller().catch((err) => {
+  const run = process.argv.includes('--portable') ? buildWindowsPortable : buildWindowsInstaller;
+  run().catch((err) => {
     console.error(err.message || err);
     process.exitCode = 1;
   });
@@ -128,6 +191,10 @@ module.exports = {
   chocolateyPackageVersion,
   createWindowsInstallerConfig,
   createWindowsInstallerBuildOptions,
+  createWindowsPortableConfig,
+  createWindowsPortableBuildOptions,
+  PORTABLE_SUFFIX,
   findInstallerExe,
   buildWindowsInstaller,
+  buildWindowsPortable,
 };

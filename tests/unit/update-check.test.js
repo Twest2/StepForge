@@ -242,8 +242,9 @@ test('an available update carries the release text as its notes', async () => {
 
 test('main.js checks at startup only for installs that should', () => {
   const main = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../app/main.js'), 'utf8');
-  // Every install checks, Microsoft Store ones included; only source checkouts and the setting turn it off.
-  assert.match(main, /checkUpdatesOnStart: !devBuild && settings\.get\('updates\.checkOnStart'\) !== false,/);
+  // Every install checks, Microsoft Store ones included; only source checkouts,
+  // the portable build (whose settings are new every time) and the setting turn it off.
+  assert.match(main, /checkUpdatesOnStart: !devBuild && !portable && settings\.get\('updates\.checkOnStart'\) !== false,/);
 });
 
 test('a Mac installed with Homebrew is told to run brew upgrade', async () => {

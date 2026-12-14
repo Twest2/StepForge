@@ -2501,4 +2501,12 @@
   "Estimated time": "预计用时",
   "Recording fills this in, rounded up to the next 5 minutes, until you change it. Leave it empty to leave it out.": "在你修改之前，录制时会自动填写此项，向上取整到 5 分钟。留空则不显示。",
   "min": "分钟",
+  'Close StepForge': '关闭 StepForge',
+  'Close StepForge and delete {count} guides?': { other: '关闭 StepForge 并删除 {count} 个指南？' },
+  'This is the portable version of StepForge. When it closes, it deletes its guides and settings from this computer. Export each guide you want to keep before you close it.': '这是 StepForge 的便携版。它关闭时会从这台电脑上删除它的指南和设置。关闭前，请导出每个你想保留的指南。',
+  'Close and delete': '关闭并删除',
+  'This is the portable version of StepForge.': '这是 StepForge 的便携版。',
+  'When you close it, it deletes its guides and settings from this computer. Export each guide you want to keep. Exports are saved to the desktop unless you choose another folder.': '关闭后，它会从这台电脑上删除它的指南和设置。请导出每个你想保留的指南。除非你选择其他文件夹，导出的文件会保存到桌面。',
+  'The portable version keeps its guides in a temporary folder and deletes them when it closes.': '便携版把指南保存在临时文件夹中，并在关闭时删除它们。',
+  'The portable version of StepForge can’t connect to AI agents. Install StepForge to use them.': 'StepForge 便携版无法连接 AI 代理。请安装 StepForge 后再使用。',
 });

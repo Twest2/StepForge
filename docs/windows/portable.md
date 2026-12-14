@@ -36,8 +36,7 @@ and, under **Assets**, download `StepForge.v<version>.portable.exe`.
    See [Getting started](../GETTING_STARTED.md).
 
 3. **Export the guide.** In the guide, click **Export** and pick a format.
-   PDF or HTML are easiest for most people to open. Exports are saved to the
-   desktop unless you choose another folder.
+   Exports are saved to the desktop unless you choose another folder.
 
 4. **Close StepForge.** If there are still guides in it, StepForge asks before
    it closes, because closing deletes them. Click **Cancel** to go back and

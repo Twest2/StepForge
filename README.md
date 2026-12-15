@@ -45,7 +45,7 @@
 
 <p align="center">
   <a href="docs/media/stepforge-demo.mp4"><img src="docs/media/stepforge-demo.gif" alt="StepForge demo: coworkers keep asking how to set something up, StepForge captures the task as 29 screenshot steps, publishes the guide, and one link answers them" width="800"></a><br>
-  <sub><a href="docs/media/stepforge-demo.mp4">Watch the full one-minute video (MP4)</a></sub>
+  <sub><a href="docs/media/stepforge-demo.mp4">Watch in full quality (MP4)</a></sub>
 </p>
 
 ---

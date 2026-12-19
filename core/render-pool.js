@@ -98,6 +98,7 @@ function createPool(size) {
     return worker;
   });
   return {
+    get failed() { return failed; },
     run(msg, urgent = false) {
       if (failed) return Promise.reject(failed);
       workers = workers || start();
@@ -173,4 +174,29 @@ async function prerenderSteps(ast, { pixels = false, cacheDir = null } = {}) {
   return results;
 }
 
-module.exports = { prerenderSteps, threadCount };
+// Library cards share two threads, closed once no card has been drawn for a while.
+const CARD_IDLE_MS = 30 * 1000;
+const cards = { pool: null, running: 0, idle: null };
+
+/**
+ * One screenshot with its annotations and focused view, as RGBA pixels, drawn
+ * off the calling thread. `source` is the stored PNG or WebP file's bytes.
+ */
+async function renderCard({ source, annotations, focusedView }) {
+  clearTimeout(cards.idle);
+  if (!cards.pool || cards.pool.failed) cards.pool = createPool(Math.max(1, Math.min(2, os.availableParallelism() - 1)));
+  cards.running += 1;
+  try {
+    const { width, height, sab } = await cards.pool.run({ type: 'render', source, annotations, focusedView });
+    // Shared memory can't be sent to the window, so hand back a copy.
+    return { width, height, data: Buffer.from(new Uint8Array(sab)) };
+  } finally {
+    cards.running -= 1;
+    if (!cards.running) {
+      cards.idle = setTimeout(() => { void cards.pool.close(); cards.pool = null; }, CARD_IDLE_MS);
+      cards.idle.unref?.();
+    }
+  }
+}
+
+module.exports = { prerenderSteps, renderCard, threadCount };

@@ -83,7 +83,12 @@ function smallThumbnail(guideId, version) {
     const result = await api.library.thumbnail({ guideId, version });
     if (!result) throw new Error('no screenshot');
     if (result.dataUrl) return result.dataUrl; // drawn in an earlier session and saved
-    const bitmap = await createImageBitmap(new Blob([result.bytes]), { resizeWidth: THUMBNAIL_WIDTH * 2, resizeQuality: 'medium' });
+    // An untouched screenshot arrives as its file, a drawn one as raw pixels.
+    const { pixels } = result;
+    const source = pixels
+      ? new ImageData(new Uint8ClampedArray(pixels.data.buffer, pixels.data.byteOffset, pixels.data.length), pixels.width, pixels.height)
+      : new Blob([result.bytes]);
+    const bitmap = await createImageBitmap(source, { resizeWidth: THUMBNAIL_WIDTH * 2, resizeQuality: 'medium' });
     const cropWidth = Math.min(bitmap.width, bitmap.height * 16 / 9);
     const canvas = document.createElement('canvas');
     canvas.width = Math.min(THUMBNAIL_WIDTH, Math.round(cropWidth));

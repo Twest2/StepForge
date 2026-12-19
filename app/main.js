@@ -48,9 +48,8 @@ const { setImageCodec, rasterToPng, sniffImageFormat, readImageSize, optimizeScr
 const { previewFrameAllowed } = require('../core/export-preview');
 const { markdownTarget } = require('../exporters/markdown');
 const { optimizeGuideImages, convertStepsToWebp } = require('../core/image-optimize');
-const { decodePng, encodePng } = require('../core/png');
-const { renderAnnotations, applyFocusedView } = require('../core/raster');
 const { atomicWriteFileSync } = require('../core/util');
+const { renderCard } = require('../core/render-pool');
 const { createImageCodec } = require('../core/image-codec');
 const { AI_TARGETS } = require('../core/text-intel');
 const { agentChangesSince, agentChangesStamp } = require('../core/agent-changes');
@@ -1051,12 +1050,13 @@ function setupIpc() {
       const bytes = fs.readFileSync(thumbnail.file);
       // Draw the annotations, as the editor shows them, and zoom to the focused view (as
       // exports do) at full resolution before the renderer crops and scales. Blurs are
-      // filled before the zoom, so no private pixel leaves.
-      const annotated = thumbnail.annotations.length || thumbnail.focusedView
-        ? encodePng(applyFocusedView(renderAnnotations(decodePng(await rasterToPng(bytes)), thumbnail.annotations), thumbnail.focusedView))
-        : bytes;
-      // A codec request may have yielded while the screenshot or its annotations changed.
-      return currentThumbnail(guideId)?.version === version ? { bytes: annotated } : null;
+      // filled before the zoom, so no private pixel leaves. A worker thread draws it, and
+      // the pixels go back raw: encoding a PNG only to decode it again is the slow part.
+      const card = thumbnail.annotations.length || thumbnail.focusedView
+        ? { pixels: await renderCard({ source: bytes, annotations: thumbnail.annotations, focusedView: thumbnail.focusedView }) }
+        : { bytes };
+      // Drawing yields, so the screenshot or its annotations may have changed meanwhile.
+      return currentThumbnail(guideId)?.version === version ? card : null;
     } catch {
       return null;
     }

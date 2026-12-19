@@ -145,9 +145,10 @@ agents edit your guides** and connect an agent such as Claude Code or Codex
 - For each step, agents also get the app, window and tab title, the name of
   what you clicked, where and how you clicked it, and common shortcuts such as
   Ctrl+C. For password fields, they don't get the tab title or shortcut.
-- Screenshots are shared with your blurs filled in. Agents never get the text
-  you typed while recording, field values, or the text StepForge read from the
-  screen.
+  Window and tab titles, and the step titles StepForge suggests, can contain a
+  search you typed or text from the screen.
+- Screenshots are shared with your blurs filled in. Agents never get StepForge's
+  record of what you typed, field values, or the text it read from the screen.
 - Agents can rewrite text, add placeholders, draw annotations, create guides
   and steps, reorder steps, replace or remove screenshots, delete steps,
   blocks and annotations, and move guides to the Trash. StepForge snapshots a

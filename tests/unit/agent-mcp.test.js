@@ -647,6 +647,7 @@ test('a step says where and how the person clicked, and only when that is certai
   const cropped = marker(0.5, 0.5, 0.1);
   assert.deepEqual(await clickOf([cropped], null), { x: 800, y: 400 });
   assert.deepEqual(await clickOf([marker(0.25, 0.5), marker(0.75, 0.5)]), { kind: 'right' }, 'two markers: no guess');
+  assert.deepEqual(await clickOf([marker(1, 1)], null), { x: 1599, y: 799 }, 'the corner is still a pixel of the screenshot');
   assert.deepEqual(await clickOf([marker(1.2, 0.5)]), { kind: 'right' }, 'cropped out of the picture');
   const drawn = { ...marker(0.25, 0.5), style: { strokeWidth: 3, fill: 'transparent' } };
   assert.equal(await clickOf([drawn], { clickKind: '' }), null, 'an oval someone drew is not a click');
@@ -695,6 +696,14 @@ test('the first text edit to a guide in a session takes one snapshot, which brin
   restoreSnapshot(store, id, snaps[0]);
   assert.equal(store.getGuide(id).title, 'Lab 5');
   assert.deepEqual([first, second].map((s) => store.getStep(id, s.stepId).title), ['Screen capture', 'Paste the answer']);
+  // An edit that couldn't be saved doesn't use up the session's snapshot.
+  const other = store.createGuide({ title: 'Other' }).guideId;
+  const { saveGuide } = store;
+  store.saveGuide = () => { throw new Error('disk full'); };
+  await assert.rejects(call('update_guide', { guide_id: other, title: 'x' }), /disk full/);
+  store.saveGuide = saveGuide;
+  await call('update_guide', { guide_id: other, title: 'x' });
+  assert.equal(agentSnapshots(store, other).length, 2);
   // A new session starts over.
   const next = createAgentTools({ store, agentSettings: () => ({ enabled: true }) });
   await next.find((tool) => tool.name === 'update_guide').handler({ guide_id: id, title: 'Again' });
@@ -711,12 +720,12 @@ test('review_guide lists what a guide still needs, without changing it', async (
   const findings = json(await call('review_guide', { guide_id: id }));
   assert.deepEqual(findings.map((f) => [f.issue, f.number || f.steps?.map((s) => s.number)]), [
     ['untitled_step', '1'],
-    ['no_description', '2'],
     ['unknown_placeholder', '3'],
+    ['no_description', '2'],
     ['repeated_title', ['2', '3']],
   ]);
   assert.equal(findings[0].step_id, first.stepId);
-  assert.match(findings[2].message, /\[\[Porduct\]\] has no value/);
+  assert.match(findings[1].message, /\[\[Porduct\]\] has no value/);
   assert.equal(store.getGuide(id).revision, before);
   assert.equal(agentSnapshots(store, id).length, 0);
 
@@ -724,6 +733,12 @@ test('review_guide lists what a guide still needs, without changing it', async (
   await call('update_step', { guide_id: id, step_id: second.stepId, description: 'Press **Ctrl+V**.' });
   await call('update_step', { guide_id: id, step_id: bad.stepId, title: 'Open the portal', description: 'Open it.' });
   assert.match((await call('review_guide', { guide_id: id })).content[0].text, /^Nothing to fix/);
+
+  // Titles StepForge fills in itself, in any language, and placeholders in the guide's information.
+  const named = store.createGuide({ title: 'Untitled capture', descriptionHtml: '<p>Intro.</p>', metadata: { organization: '[[Company]]' } });
+  const shot = store.addStep(named.guideId, { title: 'Untitled substep', descriptionHtml: '<p>x</p>' }, TINY_PNG, { width: 1, height: 1 });
+  fs.rmSync(store.stepImagePath(named.guideId, shot.stepId, 'working'));
+  assert.deepEqual(json(await call('review_guide', { guide_id: named.guideId })).map((f) => f.issue), ['guide_untitled', 'unknown_placeholder', 'untitled_step', 'missing_screenshot']);
 
   const empty = store.createGuide({ title: '', descriptionHtml: '<p>[[Nope]]</p>' });
   assert.deepEqual(json(await call('review_guide', { guide_id: empty.guideId })).map((f) => f.issue), ['guide_untitled', 'guide_no_description', 'unknown_placeholder']);

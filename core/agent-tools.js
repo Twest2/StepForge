@@ -127,7 +127,10 @@ function clickForAgent(step, shown) {
       && ann.style.fill === 'transparent' && Math.abs(ann.w * width - ann.h * height) < 1);
     const x = markers.length === 1 ? markers[0].x + markers[0].w / 2 : -1;
     const y = markers.length === 1 ? markers[0].y + markers[0].h / 2 : -1;
-    if (x >= 0 && x <= 1 && y >= 0 && y <= 1) Object.assign(out, { x: Math.round(x * shown.width), y: Math.round(y * shown.height) });
+    if (x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+      out.x = Math.min(Math.round(x * shown.width), shown.width - 1);
+      out.y = Math.min(Math.round(y * shown.height), shown.height - 1);
+    }
   }
   const kind = step.captureMetadata?.clickKind;
   if (CLICK_KINDS.includes(kind)) out.kind = kind;
@@ -344,12 +347,14 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
   // One per guide for as long as this server runs: a snapshot for every step
   // of a rewrite would push out the older ones.
   const textSnapshots = new Set();
-  /** Snapshot before this session's first text edit to a guide: the note for the agent, or nothing. */
+  /**
+   * Snapshot before this session's first text edit to a guide: the note for the
+   * agent, or nothing. Add the guide to textSnapshots once the edit is saved, so
+   * a failed one doesn't use up its snapshot.
+   */
   const snapshotBeforeText = (guideId) => {
     if (textSnapshots.has(guideId)) return [];
-    const note = snapshotBefore(guideId, 'edits text');
-    textSnapshots.add(guideId);
-    return [text(note)];
+    return [text(snapshotBefore(guideId, 'edits text'))];
   };
 
   /** A PNG file on this computer, named by its full path, as screenshot bytes and size. */
@@ -478,7 +483,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
     },
     {
       name: 'review_guide',
-      description: 'Check a guide for what still needs work: untitled steps, missing descriptions, [[placeholders]] with no value, and repeated titles. Changes nothing. Hidden steps are left out. Call it after writing a guide; a finding can be fine as it is, such as two steps that really are the same action.',
+      description: 'Check a guide for what still needs work: untitled steps, missing descriptions, missing screenshot files, [[placeholders]] with no value, and repeated titles. Changes nothing. Steps that exports leave out, such as hidden ones, aren\'t checked. Call it after writing a guide; a finding can be fine as it is, such as two steps that really are the same action.',
       annotations: { readOnlyHint: true },
       inputSchema: {
         type: 'object',
@@ -489,8 +494,8 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
       handler({ guide_id: guideId } = {}) {
         requireEnabled();
         const guide = loadGuide(guideId);
-        const findings = reviewGuide({ guide, steps: numberedSteps(store, guide), globals: globalSettings().getGlobalPlaceholders() });
-        return { content: [text(findings.length ? findings : 'Nothing to fix: every visible step has a title and description, and every placeholder has a value.')] };
+        const findings = reviewGuide({ store, guide, steps: numberedSteps(store, guide), globals: globalSettings().getGlobalPlaceholders() });
+        return { content: [text(findings.length ? findings : 'Nothing to fix: every exported step has a title and description, and every placeholder has a value.')] };
       },
     },
     {
@@ -551,6 +556,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           }),
           (guide, revision) => store.saveGuide(guide, { expectedRevision: revision }),
         );
+        textSnapshots.add(guideId);
         onChange(guideId);
         return { content: [text({ guide_id: saved.guideId, title: saved.title, description: descriptionMarkdown(saved.descriptionHtml) }), ...note] };
       },
@@ -722,6 +728,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           },
           (step, revision) => store.saveStep(guideId, step, { expectedRevision: revision }),
         );
+        textSnapshots.add(guideId);
         onChange(guideId);
         return { content: [text(stepForAgent(saved, numberOf(store.getGuide(guideId), stepId))), ...note] };
       },

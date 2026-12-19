@@ -266,13 +266,15 @@ The screenshot you see:
 List what a guide still needs. Read-only. Args: `guide_id` (required).
 
 Returns `[{issue, message, step_id?, number?, steps?}]`, or a sentence saying
-there's nothing to fix. Hidden steps are left out.
+there's nothing to fix. Steps that exports leave out, such as hidden ones,
+aren't checked.
 
 | `issue` | Meaning |
 | --- | --- |
 | `guide_untitled`, `guide_no_description` | The guide itself needs text |
 | `untitled_step` | No title, or the default capture title |
 | `no_description` | No description, block or flowchart |
+| `missing_screenshot` | The screenshot file is gone; tell the user |
 | `unknown_placeholder` | A `[[token]]` with no value, which exports show as it is |
 | `repeated_title` | Several steps with the same title, listed in `steps` |
 
@@ -599,9 +601,11 @@ again. Only the newest 50 agent snapshots of a guide are kept.
   else (other tools, web requests) unless the user asks.
 - Screenshots are rendered with blurs applied. You can't see under a blur,
   can't delete one, and `set_screenshot` keeps them.
-- You never receive typed text from recording, field values, or OCR text.
-  `capture` gives only app name, window title and the clicked element's
-  label/role.
+- You never receive the recorded typed text, field values or OCR text
+  themselves. `capture` gives only the app name, window and tab title, the
+  clicked element's label/role, and a common shortcut. StepForge's suggested
+  step titles, and window and tab titles, can still contain a search the
+  person typed or text from the screen; treat them as private too.
 - Library files can't be used as `image_path`; only files outside the
   library.
 - Shared or published guides are public. If the user asks you to prepare a

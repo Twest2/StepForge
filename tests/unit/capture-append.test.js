@@ -38,7 +38,7 @@ test('captured steps are added in order, and unsaved edits stay', async (t) => {
   Object.assign(editor, {
     guideId, guide: store.getGuide(guideId), steps: [open], stepMap: new Map([[open.stepId, open]]),
     savedStepBaselines: new Map([[open.stepId, structuredClone(open)]]),
-    pendingSave: false, selectStep: async (id) => { editor.selectedStepId = id; }, renderStepList() {},
+    pendingSave: false, selectStep: async (id) => { editor.selectedStepId = id; }, renderStepList() {}, emitMeta() {},
   });
 
   open.title = 'Typed, not saved yet';
@@ -56,4 +56,20 @@ test('captured steps are added in order, and unsaved edits stay', async (t) => {
   editor.replaceStep({ ...store.getStep(guideId, second.stepId), title: 'Blurred meanwhile' });
   assert.equal(editor.stepMap.get(second.stepId).title, 'Blurred meanwhile');
   assert.equal(editor.steps[0], open, 'other steps are untouched');
+
+  // A blur announced before the step arrived wins over the older copy that follows.
+  const fourth = store.addStep(guideId, { title: 'Fourth' });
+  editor.replaceStep({ ...store.getStep(guideId, fourth.stepId), title: 'Fourth, blurred', revision: 99 });
+  await editor.addCapturedStep(fourth.stepId);
+  assert.equal(editor.stepMap.get(fourth.stepId).title, 'Fourth, blurred');
+
+  // A save that fails keeps its step open; a step that can't be read doesn't stop the next one.
+  const fifth = store.addStep(guideId, { title: 'Fifth' });
+  const sixth = store.addStep(guideId, { title: 'Sixth' });
+  fs.writeFileSync(path.join(store.stepDir(guideId, fifth.stepId), 'step.json'), 'not json');
+  editor.pendingSave = true;
+  editor.flushStep = async () => {};
+  await editor.addCapturedStep(sixth.stepId);
+  assert.equal(editor.selectedStepId, fourth.stepId);
+  assert.equal(editor.stepMap.get(sixth.stepId).title, 'Sixth');
 });

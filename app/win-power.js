@@ -108,7 +108,10 @@ function restorePriorities({ priorities = os } = {}) {
   for (const script of scripts) script.kill();
   scripts.clear();
   for (const [pid, priority] of raised) {
-    try { priorities.setPriority(pid, priority); } catch { /* the process has ended */ }
+    try {
+      // Only what is still high: an ended process's id may belong to another by now.
+      if (priorities.getPriority(pid) === os.constants.priority.PRIORITY_HIGH) priorities.setPriority(pid, priority);
+    } catch { /* the process has ended */ }
   }
   raised.clear();
 }

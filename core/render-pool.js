@@ -88,27 +88,31 @@ function createPool(size) {
   };
   // Threads start with the first job: an export drawn before needs none.
   let workers = null;
-  const start = () => Array.from({ length: size }, () => {
-    const worker = new Worker(__filename, { workerData: { renderPool: true } });
-    worker.on('message', ({ closed, error, result }) => {
-      if (closed) return;
-      const job = busy.get(worker);
-      busy.delete(worker);
+  // Each thread is listed as soon as it starts, so close() reaches it even if a later one fails to.
+  const start = () => {
+    workers = [];
+    for (let i = 0; i < size; i += 1) {
+      const worker = new Worker(__filename, { workerData: { renderPool: true } });
+      worker.on('message', ({ closed, error, result }) => {
+        if (closed) return;
+        const job = busy.get(worker);
+        busy.delete(worker);
+        idle.push(worker);
+        if (error) job?.reject(new Error(error));
+        else job?.resolve(result);
+        pump();
+      });
+      worker.once('error', fail);
+      worker.once('exit', (code) => { if (code !== 0) fail(new Error(`Image worker stopped (code ${code}).`)); });
+      workers.push(worker);
       idle.push(worker);
-      if (error) job?.reject(new Error(error));
-      else job?.resolve(result);
-      pump();
-    });
-    worker.once('error', fail);
-    worker.once('exit', (code) => { if (code !== 0) fail(new Error(`Image worker stopped (code ${code}).`)); });
-    idle.push(worker);
-    return worker;
-  });
+    }
+  };
   return {
     get failed() { return failed; },
     run(msg, urgent = false) {
       if (failed) return Promise.reject(failed);
-      workers = workers || start();
+      if (!workers) start();
       return new Promise((resolve, reject) => {
         const job = { msg: { ...msg, id: ++seq }, resolve, reject };
         if (urgent) queue.unshift(job); else queue.push(job);

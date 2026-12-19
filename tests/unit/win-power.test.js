@@ -26,10 +26,17 @@ test('processes go back to the priority they had when recording stops', () => {
   raise([10]); // raised again mid-recording: the first reading still counts
   scripts[0].emit('exit');
 
+  current.set(40, 0);
+  raise([40]);
+  current.set(40, 0); // that process ended and another took its id
+  const set = priorities.setPriority;
+  priorities.setPriority = (pid, value) => { assert.notEqual(pid, 40, 'left alone'); set(pid, value); };
+
   restorePriorities({ priorities });
+  current.delete(40);
   assert.deepEqual([...current], [[10, 0], [20, -7]]);
   assert.equal(scripts[0].killed, false, 'a finished script is left alone');
-  assert.equal(scripts[1].killed, true, 'a script still running cannot raise a process afterwards');
+  assert.equal(scripts.at(-1).killed, true, 'a script still running cannot raise a process afterwards');
 
   current.set(10, -7);
   restorePriorities({ priorities });

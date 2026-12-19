@@ -387,7 +387,6 @@ function stepChanges(before, after, beforeSha, afterSha) {
 const METADATA_LABELS = { author: 'Author', coAuthors: 'Co-authors', organization: 'Organization', guideVersion: 'Guide version' };
 const FLAG_LABELS = {
   focusedViewDefault: 'Focused view for new steps',
-  hideSkippedStepsInExports: 'Hide skipped steps in exports',
 };
 const pretty = (key) => METADATA_LABELS[key] || key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
 

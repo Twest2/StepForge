@@ -593,7 +593,7 @@ function exportDocx(ast, outDir, template = {}) {
     for (const tb of beforeTitle) emit(tb);
     body.push(p(
       `<w:bookmarkStart w:id="${bookmarkId}" w:name="${anchor}"/>` +
-      run(`${step.number}. ${step.title || t('Untitled step')}`, { bold: true, size: headSize }) +
+      run(`${step.number}. ${step.title || t('Untitled step')}${step.skipped ? ` ${t('(skipped)')}` : ''}`, { bold: true, size: headSize }) +
       `<w:bookmarkEnd w:id="${bookmarkId}"/>`,
       headingParagraphProps(step.depth, step.forceNewPage)
     ));

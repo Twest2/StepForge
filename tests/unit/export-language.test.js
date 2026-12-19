@@ -29,7 +29,6 @@ function fixture(t) {
   const { store, guide } = buildFixtureGuide(path.join(dir, 'data'));
   const g = store.getGuide(guide.guideId);
   g.metadata = { ...g.metadata, author: 'Casey', lastVerified: '2026-11-09' };
-  g.flags = { ...g.flags, hideSkippedStepsInExports: false };
   store.saveGuide(g);
   // A step without a title, to show the "Untitled step" fallback.
   store.addStep(guide.guideId, { kind: 'empty', title: '' });

@@ -44,6 +44,7 @@ function exportJson(ast, outDir, template = {}) {
       kind: step.kind,
       status: step.status,
       title: step.title,
+      skipped: step.skipped,
       descriptionHtml: step.descriptionHtml,
       descriptionText: step.descriptionText,
       image: images.has(step.stepId) ? images.get(step.stepId) : null,

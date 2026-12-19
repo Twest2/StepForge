@@ -161,7 +161,6 @@
   'Choose a repository first.': 'Elige primero un repositorio.',
   'storage': 'almacenamiento',
   'StepForge brand profile': 'Perfil de marca de StepForge',
-  'Hide skipped steps in exports': 'Ocultar los pasos omitidos en las exportaciones',
   'Link': 'Enlace',
   'Placeholder {name}': 'Marcador de posición {name}',
   'Delete from Drive': 'Eliminar de Drive',

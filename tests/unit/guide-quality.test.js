@@ -34,7 +34,7 @@ function check(store, guideId, globals = {}) {
 
 test('a finished guide has nothing to check', () => withGuide(({ store, guide }) => {
   // The fixture's text-only substep (a title and a warning block, no
-  // screenshot) is intentional, and its hidden and skipped steps aren't exported.
+  // screenshot) is intentional, and its hidden step isn't exported.
   assert.deepEqual(check(store, guide.guideId), []);
 }));
 

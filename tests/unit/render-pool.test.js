@@ -109,10 +109,17 @@ test('a library card is drawn on a thread with the same pixels as an export', as
   })));
   steps.forEach((step, i) => {
     const expected = renderStepImage(step);
-    assert.deepEqual([drawn[i].width, drawn[i].height], [expected.width, expected.height]);
-    assert.ok(drawn[i].data.equals(expected.data), `step ${i} pixels`);
+    const rows = Math.min(expected.height, Math.ceil(expected.width * 9 / 16));
+    assert.deepEqual([drawn[i].width, drawn[i].height], [expected.width, rows]);
+    assert.ok(drawn[i].data.equals(expected.data.subarray(0, expected.width * rows * 4)), `step ${i} pixels`);
   });
   await assert.rejects(renderCard({ source: Buffer.from('not an image'), annotations: [], focusedView: null }));
   const again = await renderCard({ source: fs.readFileSync(steps[0].image.absPath), annotations: [], focusedView: null });
   assert.ok(again.data.length, 'a bad screenshot does not stop later cards');
+});
+
+test('a tall screenshot sends a card only the part it shows', async () => {
+  const source = encodePng({ width: 160, height: 2000, data: Buffer.alloc(160 * 2000 * 4, 200) });
+  const card = await renderCard({ source, annotations: [], focusedView: null });
+  assert.deepEqual([card.width, card.height, card.data.length], [160, 90, 160 * 90 * 4]);
 });

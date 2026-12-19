@@ -68,9 +68,9 @@ function createHelper(nodePath) {
       helper.jobs.clear();
       for (const job of jobs) job.lost(cause);
     };
-    readMessages(child.stdout, ({ id, error, none, width, height }, body) => {
+    readMessages(child.stdout, ({ id, error, tooLarge, none, width, height }, body) => {
       const result = none ? null : width ? { width, height, data: body } : body;
-      helper.jobs.get(id)?.answer(result, error);
+      helper.jobs.get(id)?.answer(result, tooLarge ? t('Decoded image is too large.') : error);
     });
     child.stdin.on('error', () => {}); // The exit and error handlers report a lost helper.
     child.on('error', lost);
@@ -105,11 +105,17 @@ function createHelper(nodePath) {
   return {
     run,
     get pid() { return current?.child.pid ?? null; },
+    /** Resolves once the process has ended and been reaped. */
     close() {
-      if (!current) return;
+      if (!current) return Promise.resolve();
+      const { child } = current;
       current.closed = true;
-      current.child.kill();
       current = null;
+      return new Promise((resolve) => {
+        child.once('close', resolve);
+        child.ref();
+        child.kill();
+      });
     },
   };
 }
@@ -119,12 +125,7 @@ function createImageCodec({ platform = process.platform, electron = process.vers
   // keeps libvips isolated in UI, export helpers and Electron-hosted MCP alike.
   if (platform === 'linux' && electron) {
     const helper = createHelper(nodePath);
-    const run = async (operation, buffer, options) => {
-      const out = await helper.run(operation, buffer, options);
-      // Raw pixels of a long scrolling capture or flowchart run past half a gigabyte.
-      if ((out?.data || out)?.length > (operation === 'raw' ? 1024 : 512) * 1024 * 1024) throw new Error(t('Decoded image is too large.'));
-      return out;
-    };
+    const { run } = helper;
     return {
       decodeToPng: buffer => run('decode', buffer),
       decodeToRaster: buffer => run('raw', buffer),

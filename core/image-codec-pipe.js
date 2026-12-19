@@ -29,7 +29,8 @@ function readMessages(stream, onMessage) {
       if (size < need) return;
       const header = JSON.parse(all.toString('utf8', 8, jsonEnd));
       const body = all.subarray(jsonEnd, need);
-      chunks = [all.subarray(need)];
+      // Copied, so a small remainder doesn't keep the whole image in memory.
+      chunks = size > need ? [Buffer.from(all.subarray(need))] : [];
       size -= need;
       need = 8;
       onMessage(header, body);

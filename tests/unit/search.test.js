@@ -108,3 +108,22 @@ test('re-indexing a changed guide replaces stale content', (t) => {
   assert.equal(index.searchTitles('gateway').length, 0);
   assert.ok(index.search('gateway').length >= 1);
 });
+
+test('reconciling an unchanged library leaves the index file alone', (t) => {
+  const fs = require('node:fs');
+  const root = makeTmpDir('search-unchanged');
+  t.after(() => rmrf(root));
+  const { store, index, vpn } = buildLibrary(root);
+  index.reconcile(store);
+  const file = path.join(store.indexDir, 'search-index.json');
+  const past = new Date(Date.now() - 60000);
+  fs.utimesSync(file, past, past);
+  const unchanged = fs.statSync(file).mtimeMs;
+
+  new SearchIndex(store.indexDir).reconcile(store);
+  assert.equal(fs.statSync(file).mtimeMs, unchanged);
+
+  store.saveGuide({ ...store.getGuide(vpn.guideId), title: 'Renamed' });
+  new SearchIndex(store.indexDir).reconcile(store);
+  assert.notEqual(fs.statSync(file).mtimeMs, unchanged);
+});

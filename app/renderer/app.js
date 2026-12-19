@@ -507,7 +507,6 @@ class StepForgeApp {
   }
 
   async openExistingWorkspace() {
-    await this.refreshData();
     this.state.query = '';
     this.searchInput.value = '';
     this.state.folderFilter = 'all';

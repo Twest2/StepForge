@@ -1,6 +1,12 @@
 'use strict';
 
-const { spawn } = require('node:child_process');
+const os = require('node:os');
+const childProcess = require('node:child_process');
+
+// What keepProcessesResponsive raised: pid -> the priority it had before.
+const raised = new Map();
+// Scripts still running, which could raise a process after it was restored.
+const scripts = new Set();
 
 /**
  * Opt a set of OS processes out of Windows Power Throttling (EcoQoS) and raise
@@ -23,15 +29,21 @@ const { spawn } = require('node:child_process');
  * PowerShell blocked by policy, a process that already exited) is swallowed —
  * the Chromium switches still apply and capture degrades gracefully.
  *
- * No-op on every non-Windows platform.
+ * No-op on every non-Windows platform. restorePriorities() undoes the high
+ * priority when recording stops.
  *
  * @param {number[]} pids OS process ids to keep responsive.
  */
-function keepProcessesResponsive(pids) {
-  if (process.platform !== 'win32') return;
+function keepProcessesResponsive(pids, { platform = process.platform, spawn = childProcess.spawn, priorities = os } = {}) {
+  if (platform !== 'win32') return;
   // Only integers reach the script, so the interpolation below can't inject.
   const list = [...new Set((pids || []).filter((p) => Number.isInteger(p) && p > 0))];
   if (!list.length) return;
+  for (const pid of list) {
+    if (raised.has(pid)) continue;
+    // Read before the script runs; Chromium gives some processes more than Normal.
+    try { raised.set(pid, priorities.getPriority(pid)); } catch { /* already gone */ }
+  }
 
   const ps = `
 $ErrorActionPreference = 'SilentlyContinue'
@@ -82,11 +94,23 @@ ${list.map((p) => `[SFPower]::Apply(${p})`).join('\n')}
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps],
       { stdio: 'ignore', windowsHide: true },
     );
-    child.on('error', () => { /* PowerShell missing/blocked — best effort */ });
+    scripts.add(child);
+    child.on('error', () => { scripts.delete(child); /* PowerShell missing/blocked — best effort */ });
+    child.on('exit', () => scripts.delete(child));
     child.unref();
   } catch {
     // spawn itself failed; the Chromium switches remain in effect.
   }
 }
 
-module.exports = { keepProcessesResponsive };
+/** Put every raised process back to the priority it had, so StepForge stops competing with other apps. */
+function restorePriorities({ priorities = os } = {}) {
+  for (const script of scripts) script.kill();
+  scripts.clear();
+  for (const [pid, priority] of raised) {
+    try { priorities.setPriority(pid, priority); } catch { /* the process has ended */ }
+  }
+  raised.clear();
+}
+
+module.exports = { keepProcessesResponsive, restorePriorities };

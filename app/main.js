@@ -64,7 +64,7 @@ const { readLock } = require('../core/locks');
 const { resolveCodeStyle } = require('../core/code-highlight');
 const CaptureService = require('./platform/capture-service').captureServiceClass();
 const { TextIntelService } = require('./text-intel');
-const { keepProcessesResponsive } = require('./win-power');
+const { keepProcessesResponsive, restorePriorities } = require('./win-power');
 const { zoomShortcutFromInputEvent } = require('./shortcut-utils');
 const security = require('./security');
 const { linuxPasswordStore } = require('./platform/linux/password-store');
@@ -2625,8 +2625,9 @@ if (!gotLock) {
               blocker = powerSaveBlocker.start('prevent-app-suspension');
             }
             keepResponsive();
-          } else if (powerSaveBlocker.isStarted(blocker)) {
-            powerSaveBlocker.stop(blocker);
+          } else {
+            if (powerSaveBlocker.isStarted(blocker)) powerSaveBlocker.stop(blocker);
+            restorePriorities();
           }
         },
       };

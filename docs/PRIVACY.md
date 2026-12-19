@@ -142,14 +142,17 @@ agents edit your guides** and connect an agent such as Claude Code or Codex
 - **The agent sends what it reads to its own AI provider**, such as Anthropic
   or OpenAI, under that provider's terms. That includes guide and step text
   and, unless you turn off **Agents can see screenshots**, the screenshots.
+- For each step, agents also get the app, window and tab title, the name of
+  what you clicked, where and how you clicked it, and common shortcuts such as
+  Ctrl+C. For password fields, they don't get the tab title or shortcut.
 - Screenshots are shared with your blurs filled in. Agents never get the text
   you typed while recording, field values, or the text StepForge read from the
   screen.
 - Agents can rewrite text, add placeholders, draw annotations, create guides
   and steps, reorder steps, replace or remove screenshots, delete steps,
   blocks and annotations, and move guides to the Trash. StepForge snapshots a
-  guide before each change that deletes, moves or replaces something, and keeps
-  those snapshots in the guide's folder. Agents can't change or delete
+  guide before each change that deletes, moves or replaces something, and before
+  an agent's first text edit to it in a session, and keeps those snapshots in the guide's folder. Agents can't change or delete
   placeholders, or delete blurs.
 - To use a PNG file as a screenshot, an agent names it by its full path, and
   StepForge copies it into the guide. StepForge reads no other file outside

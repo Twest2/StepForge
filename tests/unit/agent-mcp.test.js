@@ -12,7 +12,7 @@ const { Settings } = require('../../core/settings');
 const { encodePng, decodePng } = require('../../core/png');
 const { createImage, fillRect } = require('../../core/raster');
 const { createMcpServer, PROTOCOL_VERSIONS } = require('../../core/mcp-server');
-const { createAgentTools, INSTRUCTIONS } = require('../../core/agent-tools');
+const { createAgentTools, INSTRUCTIONS, instructionsFor } = require('../../core/agent-tools');
 const { recordAgentChange, agentChangesSince } = require('../../core/agent-changes');
 const { listSnapshots, restoreSnapshot, pruneSnapshots, createSnapshot, createAgentSnapshot } = require('../../core/snapshots');
 
@@ -53,7 +53,7 @@ function makeLibrary(t, agents = { enabled: true, screenshots: true }) {
 test('agents get every guide tool except changing or deleting placeholders', (t) => {
   const { tools } = makeLibrary(t);
   assert.deepEqual(tools.map((tool) => tool.name), [
-    'list_guides', 'get_guide', 'get_step', 'create_guide', 'update_guide', 'delete_guide',
+    'list_guides', 'get_guide', 'get_step', 'review_guide', 'create_guide', 'update_guide', 'delete_guide',
     'create_step', 'update_step', 'move_step', 'delete_step', 'delete_blocks', 'set_screenshot', 'remove_screenshot',
     'set_flowchart', 'create_placeholder', 'add_annotations', 'delete_annotations',
     // Behind their own switch (tests/unit/agent-brand-tools.test.js).
@@ -190,7 +190,8 @@ test('the app learns which guides agents changed since it last looked', (t) => {
 });
 
 test('`--mcp` serves the library over stdin and stdout', async (t) => {
-  const { dir, guide, first, store } = makeLibrary(t);
+  const { dir, guide, first, store, settings } = makeLibrary(t);
+  settings.set('language', 'de');
   const child = spawn(process.execPath, [path.join(ROOT, 'app', 'boot.js'), '--mcp'], {
     env: { ...process.env, STEPFORGE_DATA_DIR: dir },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -207,6 +208,7 @@ test('`--mcp` serves the library over stdin and stdout', async (t) => {
   const replies = out.trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(replies.map((r) => r.id), [1, 2], 'one line per reply, nothing else on stdout');
   assert.equal(replies[0].result.serverInfo.name, 'stepforge');
+  assert.match(replies[0].result.instructions, /Write in German, the user's StepForge language/);
   assert.equal(replies[1].result.isError, undefined);
   assert.equal(store.getStep(guide.guideId, first.stepId).title, 'Click Submit');
   // The app polls this file to reload the guide.
@@ -405,7 +407,8 @@ test('agents delete steps after a snapshot that brings them back, screenshot and
 
   await call('delete_step', { guide_id: id, step_id: first.stepId });
   assert.equal(fs.existsSync(store.stepDir(id, first.stepId)), false);
-  const [beforeSecond, beforeFirst] = agentSnapshots(store, id);
+  const [beforeText, beforeSecond, beforeFirst] = agentSnapshots(store, id);
+  assert.match(beforeText, /before_agent_edits_text\.snapshot$/);
   assert.match(beforeSecond, /before_agent_deletes_step_1_1\.snapshot$/);
   assert.match(beforeFirst, /before_agent_deletes_step_1\.snapshot$/);
 
@@ -435,8 +438,8 @@ test('agents move steps with their substeps, with a snapshot before each move', 
   assert.match((await call('move_step', { guide_id: id, step_id: third.stepId, after_step_id: null, parent_step_id: first.stepId })).content[0].text, /break the step numbering/);
 
   const snaps = agentSnapshots(store, id);
-  assert.equal(snaps.length, 2);
-  restoreSnapshot(store, id, snaps[0]);
+  assert.equal(snaps.length, 3, 'one before the nesting change, one before each move');
+  restoreSnapshot(store, id, snaps[1]);
   assert.deepEqual(store.getGuide(id).stepsOrder, [first.stepId, second.stepId, third.stepId]);
   assert.equal(store.getStep(id, second.stepId).parentStepId, first.stepId);
 });
@@ -497,8 +500,8 @@ test('agents delete blocks and annotations, but never blurs, with a snapshot fir
 
   // Refused calls take no snapshot.
   const snaps = agentSnapshots(store, id);
-  assert.equal(snaps.length, 2);
-  restoreSnapshot(store, id, snaps[0]);
+  assert.equal(snaps.length, 3, 'one before the first text edit, one before each deletion');
+  restoreSnapshot(store, id, snaps[1]);
   const back = store.getStep(id, first.stepId);
   assert.deepEqual(back.textBlocks.map((b) => b.id), ['tb1']);
   assert.equal(back.annotations.length, 3);
@@ -627,4 +630,107 @@ test('a live MCP stdio connection loses permissions as soon as access is saved o
   assert.equal((await write('Allowed after re-enabling')).result.isError, undefined);
   child.stdin.end();
   assert.equal(await new Promise(resolve => child.on('close', resolve)), 0);
+});
+
+test('a step says where and how the person clicked, and only when that is certain', async (t) => {
+  const { call, json, guide, store } = makeLibrary(t);
+  const id = guide.guideId;
+  // A 3200 x 1600 screenshot, shown to agents at 1600 x 800. The marker is drawn as app/capture.js draws it.
+  const size = { width: 3200, height: 1600 };
+  const marker = (x, y, d = 0.035) => ({ type: 'oval', x: x - d / 2, y: y - d, w: d, h: d * 2, style: { strokeWidth: 4, fill: 'transparent', stroke: '#2563EB' } });
+  const clickOf = async (annotations, captureMetadata = { clickKind: 'right' }) => {
+    const step = store.addStep(id, { title: 'S', annotations, captureMetadata }, TINY_PNG, size);
+    return json(await call('get_step', { guide_id: id, step_id: step.stepId, include_screenshot: false })).click;
+  };
+  assert.deepEqual(await clickOf([marker(0.25, 0.5)]), { x: 400, y: 400, kind: 'right' });
+  // Cropping to a quarter of the width and half the height stretches its fractions; it stays a circle in pixels.
+  const cropped = marker(0.5, 0.5, 0.1);
+  assert.deepEqual(await clickOf([cropped], null), { x: 800, y: 400 });
+  assert.deepEqual(await clickOf([marker(0.25, 0.5), marker(0.75, 0.5)]), { kind: 'right' }, 'two markers: no guess');
+  assert.deepEqual(await clickOf([marker(1.2, 0.5)]), { kind: 'right' }, 'cropped out of the picture');
+  const drawn = { ...marker(0.25, 0.5), style: { strokeWidth: 3, fill: 'transparent' } };
+  assert.equal(await clickOf([drawn], { clickKind: '' }), null, 'an oval someone drew is not a click');
+});
+
+test('agents get the tab and known shortcuts, but nothing that could be typed text', async (t) => {
+  const { call, json, guide, store } = makeLibrary(t);
+  const captureOf = async (captureMetadata) => {
+    const step = store.addStep(guide.guideId, { title: 'S', captureMetadata });
+    return json(await call('get_step', { guide_id: guide.guideId, step_id: step.stepId })).capture;
+  };
+  assert.deepEqual(await captureOf({ appName: 'chrome.exe', parentTabTitle: 'Grades', recentShortcut: 'Ctrl+C', recentTyped: 'hunter2' }),
+    { app: 'chrome.exe', window: '', element: '', tab: 'Grades', shortcut: 'Ctrl+C' });
+  // AltGr+Q types "@" on a German keyboard and is recorded like this.
+  assert.equal((await captureOf({ appName: 'chrome.exe', recentShortcut: 'Ctrl+Alt+Q' })).shortcut, undefined);
+  assert.equal((await captureOf({ appName: 'chrome.exe', recentShortcut: 'toString' })).shortcut, undefined);
+  assert.deepEqual(await captureOf({ appName: 'chrome.exe', elementLabel: 'Password', elementIsPassword: true, parentTabTitle: 'Bank', recentShortcut: 'Ctrl+V' }),
+    { app: 'chrome.exe', window: '', element: 'Password' });
+});
+
+test('agents can hide a step, show it again and set its status', async (t) => {
+  const { call, json, guide, first, store } = makeLibrary(t);
+  const ids = { guide_id: guide.guideId, step_id: first.stepId };
+  const hidden = json(await call('update_step', { ...ids, hidden: true, status: 'in-progress' }));
+  assert.deepEqual([hidden.hidden, hidden.status, hidden.title], [true, 'in-progress', 'Screen capture']);
+  assert.equal(store.getStep(guide.guideId, first.stepId).hidden, true);
+  const shown = json(await call('update_step', { ...ids, hidden: false }));
+  assert.deepEqual([shown.hidden, shown.status], [false, 'in-progress']);
+  assert.match((await call('update_step', { ...ids, hidden: 'yes' })).content[0].text, /hidden must be true or false/);
+  assert.match((await call('update_step', { ...ids, status: 'finished' })).content[0].text, /status must be one of todo, in-progress, done/);
+  assert.match((await call('update_step', ids)).content[0].text, /Give a title/);
+});
+
+test('the first text edit to a guide in a session takes one snapshot, which brings the old text back', async (t) => {
+  const { call, guide, first, second, store } = makeLibrary(t);
+  const id = guide.guideId;
+  await call('update_guide', { guide_id: id });
+  await call('update_step', { guide_id: id, step_id: first.stepId, status: 'finished' });
+  assert.equal(agentSnapshots(store, id).length, 0, 'refused edits take none');
+  const result = await call('update_step', { guide_id: id, step_id: first.stepId, title: 'Click Submit' });
+  assert.match(result.content[1].text, /saved a snapshot/);
+  assert.equal((await call('update_step', { guide_id: id, step_id: second.stepId, title: 'Paste it' })).content.length, 1);
+  await call('update_guide', { guide_id: id, title: 'New title' });
+  const snaps = agentSnapshots(store, id);
+  assert.equal(snaps.length, 1);
+  restoreSnapshot(store, id, snaps[0]);
+  assert.equal(store.getGuide(id).title, 'Lab 5');
+  assert.deepEqual([first, second].map((s) => store.getStep(id, s.stepId).title), ['Screen capture', 'Paste the answer']);
+  // A new session starts over.
+  const next = createAgentTools({ store, agentSettings: () => ({ enabled: true }) });
+  await next.find((tool) => tool.name === 'update_guide').handler({ guide_id: id, title: 'Again' });
+  assert.equal(agentSnapshots(store, id).length, 2);
+});
+
+test('review_guide lists what a guide still needs, without changing it', async (t) => {
+  const { call, json, guide, first, second, store, settings } = makeLibrary(t);
+  const id = guide.guideId;
+  settings.setGlobalPlaceholders({ stepforge: { format: 'markdown', text: 'Made with StepForge' } });
+  const bad = store.addStep(id, { title: 'paste the  answer', descriptionHtml: '<p>Open [[Porduct]] on [[Date]].</p>' });
+  store.addStep(id, { title: '', hidden: true });
+  const before = store.getGuide(id).revision;
+  const findings = json(await call('review_guide', { guide_id: id }));
+  assert.deepEqual(findings.map((f) => [f.issue, f.number || f.steps?.map((s) => s.number)]), [
+    ['untitled_step', '1'],
+    ['no_description', '2'],
+    ['unknown_placeholder', '3'],
+    ['repeated_title', ['2', '3']],
+  ]);
+  assert.equal(findings[0].step_id, first.stepId);
+  assert.match(findings[2].message, /\[\[Porduct\]\] has no value/);
+  assert.equal(store.getGuide(id).revision, before);
+  assert.equal(agentSnapshots(store, id).length, 0);
+
+  await call('update_step', { guide_id: id, step_id: first.stepId, title: 'Click Submit' });
+  await call('update_step', { guide_id: id, step_id: second.stepId, description: 'Press **Ctrl+V**.' });
+  await call('update_step', { guide_id: id, step_id: bad.stepId, title: 'Open the portal', description: 'Open it.' });
+  assert.match((await call('review_guide', { guide_id: id })).content[0].text, /^Nothing to fix/);
+
+  const empty = store.createGuide({ title: '', descriptionHtml: '<p>[[Nope]]</p>' });
+  assert.deepEqual(json(await call('review_guide', { guide_id: empty.guideId })).map((f) => f.issue), ['guide_untitled', 'guide_no_description', 'unknown_placeholder']);
+});
+
+test('the server instructions name the language to write in, English when unknown', () => {
+  assert.ok(instructionsFor('ja').startsWith(INSTRUCTIONS));
+  assert.match(instructionsFor('ja'), /Write in Japanese/);
+  assert.match(instructionsFor('xx'), /Write in English/);
 });

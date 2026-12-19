@@ -10,7 +10,7 @@ const flowchartModel = require('./flowchart');
 const { renderScreenshotForAi, aiScreenshotSize } = require('./ai-image');
 const { orderedBlocks, blockText } = require('./blocks');
 const { placeholderText } = require('./placeholder-markdown');
-const { ANNOTATION_TYPES, normalizeAnnotation } = require('./schema');
+const { ANNOTATION_TYPES, STEP_STATUSES, normalizeAnnotation } = require('./schema');
 const shapes = require('./annotation-shapes');
 const { BUILT_IN_NAMES, cleanPlaceholderName, isValidPlaceholderName } = require('./ai-placeholders');
 const { withParent, parentMap, isValidOutline, moveSubtree } = require('./step-outline');
@@ -20,12 +20,16 @@ const { sniffImageFormat, readImageSize } = require('./image-format');
 const { createAgentSnapshot } = require('./snapshots');
 const { forgetScreenshotChecks } = require('./redaction');
 const { createBrandTools, BRAND_INSTRUCTIONS } = require('./agent-brand-tools');
+const { reviewGuide } = require('./agent-review');
+const { LANGUAGES } = require('./i18n');
 const {
   normalizeAiBlock,
   mergeAiBlocks,
   splitPinnedParagraphs,
   withPinnedParagraphs,
   normalizeWhitespace,
+  isPasswordField,
+  SHORTCUT_TITLES,
 } = require('./text-intel');
 
 /**
@@ -33,7 +37,8 @@ const {
  * Agents read guides, rewrite their text, make substeps, add placeholders and
  * draw annotations. They can also create and delete guides and steps, move
  * steps, replace or remove screenshots, and delete blocks and annotations;
- * the deletion, step creation/move and screenshot tools snapshot the guide first.
+ * the deletion, step creation/move and screenshot tools snapshot the guide
+ * first, and so does the first text edit to each guide.
  * They can't change or delete placeholders, or delete blurs.
  */
 
@@ -50,19 +55,28 @@ const MAX_SCREENSHOT_BYTES = 50 * 1024 * 1024;
 const COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 const INSTRUCTIONS = [
-  'StepForge holds step-by-step guides a person recorded: each step is a screenshot of one click, with a marker where they clicked.',
+  'StepForge holds step-by-step guides a person recorded: each step is usually a screenshot of one click, with a marker where they clicked. A step\'s "click" gives that point and the kind of click (left, right, middle, double).',
   'You can read guides and rewrite their text: the guide title and description, and each step\'s title, description and blocks (notes, warnings, tips, code, tables).',
   'You can also make a step a substep of an earlier step (update_step parent_step_id), add placeholders (create_placeholder), and draw annotations such as rectangles, arrows and callouts on a screenshot (add_annotations).',
-  'You can also create and delete guides and steps (create_guide, delete_guide, create_step, delete_step), move steps (move_step), replace or remove a step\'s screenshot with a PNG file on this computer (set_screenshot, remove_screenshot), and delete blocks and annotations (delete_blocks, delete_annotations). StepForge snapshots existing guides before deletions, create_step, move_step and screenshot changes. Creating a guide, rewriting text, changing nesting with update_step, adding placeholders and drawing annotations do not create agent snapshots.',
-  'Steps normally come from a real capture, so prefer rewriting what is there over deleting it. You cannot change or delete placeholders, or delete blurs.',
-  'To write a guide: call get_guide, then get_step for each step to see its screenshot, then update_step. Finish with update_guide for the guide\'s title and description.',
+  'You can also create and delete guides and steps (create_guide, delete_guide, create_step, delete_step), move steps (move_step), replace or remove a step\'s screenshot with a PNG file on this computer (set_screenshot, remove_screenshot), and delete blocks and annotations (delete_blocks, delete_annotations). StepForge snapshots existing guides before deletions, create_step, move_step and screenshot changes, and before your first update_step or update_guide to a guide in this session. Later text edits, creating a guide, adding placeholders and drawing annotations do not create agent snapshots.',
+  'Steps normally come from a real capture, so prefer rewriting what is there over deleting it. Hide an accidental click with update_step hidden: true instead of deleting it, and tell the user. You cannot change or delete placeholders, or delete blurs.',
+  'To write a guide: call get_guide, then get_step for each step to see its screenshot, then update_step. Then call update_guide for the guide\'s title and description. Finish with review_guide, and fix what it lists.',
   'Step titles are short imperative actions ("Click Save", "Open Settings"). Descriptions are Markdown, 1–2 sentences per step.',
+  'Write only what the screenshot, the click and the existing text support; never invent details. If you can\'t tell what a step does, set its status to in-progress and tell the user which step to check.',
+  'Write the names of buttons, menus, fields and windows exactly as they appear on screen, and don\'t translate them. Do the same for code, commands, file paths and URLs.',
+  'Add a block only when the reader needs it: a warning before a risky action, a tip that saves time, or a command or value to type. Never repeat the description in a block.',
   'Placeholders: get_guide lists them. In descriptions and blocks, write [[Name]] where a placeholder\'s value would appear; keep titles in plain words. Create a placeholder only for a specific value that repeats, such as a product name, version, URL or course code.',
   'Annotations use pixel coordinates on the screenshot get_step returns. A red circle there is usually the person\'s click marker; don\'t duplicate it.',
   'Keep every [[placeholder]] token exactly as written. Polish text the person wrote rather than replacing its meaning.',
   'A step can have one flowchart (set_flowchart): boxes (process), questions (decision) and Start/End (terminal), joined by arrows. It either replaces the screenshot or shows as a block after the step\'s text. Link a node to a guide step with its step_id.',
   ...BRAND_INSTRUCTIONS,
 ].join('\n');
+
+/** INSTRUCTIONS plus the language to write in: `language` is an interface language code. */
+function instructionsFor(language) {
+  const { english } = LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
+  return `${INSTRUCTIONS}\nWrite in ${english}, the user's StepForge language, unless they ask for another one or the guide is already written in another one.`;
+}
 
 class AgentError extends Error {}
 
@@ -87,7 +101,37 @@ function captureForAgent(meta) {
     window: meta.windowTitle || '',
     element: meta.elementLabel ? `${meta.elementLabel}${meta.elementRole ? ` (${meta.elementRole})` : ''}` : '',
   };
-  return out.app || out.window || out.element ? out : null;
+  if (!isPasswordField(meta)) {
+    if (meta.parentTabTitle) out.tab = meta.parentTabTitle;
+    // Only shortcuts StepForge knows by name: AltGr characters are recorded as
+    // Ctrl+Alt+key, so any other one could be part of typed text.
+    if (Object.hasOwn(SHORTCUT_TITLES, meta.recentShortcut)) out.shortcut = meta.recentShortcut;
+  }
+  return Object.values(out).some(Boolean) ? out : null;
+}
+
+const CLICK_KINDS = ['left', 'right', 'middle', 'double'];
+
+/**
+ * Where the person clicked, in pixels of the screenshot the agent is shown,
+ * and the kind of click; null when neither is known. The click marker isn't
+ * tagged, so it's recognized by how app/capture.js draws it: a circle (also
+ * after a crop) with a 4 px line and no fill. Two of those could be anything,
+ * so then there's no position.
+ */
+function clickForAgent(step, shown) {
+  const out = {};
+  if (shown) {
+    const { width, height } = step.image.size;
+    const markers = (step.annotations || []).filter((ann) => ann.type === 'oval' && ann.style.strokeWidth === 4
+      && ann.style.fill === 'transparent' && Math.abs(ann.w * width - ann.h * height) < 1);
+    const x = markers.length === 1 ? markers[0].x + markers[0].w / 2 : -1;
+    const y = markers.length === 1 ? markers[0].y + markers[0].h / 2 : -1;
+    if (x >= 0 && x <= 1 && y >= 0 && y <= 1) Object.assign(out, { x: Math.round(x * shown.width), y: Math.round(y * shown.height) });
+  }
+  const kind = step.captureMetadata?.clickKind;
+  if (CLICK_KINDS.includes(kind)) out.kind = kind;
+  return Object.keys(out).length ? out : null;
 }
 
 /** Steps in guide order with their display numbers (1, 1.1, 2 …). */
@@ -155,6 +199,8 @@ function stepForAgent(step, number) {
     } : {}),
     hidden: Boolean(step.hidden),
     skipped: Boolean(step.skipped),
+    status: step.status,
+    click: clickForAgent(step, shown),
     capture: captureForAgent(step.captureMetadata),
   };
 }
@@ -295,6 +341,17 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
     return 'StepForge saved a snapshot of the guide first, so the user can undo this in More → Backups & snapshots.';
   };
 
+  // One per guide for as long as this server runs: a snapshot for every step
+  // of a rewrite would push out the older ones.
+  const textSnapshots = new Set();
+  /** Snapshot before this session's first text edit to a guide: the note for the agent, or nothing. */
+  const snapshotBeforeText = (guideId) => {
+    if (textSnapshots.has(guideId)) return [];
+    const note = snapshotBefore(guideId, 'edits text');
+    textSnapshots.add(guideId);
+    return [text(note)];
+  };
+
   /** A PNG file on this computer, named by its full path, as screenshot bytes and size. */
   const readScreenshot = (filePath) => {
     if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) {
@@ -420,6 +477,23 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
       },
     },
     {
+      name: 'review_guide',
+      description: 'Check a guide for what still needs work: untitled steps, missing descriptions, [[placeholders]] with no value, and repeated titles. Changes nothing. Hidden steps are left out. Call it after writing a guide; a finding can be fine as it is, such as two steps that really are the same action.',
+      annotations: { readOnlyHint: true },
+      inputSchema: {
+        type: 'object',
+        properties: { guide_id: { type: 'string' } },
+        required: ['guide_id'],
+        additionalProperties: false,
+      },
+      handler({ guide_id: guideId } = {}) {
+        requireEnabled();
+        const guide = loadGuide(guideId);
+        const findings = reviewGuide({ guide, steps: numberedSteps(store, guide), globals: globalSettings().getGlobalPlaceholders() });
+        return { content: [text(findings.length ? findings : 'Nothing to fix: every visible step has a title and description, and every placeholder has a value.')] };
+      },
+    },
+    {
       name: 'create_guide',
       description: 'Create a new, empty guide. Add its steps with create_step.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
@@ -465,6 +539,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         checkLength(title, MAX_TITLE_CHARS, 'title');
         checkLength(description, MAX_DESCRIPTION_CHARS, 'description');
         if (title === undefined && description === undefined) throw new AgentError('Give a title, a description, or both.');
+        const note = snapshotBeforeText(guideId);
         const saved = saveWithRetry(
           () => store.getGuide(guideId),
           (guide) => ({
@@ -477,7 +552,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           (guide, revision) => store.saveGuide(guide, { expectedRevision: revision }),
         );
         onChange(guideId);
-        return { content: [text({ guide_id: saved.guideId, title: saved.title, description: descriptionMarkdown(saved.descriptionHtml) })] };
+        return { content: [text({ guide_id: saved.guideId, title: saved.title, description: descriptionMarkdown(saved.descriptionHtml) }), ...note] };
       },
     },
     {
@@ -564,7 +639,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
     },
     {
       name: 'update_step',
-      description: 'Rewrite a step\'s title, description (Markdown) and blocks, or make it a substep. Leave a field out to keep it. '
+      description: 'Rewrite a step\'s title, description (Markdown) and blocks, make it a substep, hide it, or set its status. Leave a field out to keep it. '
         + 'Blocks with an "id" from get_step are rewritten in place; blocks without one are added (at most 5 per call). Use delete_blocks to delete one.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: {
@@ -578,6 +653,8 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
             type: ['string', 'null'],
             description: 'Make this step a substep of an earlier step, or null to make it top-level. The parent must be the step right above it or one of that step\'s parents; steps are never reordered.',
           },
+          hidden: { type: 'boolean', description: 'true leaves the step out of exports but keeps it in the guide, e.g. for an accidental click; false shows it again. Its substeps stay visible.' },
+          status: { type: 'string', enum: STEP_STATUSES, description: 'Shown to the person in the editor. New steps are todo.' },
           blocks: {
             type: 'array',
             maxItems: MAX_BLOCKS_PER_CALL,
@@ -601,7 +678,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         required: ['guide_id', 'step_id'],
         additionalProperties: false,
       },
-      handler({ guide_id: guideId, step_id: stepId, title, description, blocks, parent_step_id: parentStepId } = {}) {
+      handler({ guide_id: guideId, step_id: stepId, title, description, blocks, parent_step_id: parentStepId, hidden, status } = {}) {
         requireEnabled();
         const guide = loadGuide(guideId);
         loadStep(guide, stepId);
@@ -617,16 +694,21 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         if (blocks !== undefined && (!Array.isArray(blocks) || blocks.length > MAX_BLOCKS_PER_CALL)) {
           throw new AgentError(`blocks must be a list of at most ${MAX_BLOCKS_PER_CALL} blocks.`);
         }
-        if (title === undefined && description === undefined && !blocks?.length && parentStepId === undefined) {
-          throw new AgentError('Give a title, a description, blocks, a parent_step_id, or any of them together.');
+        if (hidden !== undefined && typeof hidden !== 'boolean') throw new AgentError('hidden must be true or false.');
+        if (status !== undefined && !STEP_STATUSES.includes(status)) throw new AgentError(`status must be one of ${STEP_STATUSES.join(', ')}.`);
+        if ([title, description, parentStepId, hidden, status].every((value) => value === undefined) && !blocks?.length) {
+          throw new AgentError('Give a title, a description, blocks, a parent_step_id, hidden, a status, or any of them together.');
         }
         const normalized = (blocks || []).map((block) => normalizeAiBlock(block, { bodyToHtml: markdownHtml })).filter(Boolean);
+        const note = snapshotBeforeText(guideId);
         const saved = saveWithRetry(
           () => store.getStep(guideId, stepId),
           (step) => {
             const next = { ...step };
             if (title !== undefined && normalizeWhitespace(title)) next.title = normalizeWhitespace(title);
             if (parentStepId !== undefined) next.parentStepId = parentStepId || null;
+            if (hidden !== undefined) next.hidden = hidden;
+            if (status !== undefined) next.status = status;
             if (description !== undefined) {
               next.descriptionHtml = sanitizeHtml(withPinnedParagraphs(step.descriptionHtml, markdownHtml(description)));
             }
@@ -641,7 +723,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           (step, revision) => store.saveStep(guideId, step, { expectedRevision: revision }),
         );
         onChange(guideId);
-        return { content: [text(stepForAgent(saved, numberOf(store.getGuide(guideId), stepId)))] };
+        return { content: [text(stepForAgent(saved, numberOf(store.getGuide(guideId), stepId))), ...note] };
       },
     },
     {
@@ -1052,4 +1134,4 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
   }));
 }
 
-module.exports = { createAgentTools, INSTRUCTIONS, MAX_NEW_AGENT_BLOCKS };
+module.exports = { createAgentTools, INSTRUCTIONS, instructionsFor, MAX_NEW_AGENT_BLOCKS };

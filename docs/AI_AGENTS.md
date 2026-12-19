@@ -144,13 +144,23 @@ contract; repeated here so you can plan before connecting.
 - You can create and delete guides and steps, move steps, replace or remove
   screenshots with PNG files, and delete blocks and annotations.
 - Steps normally come from a real capture, so **prefer rewriting what is
-  there over deleting it**.
+  there over deleting it**. Hide an accidental click (`update_step`
+  `hidden: true`) instead of deleting it, and tell the user.
 - You **cannot** change or delete existing placeholders, or delete blurs.
 - To write a guide: `get_guide` → `get_step` for each step (to see the
-  screenshot) → `update_step` → finish with `update_guide` for the guide's
-  title and description.
+  screenshot) → `update_step` → `update_guide` for the guide's title and
+  description → `review_guide`, and fix what it lists.
 - Step titles are short imperative actions ("Click Save", "Open Settings").
   Descriptions are Markdown, 1–2 sentences per step.
+- Write only what the screenshot, the click and the existing text support. If
+  you can't tell what a step does, set its `status` to `in-progress` and tell
+  the user which step to check.
+- Write on-screen names, code, commands, paths and URLs exactly as they
+  appear. Don't translate them.
+- Add a block only when the reader needs it, and never repeat the description
+  in one.
+- Write in the user's StepForge language, which the server names, unless they
+  ask for another one or the guide is already in another one.
 - In descriptions and blocks, write `[[Name]]` where a placeholder's value
   would appear; keep titles in plain words. Create a placeholder only for a
   specific value that repeats (product name, version, URL, course code).
@@ -240,7 +250,9 @@ Step object:
 | `flowchart`, `flowchart_placement` | Present only if the step has one |
 | `hidden` | Left out of exports |
 | `skipped` | Exported with a "Skipped" label |
-| `capture` | `{app, window, element}` from recording, or `null`. Never typed text, field values or OCR text. |
+| `status` | `todo` (the default), `in-progress` or `done`. Shown in the editor. |
+| `click` | `{x, y, kind}`: where the person clicked, in `screenshot_size` pixels, and `left`, `right`, `middle` or `double`. Parts StepForge doesn't know are left out; `null` if it knows neither. |
+| `capture` | `{app, window, element, tab?, shortcut?}` from recording, or `null`. `tab` is the browser or app tab's title. `shortcut` is a common one pressed before the step, such as `Ctrl+C`. Never typed text, field values or OCR text. |
 
 The screenshot you see:
 
@@ -248,6 +260,24 @@ The screenshot you see:
   tells you the real dimensions you're working in);
 - has every blur already applied, so you never see what the person hid;
 - includes the click marker and other annotations as drawn.
+
+#### `review_guide`
+
+List what a guide still needs. Read-only. Args: `guide_id` (required).
+
+Returns `[{issue, message, step_id?, number?, steps?}]`, or a sentence saying
+there's nothing to fix. Hidden steps are left out.
+
+| `issue` | Meaning |
+| --- | --- |
+| `guide_untitled`, `guide_no_description` | The guide itself needs text |
+| `untitled_step` | No title, or the default capture title |
+| `no_description` | No description, block or flowchart |
+| `unknown_placeholder` | A `[[token]]` with no value, which exports show as it is |
+| `repeated_title` | Several steps with the same title, listed in `steps` |
+
+Findings are suggestions. Two steps can share a title if they really are the
+same action. It checks text only, so still look at the screenshots.
 
 ### 4.2 Guides
 
@@ -260,8 +290,8 @@ sentences). Not snapshotted (there's nothing to lose).
 #### `update_guide`
 
 Rewrite title and/or description. Args: `guide_id` (required), `title`,
-`description`. Give at least one. Omitted fields are kept. Idempotent. Not
-snapshotted.
+`description`. Give at least one. Omitted fields are kept. Idempotent.
+**Snapshotted** if it's your first text edit to the guide (section 6).
 
 #### `delete_guide`
 
@@ -294,9 +324,11 @@ annotations with `add_annotations`.
 | `title` | string | ≤ 300 chars |
 | `description` | string | Markdown, ≤ 20,000 chars |
 | `parent_step_id` | string \| null | Change nesting. Steps are never reordered by this. |
+| `hidden` | boolean | `true` leaves the step out of exports but keeps it; `false` shows it again. Its substeps stay visible. |
+| `status` | `todo` \| `in-progress` \| `done` | Shown to the user in the editor |
 | `blocks` | array, ≤ 20 | See below |
 
-Give at least one of `title`, `description`, `blocks`, `parent_step_id`.
+Give at least one field besides the IDs.
 Omitted fields are kept.
 
 Blocks:
@@ -312,9 +344,7 @@ Blocks:
 | `code` | `language` (label, e.g. `powershell`), `code` |
 | `table` | `rows`: array of rows, each an array of cell strings. First row is the header. |
 
-Not snapshotted. The app's Ctrl+Z can undo it if the guide is open, but don't
-rely on that; tell the user to make a snapshot first if they want a safe way
-back from a big rewrite.
+**Snapshotted** if it's your first text edit to the guide (section 6).
 
 #### `move_step`
 
@@ -544,8 +574,11 @@ action (e.g. "before agent deletes step 3"):
 `delete_guide`, `create_step`, `move_step`, `delete_step`, `delete_blocks`,
 `set_screenshot`, `remove_screenshot`, `set_flowchart`, `delete_annotations`.
 
-These are **not** snapshotted: `create_guide`, `update_guide`,
-`update_step` (text, blocks, nesting), `create_placeholder`,
+`update_step` and `update_guide` share one snapshot per guide, taken before
+the first of them in a session ("before agent edits text"). A session lasts as
+long as the MCP server runs.
+
+These are **not** snapshotted: `create_guide`, `create_placeholder`,
 `add_annotations`, and all brand tools.
 
 When a snapshotted tool succeeds, its result tells you a snapshot was saved.
@@ -553,9 +586,9 @@ Pass that on to the user: "You can undo this in **More → Backups &
 snapshots**." Restoring a snapshot snapshots the current state first, so a
 restore can itself be undone.
 
-Before a large rewrite with `update_step`, suggest the user make a snapshot
-(**More → Backups & snapshots → Create**) if they might want the old text
-back.
+If the user edited the guide after your first text edit, suggest they make a
+snapshot (**More → Backups & snapshots → Create**) before you rewrite it
+again. Only the newest 50 agent snapshots of a guide are kept.
 
 ---
 
@@ -586,7 +619,7 @@ back.
 1. `list_guides` (use `query` if the user named it). If several match, ask.
 2. `get_guide` to see the outline, placeholders and existing text.
 3. For each step in order: `get_step` → look at the screenshot, the click
-   marker, `capture`, and the current title.
+   marker, `click`, `capture`, and the current title.
 4. `update_step` with:
    - `title`: imperative, specific, ≤ ~8 words, naming the control as it
      appears on screen ("Select **Run anyway**" style wording is fine in the
@@ -604,7 +637,9 @@ back.
 7. `update_guide` with a title describing the outcome ("Reset a user's
    password in Entra ID") and a 1–3 sentence description saying who it's for
    and what they'll have at the end.
-8. Tell the user what you changed and to read it before sharing.
+8. `review_guide`, and fix what it lists.
+9. Tell the user what you changed, which steps you hid or set to
+   `in-progress`, and to read it before sharing.
 
 If the user already wrote text, polish it; don't replace its meaning. If you
 can't tell what a step does from the screenshot, say so instead of
@@ -672,6 +707,7 @@ inventing.
 | "can't be a placeholder name" | Invalid or built-in name | ≤ 40 letters/digits/spaces/`_ . -`, not built-in |
 | "already exists" / "already has [[…]]" | Duplicate placeholder | Reuse it |
 | "is a built-in theme and can't be changed" | Editing a theme | Create a profile from its values |
+| "hidden must be" / "status must be" | Wrong type or value | `hidden` is a boolean; `status` is `todo`, `in-progress` or `done` |
 | "Give a title, a description, or both" / "Give a title, a description, blocks…" | Empty update | Send at least one field |
 
 If tools are missing entirely, the client isn't connected: the user should

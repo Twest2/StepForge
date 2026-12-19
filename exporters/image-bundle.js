@@ -58,7 +58,9 @@ function addCaption(img, step, accent, ink = [24, 33, 43, 255], ast = null) {
   text.drawTextCentered(out, pad + badgeW / 2, by + badgeH / 2, num, numSize, [255, 255, 255, 255], { weight: 'bold' });
   const size = Math.round(h * 0.36);
   const tx = pad + badgeW + Math.round(h * 0.28);
-  const title = text.fitText(step.title || t('Untitled step'), size, W - tx - pad, { weight: 'bold' });
+  // A long title is cut short, never the label.
+  const skipped = step.skipped ? ` ${t('(skipped)')}` : '';
+  const title = text.fitText(step.title || t('Untitled step'), size, W - tx - pad - text.lineWidth(skipped, size, 'bold'), { weight: 'bold' }) + skipped;
   text.drawTextCentered(out, tx + text.lineWidth(title, size, 'bold') / 2, img.height + h / 2, title, size, ink, { weight: 'bold' });
   return out;
 }
@@ -106,6 +108,7 @@ function exportImageBundle(ast, outDir, template = {}) {
     steps: ast.steps.map((step) => ({
       number: step.number,
       title: step.title,
+      skipped: step.skipped,
       description: htmlToText(step.descriptionHtml || ''),
       image: files.get(step.stepId)?.fileName || null,
       width: files.get(step.stepId)?.width || null,

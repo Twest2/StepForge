@@ -734,6 +734,57 @@ class GuideEditor {
     this.renderAll();
   }
 
+  /**
+   * A recording stored a step: take in the steps not here yet and select it,
+   * without reading the whole guide again or dropping unsaved edits.
+   */
+  addCapturedStep(stepId) {
+    // One at a time, so an older answer can't undo a newer one.
+    const take = () => this.takeCapturedStep(stepId);
+    this.capturing = (this.capturing || Promise.resolve()).then(take, take);
+    return this.capturing;
+  }
+
+  async takeCapturedStep(stepId) {
+    const guideId = this.guideId;
+    if (this.guide?.guideId !== guideId) return this.reload(stepId); // still opening
+    const fresh = await api.guide.get({ guideId, knownStepIds: this.steps.map((step) => step.stepId) });
+    if (guideId !== this.guideId) return;
+    for (const fetched of fresh.steps) {
+      if (this.stepMap.has(fetched.stepId)) continue;
+      // A blur or AI text announced before this answer arrived is newer than the answer.
+      const early = this.earlySteps?.get(fetched.stepId);
+      const step = early?.revision > fetched.revision ? early : fetched;
+      this.earlySteps?.delete(fetched.stepId);
+      this.stepMap.set(step.stepId, step);
+      this.savedStepBaselines.set(step.stepId, clone(step));
+    }
+    // Only the order: the guide's other fields may hold unsaved edits.
+    this.guide.stepsOrder = fresh.guide.stepsOrder;
+    this.steps = fresh.guide.stepsOrder.map((id) => this.stepMap.get(id)).filter(Boolean);
+    if (this.pendingSave) await this.flushStep();
+    // A failed save keeps its step open, so the retry saves that one.
+    if (this.pendingSave) {
+      this.renderStepList();
+      this.emitMeta();
+      return;
+    }
+    await this.selectStep(stepId);
+  }
+
+  /** A step that isn't open changed in the background (blurred, or documented by AI). */
+  replaceStep(step) {
+    const at = this.steps.findIndex((other) => other.stepId === step.stepId);
+    if (at < 0) {
+      (this.earlySteps ||= new Map()).set(step.stepId, step); // still on its way here
+      return;
+    }
+    this.steps[at] = step;
+    this.stepMap.set(step.stepId, step);
+    this.savedStepBaselines.set(step.stepId, clone(step));
+    this.renderStepList();
+  }
+
   mountShell() {
     this.shellMounted = true;
     this.root.innerHTML = '';
@@ -4827,7 +4878,7 @@ class GuideEditor {
         if (result && result.file) this.onToast(t('Exported {format}.', { format }));
         // Published after the Export dialog closes, in a dialog that shows
         // progress. The local export is done either way.
-        if (publish) publishRequest = { days: publish.days, format, options, brandProfileId };
+        if (publish) publishRequest = { days: publish.days, format, options, brandProfileId, afterExport: true };
         return true;
       },
     });

@@ -22,7 +22,7 @@ basics, start with [Getting started](GETTING_STARTED.md).
 | Fold substeps away | Click the thin line under a step, or right-click → **Collapse step**. Folded steps still export. |
 | Track review | Right-click → **Status** → *Todo*, *In progress* or *Done*. |
 | Leave a step out of exports | Right-click → **Hide**. It stays in the editor. |
-| Mark a step skipped | Right-click → **Skip**. It exports with a "Skipped" label. |
+| Mark a step skipped | Right-click → **Skip**. It exports with a "Skipped" label. GIFs and image bundles show it beside the step title, if titles or captions are on. |
 | Start a new page here | Use **New page** on the step (PDF and other paged formats). |
 | Zoom the exported screenshot to the click | Turn on **Focused** view, then set **Zoom**, **Pan X** and **Pan Y**. |
 

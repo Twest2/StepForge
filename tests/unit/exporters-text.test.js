@@ -20,7 +20,7 @@ const { unzipSync } = require('../../core/zip');
 const { buildFixtureGuide } = require('./fixture-guide');
 const { makeTmpDir, rmrf } = require('./helpers');
 
-test('render AST: numbering, placeholder expansion, hidden/skipped filtering', (t) => {
+test('render AST: numbering, placeholder expansion, hidden steps left out', (t) => {
   const root = makeTmpDir('ast');
   t.after(() => rmrf(root));
   const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
@@ -31,13 +31,13 @@ test('render AST: numbering, placeholder expansion, hidden/skipped filtering', (
   // Guide-level placeholder wins over global.
   assert.ok(ast.guide.descriptionHtml.includes('Casey'));
 
-  // Hidden always excluded; skipped excluded by default flag.
+  // Hidden steps are left out; skipped ones stay, marked.
   const titles = ast.steps.map((s) => s.title);
   assert.ok(!titles.includes('Internal-only note'));
-  assert.ok(!titles.includes('Legacy path'));
+  assert.deepEqual(ast.steps.filter((s) => s.skipped).map((s) => s.title), ['Legacy path']);
 
-  // Hierarchical numbering: 1, 1.1, 2
-  assert.deepEqual(ast.steps.map((s) => s.number), ['1', '1.1', '2']);
+  // Hierarchical numbering: 1, 1.1, 2, 3
+  assert.deepEqual(ast.steps.map((s) => s.number), ['1', '1.1', '2', '3']);
   assert.equal(ast.steps[0].title, 'Open AcmeSync settings');
   assert.equal(ast.steps[1].depth, 1);
 
@@ -89,9 +89,9 @@ test('JSON export produces a parseable document with real image files', (t) => {
 
   const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(doc.guide.title, 'Configure AcmeSync backups');
-  assert.equal(doc.steps.length, 3);
+  assert.deepEqual(doc.steps.map((s) => s.skipped), [false, false, false, true]);
   assert.equal(imageCount, 2);
-  assert.deepEqual(doc.steps.map((s) => s.number), ['1', '1.1', '2']);
+  assert.deepEqual(doc.steps.map((s) => s.number), ['1', '1.1', '2', '3']);
 
   // Image paths are relative to the JSON file and decode as PNGs of the
   // declared dimensions.
@@ -120,7 +120,7 @@ test('Markdown export: TOC anchors resolve, images exist, blocks rendered', (t) 
 
   // Every TOC link points at an anchor that exists in the document.
   const tocLinks = [...md.matchAll(/\]\(#([a-z0-9-]+)\)/g)].map((m) => m[1]);
-  assert.equal(tocLinks.length, 3);
+  assert.equal(tocLinks.length, 4);
   for (const anchor of tocLinks) {
     assert.ok(md.includes(`<a id="${anchor}"></a>`), `anchor ${anchor} exists`);
   }
@@ -247,7 +247,7 @@ test('Wiki.js export: wiki callouts, no raw HTML decoration, images exist', (t) 
   const lines = md.split('\n');
   // Wiki.js shows the page title itself, so the body starts with the summary.
   assert.ok(!lines.some((l) => l.startsWith('# ')));
-  assert.equal(lines[0], '*3 steps · created on ' + ast.generatedAt.slice(0, 10) + '*');
+  assert.equal(lines[0], '*4 steps · created on ' + ast.generatedAt.slice(0, 10) + '*');
   // Wiki.js shows its own page TOC; no inline one or HTML anchors by default.
   assert.ok(!lines.includes('## Contents'));
   assert.ok(!md.includes('<div') && !md.includes('<a id='), 'no raw HTML');
@@ -462,7 +462,7 @@ test('Simple HTML export is self-contained with valid embedded images', (t) => {
 
   // One section per exported step, with the right ids.
   const ids = [...html.matchAll(/<section class="step[^"]*" id="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ['step-1', 'step-1-1', 'step-2']);
+  assert.deepEqual(ids, ['step-1', 'step-1-1', 'step-2', 'step-3']);
 });
 
 test('Rich HTML export: TOC matches sections, checkboxes per step, local-only persistence', (t) => {
@@ -478,10 +478,10 @@ test('Rich HTML export: TOC matches sections, checkboxes per step, local-only pe
   const tocAnchors = [...html.matchAll(/<li class="d\d">\s*<a href="#([^"]+)"/g)].map((m) => m[1]);
   const sectionIds = [...html.matchAll(/<section class="step[^"]*" id="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(tocAnchors, sectionIds);
-  assert.equal(sectionIds.length, 3);
+  assert.equal(sectionIds.length, 4);
 
   const checkboxes = [...html.matchAll(/<input type="checkbox" class="step-done" data-step="([^"]+)"/g)];
-  assert.equal(checkboxes.length, 3);
+  assert.equal(checkboxes.length, 4);
 
   // Progress persists via localStorage only — no network APIs in the script.
   assert.ok(html.includes('localStorage'));
@@ -606,6 +606,7 @@ test('screenshot alt text: one string in the render AST, escaped by the Markdown
     'Screenshot for step 1: Save & exit <now> "quoted" it\'s done',
     'Screenshot for step 1.1: Verify the gear icon is visible',
     'Screenshot for step 2',
+    'Screenshot for step 3: Legacy path',
   ]);
   // Placeholders are expanded before the alt text is built.
   const placeholder = store.getStep(guide.guideId, s1.stepId);

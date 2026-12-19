@@ -41,6 +41,14 @@ deletes it right after reading it, deletes the folder when recording stops
 and takes these screenshots only while recording is running, not while it's
 paused.
 
+### The review and star popup
+
+After your first export or publish, StepForge asks once whether you'd like to
+leave a Store review or a GitHub star. **Maybe later** asks one last time on the
+fourth, and **No thanks** ends it. The buttons stay in **Settings → About**.
+StepForge keeps the count and your answer in its settings on this computer and
+sends neither anywhere.
+
 ### Typed text is not recorded by default
 
 StepForge can optionally record the characters you type between clicks to
@@ -134,15 +142,19 @@ agents edit your guides** and connect an agent such as Claude Code or Codex
 - **The agent sends what it reads to its own AI provider**, such as Anthropic
   or OpenAI, under that provider's terms. That includes guide and step text
   and, unless you turn off **Agents can see screenshots**, the screenshots.
-- Screenshots are shared with your blurs filled in. Agents never get the text
-  you typed while recording, field values, or the text StepForge read from the
-  screen.
+- For each step, agents also get the app, window and tab title, the name of
+  what you clicked, where and how you clicked it, and common shortcuts such as
+  Ctrl+C. For password fields, they don't get the tab title or shortcut.
+  Window and tab titles, and the step titles StepForge suggests, can contain a
+  search you typed or text from the screen.
+- Screenshots are shared with your blurs filled in. Agents never get StepForge's
+  record of what you typed, field values, or the text it read from the screen.
 - Agents can rewrite text, add placeholders, draw annotations, create guides
   and steps, reorder steps, replace or remove screenshots, delete steps,
   blocks and annotations, and move guides to the Trash. StepForge snapshots a
-  guide before each change that deletes, moves or replaces something, and keeps
-  those snapshots in the guide's folder. Agents can't change or delete
-  placeholders, or delete blurs.
+  guide before an agent's first change to it, and again if you edit it in
+  between, and keeps those snapshots in the guide's folder. Agents can't change
+  or delete placeholders, or delete blurs.
 - To use a PNG file as a screenshot, an agent names it by its full path, and
   StepForge copies it into the guide. StepForge reads no other file outside
   your library for an agent, apart from brand files (below).

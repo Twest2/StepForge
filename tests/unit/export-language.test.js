@@ -29,7 +29,6 @@ function fixture(t) {
   const { store, guide } = buildFixtureGuide(path.join(dir, 'data'));
   const g = store.getGuide(guide.guideId);
   g.metadata = { ...g.metadata, author: 'Casey', lastVerified: '2026-11-09' };
-  g.flags = { ...g.flags, hideSkippedStepsInExports: false };
   store.saveGuide(g);
   // A step without a title, to show the "Untitled step" fallback.
   store.addStep(guide.guideId, { kind: 'empty', title: '' });
@@ -69,6 +68,7 @@ test('PDF: cover details, contents and labels follow the language; English is un
   assert.match(en, /Last verified: 2026-11-09/);
   assert.match(en, /\(Contents\) Tj/);
   assert.match(en, /Untitled step/);
+  assert.match(en, /Legacy path\s+\\\(skipped\\\)/, 'a skipped step is labeled');
 
   const fr = pdfStreams(exportPdf(ast('fr'), path.join(dir, 'fr')).file);
   for (const text of ['Dernière vérification : 2026-11-09', 'Auteur : Casey', '(Sommaire) Tj', 'Étape sans titre', 'Open AcmeSync settings']) {
@@ -161,8 +161,7 @@ test('German and Brazilian Portuguese exports carry their labels, with no Englis
     };
     for (const [format, text] of Object.entries(texts)) {
       assert.ok(text.includes(labels[0]) && text.includes(labels[1]), `${language} ${format} labels`);
-      // Word and PowerPoint don't mark skipped steps, in any language.
-      if (format === 'html' || format === 'markdown') assert.ok(text.toLowerCase().includes(labels[2].toLowerCase()), `${language} ${format} skipped step`);
+      assert.ok(text.toLowerCase().includes(labels[2].toLowerCase()), `${language} ${format} skipped step`);
       for (const english of ENGLISH_LABELS) assert.ok(!text.includes(english), `${language} ${format} has no "${english}"`);
     }
   }

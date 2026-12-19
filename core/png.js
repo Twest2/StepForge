@@ -243,7 +243,7 @@ function encodeBand(data, width, opaque, y0, y1, last) {
 }
 
 // Native CRC where Node has it (22.2+): an IDAT chunk is megabytes.
-const chunkCrc = (type, data) => (zlib.crc32 ? zlib.crc32(data, zlib.crc32(type)) : crc32(Buffer.concat([type, data])));
+const chunkCrc = (type, data) => zlib.crc32(data, zlib.crc32(type));
 function chunkOf(type, data) {
   const head = Buffer.alloc(8);
   head.writeUInt32BE(data.length);

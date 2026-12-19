@@ -1183,6 +1183,7 @@ module.exports = {
   isAutomaticCaptureTitle,
   inEveryLanguage,
   isPasswordField,
+  SHORTCUT_TITLES,
   plainTextToHtml,
   normalizeOllamaHost,
   validateOllamaHost,

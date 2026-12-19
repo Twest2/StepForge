@@ -94,8 +94,9 @@ class SearchIndex {
       }
     }
 
-    this.persist();
+    // Rewriting an unchanged index costs more at every start as the library grows.
     if (this.status === 'reset' || reindexed > 0 || removed > 0) {
+      this.persist();
       this.status = this.status === 'reset' ? 'reset' : 'reconciled';
     }
     return { status: this.status, reindexed, removed, total: guides.length };

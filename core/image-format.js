@@ -153,14 +153,14 @@ async function prepareExportImages(store, guideId, { codec = activeCodec, maxSte
   const steps = store.listSteps(guideId);
   let visible = 0;
   const included = guide.stepsOrder.map((id) => steps.get(id))
-    .filter((step) => step && !step.hidden && !(step.skipped && guide.flags?.hideSkippedStepsInExports));
+    .filter((step) => step && !step.hidden);
   const numbers = require('./step-outline').stepNumberMap(included);
   const stepRefs = included.map((step) => ({ stepId: step.stepId, number: numbers.get(step.stepId) }));
   const decodes = []; // [key, bytes, sourceId], decoded together below
   for (const stepId of guide.stepsOrder) {
     const step = steps.get(stepId);
     if (!step) continue;
-    if (step.hidden || (step.skipped && guide.flags?.hideSkippedStepsInExports)) continue;
+    if (step.hidden) continue;
     if (onlyStepIds && !onlyStepIds.includes(stepId)) continue;
     if (maxSteps > 0 && ++visible > maxSteps) break;
     if (flowchart.hasFlowchart(step)) {

@@ -48,14 +48,16 @@ test('clipboard: the guide pastes as plain inline-styled HTML, steps in order wi
   assert.match(html, /<h1[^>]*>Configure AcmeSync backups<\/h1>/);
   assert.match(html, /Maintained by <strong>Casey<\/strong>/);
   assert.ok(!html.includes('[['), 'every placeholder is filled in');
-  const headings = [...html.matchAll(/<(h2|h3)[^>]*><span[^>]*>([\d.]+)\.<\/span> ([^<]+)<\/\1>/g)].map((m) => [m[1], m[2], m[3]]);
+  const headings = [...html.matchAll(/<(h2|h3)[^>]*><span[^>]*>([\d.]+)\.<\/span> ([^<]+)(?: <span[^>]*>\(Skipped\)<\/span>)?<\/\1>/g)].map((m) => [m[1], m[2], m[3]]);
   assert.deepEqual(headings, [
     ['h2', '1', 'Open AcmeSync settings'],
     ['h3', '1.1', 'Verify the gear icon is visible'],
     ['h2', '2', 'Enable nightly backups'],
+    ['h2', '3', 'Legacy path'],
   ]);
-  assert.ok(!html.includes('Internal-only note') && !html.includes('Legacy path'), 'hidden and skipped steps stay out, as in exports');
-  assert.match(html, /3 steps/);
+  assert.ok(!html.includes('Internal-only note'), 'hidden steps stay out, as in exports');
+  assert.match(html, /Legacy path <span[^>]*>\(Skipped\)<\/span>/);
+  assert.match(html, /4 steps/);
 
   // Each image step's screenshot is embedded, annotated as exported.
   assert.equal(imageCount, 2);
@@ -85,10 +87,11 @@ test('clipboard: the plain-text version has the same steps, numbers and blocks',
   assert.equal(text, [
     'Configure AcmeSync backups',
     'Maintained by Casey.',
-    '3 steps',
+    '4 steps',
     '1. Open AcmeSync settings\n\nClick the gear icon, then choose Settings.',
     '1.1. Verify the gear icon is visible\n\nWarning: Access\nAdmins only.',
     '2. Enable nightly backups\n\nUse the schedule below.\n\n    0 2 * * * /usr/local/bin/acmesync --backup\n\nDay | Window\nWeekdays | 02:00-03:00\nWeekends | 04:00-05:00',
+    '3. Legacy path (Skipped)\n\nVersion 1 only.',
   ].join('\n\n') + '\n');
 });
 

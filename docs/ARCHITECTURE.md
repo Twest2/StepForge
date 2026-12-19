@@ -109,7 +109,7 @@ every spotlight cut out of it (`spotlightAreas` in
 ```text
 guide.json + step.json + settings
         │ core/renderast.js  (placeholder expansion, numbering, filtering
-        ▼                     hidden/skipped, focused-view geometry)
+        ▼                     hidden steps, focused-view geometry)
    Render AST  ──► exporters/json.js        .json + steps-<title>/ images
                ──► exporters/markdown.js    .md  + steps-<title>/ images
                ──► exporters/wikijs.js      Wiki.js 2 .md + steps-<title>/ images
@@ -182,10 +182,13 @@ and the model installed.
 `stepforge --mcp` runs an MCP server over stdio for agents such as Claude Code
 and Codex, gated by `ai.agents` (re-read on every request).
 
-- Guide tools live in `core/agent-tools.js`. Each tool that deletes, moves or
-  replaces something first calls `createAgentSnapshot` (`core/snapshots.js`).
-  Text rewrites, substep changes through `update_step`, new placeholders and
-  drawn annotations don't snapshot.
+- Guide tools live in `core/agent-tools.js`. Every change to a guide
+  calls `snapshotBefore` first and `changed` after. That takes one
+  `createAgentSnapshot` (`core/snapshots.js`) for a run of changes, and another
+  only when the guide's revision shows something else saved it since.
+- The click marker isn't tagged in `step.json`. `clickForAgent` finds it by
+  its shape (a circle, 4 px line, no fill), so keep the two in step when
+  changing how `app/capture.js` draws it.
 - Agents can't delete blurs or existing placeholders. A screenshot an agent
   imports must come from outside the library, so raw originals, Trash and
   snapshot files can't be used to get around blurs, and a replaced screenshot
@@ -583,7 +586,8 @@ checked before retiring old files. PNG-only guides remain supported. Cloud sync
 transfers stored bytes unchanged. Long Windows preview paths use content-typed
 data URLs to avoid the Chromium file decoder path limit.
 
-On Linux Electron, image operations use `/usr/bin/node` through a bounded
-stdin/stdout helper (`core/image-codec-worker.js`). This isolates libvips from
+On Linux Electron, image operations use one `/usr/bin/node` helper per process
+(`core/image-codec-worker.js`, over Node IPC). It starts on demand, is replaced
+if it crashes, and exits after a minute without work. This isolates libvips from
 Electron GLib symbol collisions. Linux packages require Node >=22.12.0. Plain
 Node MCP/tests and Windows Electron use the native module directly.

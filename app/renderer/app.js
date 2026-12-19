@@ -83,7 +83,12 @@ function smallThumbnail(guideId, version) {
     const result = await api.library.thumbnail({ guideId, version });
     if (!result) throw new Error('no screenshot');
     if (result.dataUrl) return result.dataUrl; // drawn in an earlier session and saved
-    const bitmap = await createImageBitmap(new Blob([result.bytes]), { resizeWidth: THUMBNAIL_WIDTH * 2, resizeQuality: 'medium' });
+    // An untouched screenshot arrives as its file, a drawn one as raw pixels.
+    const { pixels } = result;
+    const source = pixels
+      ? new ImageData(new Uint8ClampedArray(pixels.data.buffer, pixels.data.byteOffset, pixels.data.length), pixels.width, pixels.height)
+      : new Blob([result.bytes]);
+    const bitmap = await createImageBitmap(source, { resizeWidth: THUMBNAIL_WIDTH * 2, resizeQuality: 'medium' });
     const cropWidth = Math.min(bitmap.width, bitmap.height * 16 / 9);
     const canvas = document.createElement('canvas');
     canvas.width = Math.min(THUMBNAIL_WIDTH, Math.round(cropWidth));
@@ -188,6 +193,8 @@ class StepForgeApp {
       }
     });
 
+    api.app.onSupportAsk?.((ask) => { void this.askForSupport(ask); });
+
     // A guide file opened while StepForge is running (app/main.js imported it).
     api.app.onOpenGuide(async (guideId) => {
       if (!await this.flushEditorBeforeNavigation()) return;
@@ -280,6 +287,8 @@ class StepForgeApp {
         toast(payload.reason === 'redaction'
           ? tn(payload.added, 'Blurred {count} possible private detail in this step.', 'Blurred {count} possible private details in this step.')
           : t('Documentation generated.'));
+      } else {
+        this.editor.replaceStep(payload.step);
       }
     }
   }
@@ -288,7 +297,9 @@ class StepForgeApp {
     if (!payload || !payload.guideId) return;
     this.updateCaptureState(await api.capture.state());
     if (this.state.view === 'editor' && this.editor.guideId === payload.guideId) {
-      await this.editor.reload(payload.step && payload.step.stepId ? payload.step.stepId : this.editor.selectedStepId);
+      // Without a step, the recording's time changed: read the guide again.
+      if (payload.step?.stepId) await this.editor.addCapturedStep(payload.step.stepId);
+      else await this.editor.reload();
       return;
     }
     await this.refreshLibrary();
@@ -498,7 +509,6 @@ class StepForgeApp {
   }
 
   async openExistingWorkspace() {
-    await this.refreshData();
     this.state.query = '';
     this.searchInput.value = '';
     this.state.folderFilter = 'all';
@@ -1513,7 +1523,23 @@ class StepForgeApp {
     await this.openGuide(result.guide.guideId);
   }
 
-  async openSettings(section) {
+  /** The review/star ask (core/support-prompt.js), after the export's own dialogs. */
+  async askForSupport({ last }) {
+    if (this.askingForSupport) return;
+    this.askingForSupport = true;
+    try {
+      await dialogs.whenNoDialog();
+      // Answered from Settings → About while this waited.
+      if ((await api.settings.all()).support?.done) return;
+      const info = await api.app.info();
+      const answer = await dialogs.showSupportDialog({ api, storeReview: info.storeReview, last });
+      if (answer === 'declined') await this.openSettings('about', { highlightSupport: true });
+    } finally {
+      this.askingForSupport = false;
+    }
+  }
+
+  async openSettings(section, { highlightSupport = false } = {}) {
     const settings = await api.settings.all();
     const placeholders = await api.settings.globalPlaceholders();
     await dialogs.showSettingsDialog({
@@ -1521,6 +1547,7 @@ class StepForgeApp {
       settings,
       placeholders,
       section,
+      highlightSupport,
       onPublishToWeb: (guideId, title) => this.publishToWeb(guideId, title),
       // Language and updates can reload or close StepForge. Flush the open guide first.
       flushEdits: () => this.flushEditorBeforeNavigation(),

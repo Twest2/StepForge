@@ -583,7 +583,8 @@ checked before retiring old files. PNG-only guides remain supported. Cloud sync
 transfers stored bytes unchanged. Long Windows preview paths use content-typed
 data URLs to avoid the Chromium file decoder path limit.
 
-On Linux Electron, image operations use `/usr/bin/node` through a bounded
-stdin/stdout helper (`core/image-codec-worker.js`). This isolates libvips from
+On Linux Electron, image operations use one `/usr/bin/node` helper per process
+(`core/image-codec-worker.js`, over Node IPC). It starts on demand, is replaced
+if it crashes, and exits after a minute without work. This isolates libvips from
 Electron GLib symbol collisions. Linux packages require Node >=22.12.0. Plain
 Node MCP/tests and Windows Electron use the native module directly.

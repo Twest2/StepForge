@@ -4,6 +4,7 @@
 // Electron, export workers and the headless MCP process on Windows and Linux.
 const sharp = (...args) => require('sharp')(...args);
 const { t } = require('./ui-text');
+const { writeMessage, readMessages } = require('./image-codec-pipe');
 
 // Electron's nativeImage.toBitmap() is premultiplied BGRA; swap B and R, keep alpha.
 const BGRA_TO_RGBA = [[0, 0, 1, 0], [0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 1]];
@@ -29,51 +30,113 @@ function webpOptions(lossless, quality) {
   return { lossless, quality: Math.round(quality * 100), alphaQuality: 100, exact: true, effort: 4 };
 }
 
+// The helper is retired after this long without work, so it costs no memory between sessions.
+const HELPER_IDLE_MS = 60 * 1000;
+const HELPER_TIMEOUT_MS = 120 * 1000;
+
+/**
+ * One long-lived plain Node process for image work (core/image-codec-worker.js),
+ * started on demand. Starting one per operation cost more than most operations.
+ */
+function createHelper(nodePath) {
+  const { spawn } = require('node:child_process');
+  const os = require('node:os');
+  const path = require('node:path');
+  let current = null;
+  let seq = 0;
+
+  // An idle helper never keeps the app, a worker or a test run alive.
+  const hold = ({ child }, held) => {
+    for (const handle of [child, child.stdin, child.stdout]) handle?.[held ? 'ref' : 'unref']?.();
+  };
+  const rest = (helper) => {
+    hold(helper, false);
+    helper.idle = setTimeout(() => { if (current === helper) current = null; helper.child.kill(); }, HELPER_IDLE_MS);
+    helper.idle.unref?.();
+  };
+  const start = () => {
+    const child = spawn(nodePath, [path.join(__dirname, 'image-codec-worker.js')], {
+      stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true,
+      // Each operation occupies one of these threads; Node's default of 4 would queue a bulk conversion.
+      env: { ...process.env, UV_THREADPOOL_SIZE: String(Math.min(8, os.availableParallelism())) },
+    });
+    const helper = { child, jobs: new Map(), idle: null, closed: false };
+    const lost = (cause) => {
+      if (current === helper) current = null;
+      clearTimeout(helper.idle);
+      const jobs = [...helper.jobs.values()];
+      helper.jobs.clear();
+      for (const job of jobs) job.lost(cause);
+    };
+    readMessages(child.stdout, ({ id, error, none, width, height }, body) => {
+      const result = none ? null : width ? { width, height, data: body } : body;
+      helper.jobs.get(id)?.answer(result, error);
+    });
+    child.stdin.on('error', () => {}); // The exit and error handlers report a lost helper.
+    child.on('error', lost);
+    child.on('close', () => lost(new Error(t('Image processing failed.'))));
+    return helper;
+  };
+
+  const run = (operation, input, options = {}, retry = true) => new Promise((resolve, reject) => {
+    const helper = current || (current = start());
+    const id = ++seq;
+    const done = (settle, value) => {
+      clearTimeout(timer);
+      helper.jobs.delete(id);
+      if (!helper.jobs.size && current === helper) rest(helper);
+      settle(value);
+    };
+    const timer = setTimeout(() => { done(reject, new Error(t('Image processing timed out.'))); helper.child.kill(); }, HELPER_TIMEOUT_MS);
+    helper.jobs.set(id, {
+      answer: (result, error) => (error ? done(reject, new Error(error)) : done(resolve, result)),
+      // One crash fails every operation in the helper, so each gets a second try in a new one.
+      lost: (cause) => {
+        clearTimeout(timer);
+        if (retry && !helper.closed && helper.child.pid) resolve(run(operation, input, options, false));
+        else reject(cause);
+      },
+    });
+    clearTimeout(helper.idle);
+    hold(helper, true);
+    writeMessage(helper.child.stdin, { id, operation, options }, input);
+  });
+
+  return {
+    run,
+    get pid() { return current?.child.pid ?? null; },
+    close() {
+      if (!current) return;
+      current.closed = true;
+      current.child.kill();
+      current = null;
+    },
+  };
+}
+
 function createImageCodec({ platform = process.platform, electron = process.versions.electron, nodePath = '/usr/bin/node' } = {}) {
   // Linux Electron leaks GLib symbols into native addons. A plain Node process
   // keeps libvips isolated in UI, export helpers and Electron-hosted MCP alike.
   if (platform === 'linux' && electron) {
-    const { spawn } = require('node:child_process');
-    const path = require('node:path');
-    const run = (operation, buffer, options = {}) => new Promise((resolve, reject) => {
-      const child = spawn(nodePath, [path.join(__dirname, 'image-codec-worker.js'), operation, JSON.stringify(options)], {
-        stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
-      });
-      const chunks = [];
-      let size = 0;
-      let error = '';
-      const timer = setTimeout(() => { child.kill(); reject(new Error(t('Image processing timed out.'))); }, 120000);
-      child.stdout.on('data', chunk => {
-        size += chunk.length;
-        // Raw pixels of a long scrolling capture or flowchart run past half a gigabyte.
-        if (size > (operation === 'raw' ? 1024 : 512) * 1024 * 1024) { child.kill(); reject(new Error(t('Decoded image is too large.'))); }
-        else chunks.push(chunk);
-      });
-      child.stderr.on('data', chunk => { if (error.length < 8192) error += chunk; });
-      child.on('error', cause => { clearTimeout(timer); reject(cause); });
-      child.on('close', code => {
-        clearTimeout(timer);
-        if (code !== 0) reject(new Error(error.trim() || t('Image processing failed.')));
-        else resolve(size ? Buffer.concat(chunks) : null);
-      });
-      child.stdin.on('error', () => {}); // Exit/error handlers report a refused input pipe.
-      child.stdin.end(buffer);
-    });
+    const helper = createHelper(nodePath);
+    const run = async (operation, buffer, options) => {
+      const out = await helper.run(operation, buffer, options);
+      // Raw pixels of a long scrolling capture or flowchart run past half a gigabyte.
+      if ((out?.data || out)?.length > (operation === 'raw' ? 1024 : 512) * 1024 * 1024) throw new Error(t('Decoded image is too large.'));
+      return out;
+    };
     return {
       decodeToPng: buffer => run('decode', buffer),
-      decodeToRaster: async (buffer) => {
-        const out = await run('raw', buffer);
-        return { width: out.readUInt32BE(0), height: out.readUInt32BE(4), data: out.subarray(8) };
-      },
+      decodeToRaster: buffer => run('raw', buffer),
       encodeWebp: (buffer, options) => run('encode', buffer, options),
       cropPng: async (png, rect) => { cropRect(rect); return run('crop', png, rect); },
       bitmapToPng: async (bgra, width, height) => { bitmapSize(bgra, width, height); return run('bitmap', bgra, { width, height }); },
       bitmapToWebp: async (bgra, width, height, { quality = 0.95 } = {}) => {
         bitmapSize(bgra, width, height);
-        const webp = await run('bitmap-webp', bgra, { width, height, quality });
-        return webp.length ? webp : null;
+        return run('bitmap-webp', bgra, { width, height, quality });
       },
-      close() {},
+      get helperPid() { return helper.pid; },
+      close: helper.close,
     };
   }
   return {

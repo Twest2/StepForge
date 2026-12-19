@@ -270,6 +270,48 @@ test('Linux Electron isolates real image operations in a plain Node process', as
   await assert.rejects(isolated.decodeToPng(Buffer.from('broken input')), /unsupported|Input buffer/i);
 });
 
+test('the Linux helper is reused, answers in parallel, and is replaced after it dies', async (t) => {
+  const isolated = createImageCodec({ platform: 'linux', electron: 'test', nodePath: process.execPath });
+  t.after(() => isolated.close());
+  const png = screenshot();
+  await isolated.decodeToRaster(png);
+  const first = isolated.helperPid;
+  const all = await Promise.all(Array.from({ length: 6 }, () => isolated.encodeWebp(png, { lossless: true })));
+  assert.ok(all.every((webp) => sniffImageFormat(webp) === 'webp'));
+  assert.equal(isolated.helperPid, first, 'one process serves them all');
+
+  const pending = isolated.encodeWebp(png, { lossless: true });
+  process.kill(first);
+  assert.equal(sniffImageFormat(await pending), 'webp', 'work caught by a crash is done again');
+  assert.notEqual(isolated.helperPid, first);
+
+  isolated.close();
+  assert.equal(isolated.helperPid, null);
+  assert.equal(sniffImageFormat(await isolated.encodeWebp(png, { lossless: true })), 'webp', 'a closed helper starts again on demand');
+
+  const missing = createImageCodec({ platform: 'linux', electron: 'test', nodePath: '/nonexistent/node' });
+  await assert.rejects(missing.decodeToPng(png), /ENOENT/);
+});
+
+test('helper messages survive arriving in pieces or several at once', () => {
+  const { PassThrough } = require('node:stream');
+  const { writeMessage, readMessages } = require('../../core/image-codec-pipe');
+  const wire = new PassThrough();
+  const sent = [];
+  wire.on('data', (chunk) => sent.push(chunk));
+  writeMessage(wire, { id: 1 }, Buffer.from('pixels'));
+  writeMessage(wire, { id: 2 });
+  const whole = Buffer.concat(sent);
+
+  for (const step of [1, 3, whole.length]) {
+    const stream = new PassThrough();
+    const got = [];
+    readMessages(stream, (header, body) => got.push([header.id, body.toString()]));
+    for (let i = 0; i < whole.length; i += step) stream.write(whole.subarray(i, i + step));
+    assert.deepEqual(got, [[1, 'pixels'], [2, '']], `${step} bytes at a time`);
+  }
+});
+
 /** A 4x2 image with a different color in every pixel, and the same as Electron's premultiplied BGRA. */
 function pixelGrid() {
   const image = raster.createImage(4, 2, [0, 0, 0, 255]);

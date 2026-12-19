@@ -68,6 +68,7 @@ test('PDF: cover details, contents and labels follow the language; English is un
   assert.match(en, /Last verified: 2026-11-09/);
   assert.match(en, /\(Contents\) Tj/);
   assert.match(en, /Untitled step/);
+  assert.match(en, /Legacy path\s+\\\(skipped\\\)/, 'a skipped step is labeled');
 
   const fr = pdfStreams(exportPdf(ast('fr'), path.join(dir, 'fr')).file);
   for (const text of ['Dernière vérification : 2026-11-09', 'Auteur : Casey', '(Sommaire) Tj', 'Étape sans titre', 'Open AcmeSync settings']) {

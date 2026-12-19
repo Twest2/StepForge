@@ -18,7 +18,7 @@ const { exportTranslator } = require('./export-text');
 
 /**
  * The Render AST is the single normalized document model every exporter
- * consumes. It resolves placeholders, hierarchical numbering, hidden/skipped
+ * consumes. It resolves placeholders, hierarchical numbering, hidden-step
  * filtering, and absolute image paths — exporters never read the store.
  */
 

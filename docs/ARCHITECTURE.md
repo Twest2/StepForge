@@ -109,7 +109,7 @@ every spotlight cut out of it (`spotlightAreas` in
 ```text
 guide.json + step.json + settings
         │ core/renderast.js  (placeholder expansion, numbering, filtering
-        ▼                     hidden/skipped, focused-view geometry)
+        ▼                     hidden steps, focused-view geometry)
    Render AST  ──► exporters/json.js        .json + steps-<title>/ images
                ──► exporters/markdown.js    .md  + steps-<title>/ images
                ──► exporters/wikijs.js      Wiki.js 2 .md + steps-<title>/ images

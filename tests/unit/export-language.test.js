@@ -160,8 +160,7 @@ test('German and Brazilian Portuguese exports carry their labels, with no Englis
     };
     for (const [format, text] of Object.entries(texts)) {
       assert.ok(text.includes(labels[0]) && text.includes(labels[1]), `${language} ${format} labels`);
-      // Word and PowerPoint don't mark skipped steps, in any language.
-      if (format === 'html' || format === 'markdown') assert.ok(text.toLowerCase().includes(labels[2].toLowerCase()), `${language} ${format} skipped step`);
+      assert.ok(text.toLowerCase().includes(labels[2].toLowerCase()), `${language} ${format} skipped step`);
       for (const english of ENGLISH_LABELS) assert.ok(!text.includes(english), `${language} ${format} has no "${english}"`);
     }
   }

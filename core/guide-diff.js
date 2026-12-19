@@ -403,6 +403,7 @@ function guideChanges(a, b) {
     changes.push(fieldChange(`Placeholder [[${key}]]`, a.placeholders?.[key] ?? null, b.placeholders?.[key] ?? null));
   }
   for (const key of keys(a.flags, b.flags)) {
+    if (key === 'hideSkippedStepsInExports') continue; // saved in older guides; nothing reads it now
     changes.push(fieldChange(FLAG_LABELS[key] || pretty(key), yesNo(a.flags?.[key]), yesNo(b.flags?.[key])));
   }
   changes.push(fieldChange('Theme', a.themeOverride || 'system', b.themeOverride || 'system'));

@@ -182,11 +182,10 @@ and the model installed.
 `stepforge --mcp` runs an MCP server over stdio for agents such as Claude Code
 and Codex, gated by `ai.agents` (re-read on every request).
 
-- Guide tools live in `core/agent-tools.js`. Each tool that deletes, moves or
-  replaces something first calls `createAgentSnapshot` (`core/snapshots.js`).
-  `update_step` and `update_guide` do so once per guide per `--mcp` process:
-  one per step would push older agent snapshots past their limit of 50. New
-  placeholders and drawn annotations don't snapshot.
+- Guide tools live in `core/agent-tools.js`. Every change to a guide
+  calls `snapshotBefore` first and `changed` after. That takes one
+  `createAgentSnapshot` (`core/snapshots.js`) for a run of changes, and another
+  only when the guide's revision shows something else saved it since.
 - The click marker isn't tagged in `step.json`. `clickForAgent` finds it by
   its shape (a circle, 4 px line, no fill), so keep the two in step when
   changing how `app/capture.js` draws it.

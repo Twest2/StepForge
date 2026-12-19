@@ -68,15 +68,12 @@ turn on **Let AI agents edit brand profiles**.
 
 ### Undo what an agent did
 
-Before an agent deletes, moves or adds a step, changes a screenshot or
-flowchart, or deletes blocks or annotations, StepForge snapshots the guide
-(for example "before agent deletes step 3"). It also takes one before the
-agent's first text edit to a guide ("before agent edits text"). To undo, open
-**More → Backups & snapshots** and restore the one before the change.
+StepForge snapshots a guide once, before an agent's first change to it. To undo
+everything the agent did, open **More → Backups & snapshots** and restore
+"before agent edits the guide".
 
-Later text edits in the same agent session, new placeholders and drawn
-annotations don't snapshot. If you edit the guide yourself between two
-rewrites, make a snapshot first.
+If you edit the guide yourself and the agent then changes it again, StepForge
+takes another snapshot first, so your edits are kept too.
 A guide an agent deletes goes to the Trash.
 
 Turning off **Let AI agents edit your guides** cuts off every agent at once.

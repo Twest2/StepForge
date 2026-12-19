@@ -287,20 +287,18 @@ same action. It checks text only, so still look at the screenshots.
 
 Create an empty guide. Args: `title` (required; what the reader will get
 done, e.g. "Submit a lab in Canvas"), `description` (Markdown, 1–3
-sentences). Not snapshotted (there's nothing to lose).
+sentences).
 
 #### `update_guide`
 
 Rewrite title and/or description. Args: `guide_id` (required), `title`,
 `description`. Give at least one. Omitted fields are kept. Idempotent.
-**Snapshotted** if it's your first text edit to the guide (section 6).
 
 #### `delete_guide`
 
 Move a guide and its steps to the Trash, where the user can restore it for
 30 days (or longer, depending on **Settings → General → Trash**). Args:
-`guide_id`. **Snapshotted first.** If the user has the guide open, the app
-returns them to the library.
+`guide_id`. If the user has the guide open, the app returns them to the library.
 
 ### 4.3 Steps
 
@@ -315,8 +313,8 @@ returns them to the library.
 | `parent_step_id` | string \| null | Parent, or `null` for top level. Omit to nest like the step above (or under it if its substeps follow). |
 | `image_path` | string | Absolute path to a PNG (or WebP) file to use as the screenshot |
 
-**Snapshotted first.** Add blocks afterwards with `update_step` and
-annotations with `add_annotations`.
+Add blocks afterwards with `update_step` and annotations with
+`add_annotations`.
 
 #### `update_step`
 
@@ -346,24 +344,22 @@ Blocks:
 | `code` | `language` (label, e.g. `powershell`), `code` |
 | `table` | `rows`: array of rows, each an array of cell strings. First row is the header. |
 
-**Snapshotted** if it's your first text edit to the guide (section 6).
-
 #### `move_step`
 
 Move a step with its substeps. Args: `guide_id`, `step_id`, `after_step_id`
 (required; `null` = very top; to land after a step *and all its substeps*,
 pass its last substep), `parent_step_id` (optional; parent at the new place).
 StepForge re-nests so numbering still reads top to bottom. A step can't move
-into its own substeps. **Snapshotted first.**
+into its own substeps.
 
 #### `delete_step`
 
 Delete a step and its screenshot. Its substeps move up one level. Args:
-`guide_id`, `step_id`. **Snapshotted first.**
+`guide_id`, `step_id`.
 
 #### `delete_blocks`
 
-Args: `guide_id`, `step_id`, `block_ids` (1–50). **Snapshotted first.**
+Args: `guide_id`, `step_id`, `block_ids` (1–50).
 
 #### Nesting rule
 
@@ -377,7 +373,7 @@ bottom.
 #### `set_screenshot`
 
 Replace a step's screenshot, or give a screenshot to a step without one.
-Args: `guide_id`, `step_id`, `image_path`. **Snapshotted first.**
+Args: `guide_id`, `step_id`, `image_path`.
 
 - `image_path` must be an **absolute** path to a **PNG or WebP** file of at
   most **50 MB**. Convert other formats to PNG first.
@@ -390,14 +386,14 @@ Args: `guide_id`, `step_id`, `image_path`. **Snapshotted first.**
 #### `remove_screenshot`
 
 Remove a step's screenshot and the annotations on it. The step keeps its
-text and blocks. Fails if there's no screenshot. **Snapshotted first.**
+text and blocks. Fails if there's no screenshot.
 
 ### 4.5 Annotations
 
 #### `add_annotations`
 
 Args: `guide_id`, `step_id`, `annotations` (1–20 items). Added beside
-existing annotations. Fails if the step has no screenshot. Not snapshotted.
+existing annotations. Fails if the step has no screenshot.
 
 Coordinates are **pixels in `screenshot_size`**, origin top-left.
 
@@ -433,13 +429,13 @@ Coordinates are **pixels in `screenshot_size`**, origin top-left.
 #### `delete_annotations`
 
 Args: `guide_id`, `step_id`, `annotation_ids` (1–50). **Blurs can't be
-deleted**; the call fails if you include one. **Snapshotted first.**
+deleted**; the call fails if you include one.
 
 ### 4.6 Flowcharts
 
 #### `set_flowchart`
 
-Create, replace or remove a step's flowchart. **Snapshotted first.**
+Create, replace or remove a step's flowchart.
 
 | Arg | Type | Notes |
 | --- | --- | --- |
@@ -474,7 +470,7 @@ actions. Layout is automatic, top to bottom; you don't give positions.
 
 Fails if a placeholder with that name already exists in the same scope (or a
 guide placeholder would clash with a global one). Existing placeholders are
-never changed. Not snapshotted.
+never changed.
 
 Built-in placeholders, always available: `Guide_Title`, `Guide_Description`,
 `Date`, `Time`, `DateTime`, `Year`, `Step_Count`, `App_Name`.
@@ -570,27 +566,21 @@ Numbers come from order and nesting: top-level steps 1, 2, 3; substeps 2.1,
 
 ## 6. Snapshots and undo
 
-StepForge saves a snapshot **before** these agent actions, named for the
-action (e.g. "before agent deletes step 3"):
+StepForge saves one snapshot of a guide before your first change to it, named
+"before agent edits the guide". Every other change you make to that guide is
+covered by it, whichever tools you use. A new one is taken only when:
 
-`delete_guide`, `create_step`, `move_step`, `delete_step`, `delete_blocks`,
-`set_screenshot`, `remove_screenshot`, `set_flowchart`, `delete_annotations`.
+- the user edits the guide between two of your changes, or
+- the MCP server restarts (a new agent session).
 
-`update_step` and `update_guide` share one snapshot per guide, taken before
-the first of them in a session ("before agent edits text"). A session lasts as
-long as the MCP server runs.
+So the newest agent snapshot always holds the user's own latest version. It
+undoes all your work since then, not one change at a time. Brand changes and
+global placeholders aren't covered.
 
-These are **not** snapshotted: `create_guide`, `create_placeholder`,
-`add_annotations`, and all brand tools.
-
-When a snapshotted tool succeeds, its result tells you a snapshot was saved.
-Pass that on to the user: "You can undo this in **More → Backups &
-snapshots**." Restoring a snapshot snapshots the current state first, so a
-restore can itself be undone.
-
-If the user edited the guide after your first text edit, suggest they make a
-snapshot (**More → Backups & snapshots → Create**) before you rewrite it
-again. Only the newest 50 agent snapshots of a guide are kept.
+When a snapshot is taken, the tool's result says so. Tell the user once, at
+the end: "You can undo everything I did in **More → Backups & snapshots**."
+Restoring a snapshot snapshots the current state first, so a restore can
+itself be undone. Only the newest 50 agent snapshots of a guide are kept.
 
 ---
 

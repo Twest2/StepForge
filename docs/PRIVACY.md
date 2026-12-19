@@ -152,9 +152,9 @@ agents edit your guides** and connect an agent such as Claude Code or Codex
 - Agents can rewrite text, add placeholders, draw annotations, create guides
   and steps, reorder steps, replace or remove screenshots, delete steps,
   blocks and annotations, and move guides to the Trash. StepForge snapshots a
-  guide before each change that deletes, moves or replaces something, and before
-  an agent's first text edit to it in a session, and keeps those snapshots in the guide's folder. Agents can't change or delete
-  placeholders, or delete blurs.
+  guide before an agent's first change to it, and again if you edit it in
+  between, and keeps those snapshots in the guide's folder. Agents can't change
+  or delete placeholders, or delete blurs.
 - To use a PNG file as a screenshot, an agent names it by its full path, and
   StepForge copies it into the guide. StepForge reads no other file outside
   your library for an agent, apart from brand files (below).

@@ -89,8 +89,8 @@ function createSnapshotFromEntries(store, guideId, entries, label) {
 }
 
 /**
- * Snapshot a guide before an AI agent changes it in a way the user may want
- * to undo, labeled with what the agent is about to do ("deletes step 3").
+ * Snapshot a guide before an AI agent changes it, labeled with what the
+ * agent is about to do ("edits the guide").
  */
 function createAgentSnapshot(store, guideId, action) {
   const name = createSnapshot(store, guideId, { label: `${AGENT_LABEL}${action}` });

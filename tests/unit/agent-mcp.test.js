@@ -64,7 +64,7 @@ test('agents get every guide tool except changing or deleting placeholders', (t)
     assert.ok(!/placeholder/.test(tool.name) || tool.name === 'create_placeholder');
     assert.equal(tool.annotations.destructiveHint === true, /^(delete|remove|set_screenshot|set_flowchart)/.test(tool.name), tool.name);
   }
-  assert.match(INSTRUCTIONS, /snapshots existing guides before deletions, create_step, move_step and screenshot changes/);
+  assert.match(INSTRUCTIONS, /snapshots a guide once, before your first change to it/);
   assert.match(INSTRUCTIONS, /cannot change or delete placeholders/);
 });
 
@@ -354,7 +354,7 @@ function pngFile(t, width, height, color) {
   return file;
 }
 
-test('agents create guides and steps, nested where they land, with a snapshot before each step', async (t) => {
+test('agents create guides and steps, nested where they land', async (t) => {
   const { call, json, store, changes } = makeLibrary(t);
   const made = json(await call('create_guide', { title: '  Reset a  password ', description: 'For **staff**.' }));
   assert.equal(made.title, 'Reset a password');
@@ -384,12 +384,7 @@ test('agents create guides and steps, nested where they land, with a snapshot be
   fs.writeFileSync(notPng, 'hello');
   assert.match((await call('create_step', { guide_id: id, title: 'x', image_path: notPng })).content[0].text, /can't read .* as a PNG/);
 
-  // One snapshot per step added, none for refused calls or the new guide.
-  const snaps = agentSnapshots(store, id);
-  assert.equal(snaps.length, 5);
-  assert.ok(snaps.every((name) => name.endsWith('-before_agent_adds_a_step.snapshot')));
-  restoreSnapshot(store, id, snaps[0]);
-  assert.deepEqual(store.getGuide(id).stepsOrder, [], 'the first snapshot is the empty guide');
+  assert.equal(agentSnapshots(store, id).length, 0, 'the agent made this guide, so there is nothing of the person\'s to keep');
   assert.ok(changes.every((changed) => changed === id));
 });
 
@@ -401,25 +396,24 @@ test('agents delete steps after a snapshot that brings them back, screenshot and
   await call('update_step', { guide_id: id, step_id: third.stepId, parent_step_id: second.stepId });
 
   const result = await call('delete_step', { guide_id: id, step_id: second.stepId });
-  assert.match(result.content[0].text, /Deleted "Paste the answer"\. StepForge saved a snapshot/);
+  assert.match(result.content[0].text, /^Deleted "Paste the answer"\.$/);
   assert.deepEqual(store.getGuide(id).stepsOrder, [first.stepId, third.stepId]);
   assert.equal(store.getStep(id, third.stepId).parentStepId, first.stepId, 'its substep moves up one level, not to the top');
 
   await call('delete_step', { guide_id: id, step_id: first.stepId });
   assert.equal(fs.existsSync(store.stepDir(id, first.stepId)), false);
-  const [beforeText, beforeSecond, beforeFirst] = agentSnapshots(store, id);
-  assert.match(beforeText, /before_agent_edits_text\.snapshot$/);
-  assert.match(beforeSecond, /before_agent_deletes_step_1_1\.snapshot$/);
-  assert.match(beforeFirst, /before_agent_deletes_step_1\.snapshot$/);
+  const snaps = agentSnapshots(store, id);
+  assert.equal(snaps.length, 1);
+  assert.match(snaps[0], /before_agent_edits_the_guide\.snapshot$/);
 
-  restoreSnapshot(store, id, beforeFirst);
-  assert.deepEqual(store.getGuide(id).stepsOrder, [first.stepId, third.stepId]);
+  restoreSnapshot(store, id, snaps[0]);
+  assert.deepEqual(store.getGuide(id).stepsOrder, [first.stepId, second.stepId, third.stepId]);
   assert.equal(store.getStep(id, first.stepId).title, 'Screen capture');
   assert.ok(fs.existsSync(store.stepImagePath(id, first.stepId, 'original')), 'the screenshot is back');
   assert.ok(changes.length >= 2);
 });
 
-test('agents move steps with their substeps, with a snapshot before each move', async (t) => {
+test('agents move steps with their substeps', async (t) => {
   const { call, json, guide, first, second, store } = makeLibrary(t);
   const id = guide.guideId;
   const third = store.addStep(id, { title: 'Third' });
@@ -438,10 +432,10 @@ test('agents move steps with their substeps, with a snapshot before each move', 
   assert.match((await call('move_step', { guide_id: id, step_id: third.stepId, after_step_id: null, parent_step_id: first.stepId })).content[0].text, /break the step numbering/);
 
   const snaps = agentSnapshots(store, id);
-  assert.equal(snaps.length, 3, 'one before the nesting change, one before each move');
-  restoreSnapshot(store, id, snaps[1]);
+  assert.equal(snaps.length, 1);
+  restoreSnapshot(store, id, snaps[0]);
   assert.deepEqual(store.getGuide(id).stepsOrder, [first.stepId, second.stepId, third.stepId]);
-  assert.equal(store.getStep(id, second.stepId).parentStepId, first.stepId);
+  assert.equal(store.getStep(id, second.stepId).parentStepId, null, 'from before the nesting change too');
 });
 
 test('agents replace and remove screenshots, and a snapshot gets the old one back', async (t) => {
@@ -468,12 +462,11 @@ test('agents replace and remove screenshots, and a snapshot gets the old one bac
   assert.match((await call('set_screenshot', { guide_id: id, step_id: first.stepId, image_path: '/no/such/file.png' })).content[0].text, /There's no file/);
 
   const snaps = agentSnapshots(store, id);
-  assert.equal(snaps.length, 3);
-  assert.match(snaps[2], /before_agent_removes_the_screenshot_of_step_1\.snapshot$/);
+  assert.equal(snaps.length, 1);
   restoreSnapshot(store, id, snaps[0]);
   const back = store.getStep(id, first.stepId);
   assert.ok(fs.readFileSync(store.stepImagePath(id, first.stepId, 'original')).equals(oldBytes));
-  assert.deepEqual(back.annotations.map((a) => a.type), ['blur', 'rect']);
+  assert.deepEqual(back.annotations.map((a) => a.type), ['blur']);
 });
 
 test('agents delete blocks and annotations, but never blurs, with a snapshot first', async (t) => {
@@ -500,11 +493,11 @@ test('agents delete blocks and annotations, but never blurs, with a snapshot fir
 
   // Refused calls take no snapshot.
   const snaps = agentSnapshots(store, id);
-  assert.equal(snaps.length, 3, 'one before the first text edit, one before each deletion');
-  restoreSnapshot(store, id, snaps[1]);
+  assert.equal(snaps.length, 1);
+  restoreSnapshot(store, id, snaps[0]);
   const back = store.getStep(id, first.stepId);
   assert.deepEqual(back.textBlocks.map((b) => b.id), ['tb1']);
-  assert.equal(back.annotations.length, 3);
+  assert.deepEqual([back.codeBlocks.length, back.annotations.map((a) => a.type)], [0, ['blur']], 'everything the agent did is undone');
 });
 
 test('agents move guides to the Trash with a snapshot, and the app hears about it', async (t) => {
@@ -684,22 +677,53 @@ test('agents can hide a step, show it again and set its status', async (t) => {
   assert.match((await call('update_step', ids)).content[0].text, /Give a title/);
 });
 
-test('the first text edit to a guide in a session takes one snapshot, which brings the old text back', async (t) => {
+test('a whole run of agent changes takes one snapshot, and another only after the person edits the guide', async (t) => {
   const { call, guide, first, second, store } = makeLibrary(t);
   const id = guide.guideId;
+  const count = () => agentSnapshots(store, id).length;
   await call('update_guide', { guide_id: id });
   await call('update_step', { guide_id: id, step_id: first.stepId, status: 'finished' });
-  assert.equal(agentSnapshots(store, id).length, 0, 'refused edits take none');
-  const result = await call('update_step', { guide_id: id, step_id: first.stepId, title: 'Click Submit' });
-  assert.match(result.content[1].text, /saved a snapshot/);
-  assert.equal((await call('update_step', { guide_id: id, step_id: second.stepId, title: 'Paste it' })).content.length, 1);
-  await call('update_guide', { guide_id: id, title: 'New title' });
-  const snaps = agentSnapshots(store, id);
-  assert.equal(snaps.length, 1);
-  restoreSnapshot(store, id, snaps[0]);
-  assert.equal(store.getGuide(id).title, 'Lab 5');
+  await call('review_guide', { guide_id: id });
+  assert.equal(count(), 0, 'reading and refused changes take none');
+
+  const step = { guide_id: id, step_id: first.stepId };
+  const run = [
+    ['add_annotations', { ...step, annotations: [{ type: 'rect', x: 12, y: 2, width: 4, height: 4 }] }],
+    ['create_placeholder', { name: 'Course', value: 'ECEN 350', scope: 'guide', guide_id: id }],
+    ['update_step', { ...step, title: 'Click Submit' }],
+    ['set_flowchart', { ...step, nodes: [{ id: 'a', label: 'Start' }] }],
+    ['create_step', { guide_id: id, title: 'New' }],
+    ['move_step', { guide_id: id, step_id: second.stepId, after_step_id: null }],
+    ['set_screenshot', { ...step, image_path: pngFile(t, 20, 10, [0, 0, 255, 255]) }],
+    ['remove_screenshot', step],
+    ['delete_blocks', { ...step, block_ids: ['tb1'] }],
+    ['delete_step', { guide_id: id, step_id: second.stepId }],
+    ['update_guide', { guide_id: id, title: 'New title' }],
+  ];
+  for (const [i, [name, args]] of run.entries()) {
+    const result = await call(name, args);
+    assert.equal(result.isError, undefined, name);
+    assert.equal(result.content.some((part) => /saved a snapshot/.test(part.text)), i === 0, name);
+    assert.equal(count(), 1, name);
+  }
+
+  // The person edits a step, within the same second: their version is kept before the agent goes on.
+  store.saveStep(id, { ...store.getStep(id, first.stepId), title: 'My own title' });
+  await call('update_step', { ...step, title: 'Agent again' });
+  await call('update_step', { ...step, title: 'And again' });
+  assert.equal(count(), 2);
+  const [before, mine] = agentSnapshots(store, id);
+  restoreSnapshot(store, id, mine);
+  assert.equal(store.getStep(id, first.stepId).title, 'My own title');
+  restoreSnapshot(store, id, before);
+  assert.deepEqual([store.getGuide(id).title, store.getGuide(id).placeholders], ['Lab 5', {}]);
   assert.deepEqual([first, second].map((s) => store.getStep(id, s.stepId).title), ['Screen capture', 'Paste the answer']);
-  // An edit that couldn't be saved doesn't use up the session's snapshot.
+  assert.deepEqual(store.getStep(id, first.stepId).annotations.map((a) => a.type), ['blur']);
+  // A restore is the person's doing too.
+  await call('update_step', { ...step, title: 'After the restore' });
+  assert.equal(count(), 3);
+
+  // A change that couldn't be saved leaves the next one its snapshot.
   const other = store.createGuide({ title: 'Other' }).guideId;
   const { saveGuide } = store;
   store.saveGuide = () => { throw new Error('disk full'); };
@@ -707,10 +731,6 @@ test('the first text edit to a guide in a session takes one snapshot, which brin
   store.saveGuide = saveGuide;
   await call('update_guide', { guide_id: other, title: 'x' });
   assert.equal(agentSnapshots(store, other).length, 2);
-  // A new session starts over.
-  const next = createAgentTools({ store, agentSettings: () => ({ enabled: true }) });
-  await next.find((tool) => tool.name === 'update_guide').handler({ guide_id: id, title: 'Again' });
-  assert.equal(agentSnapshots(store, id).length, 2);
 });
 
 test('review_guide lists what a guide still needs, without changing it', async (t) => {

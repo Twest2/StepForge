@@ -37,8 +37,7 @@ const {
  * Agents read guides, rewrite their text, make substeps, add placeholders and
  * draw annotations. They can also create and delete guides and steps, move
  * steps, replace or remove screenshots, and delete blocks and annotations;
- * the deletion, step creation/move and screenshot tools snapshot the guide
- * first, and so does the first text edit to each guide.
+ * a guide is snapshotted before the first of a run of changes (snapshotBefore).
  * They can't change or delete placeholders, or delete blurs.
  */
 
@@ -58,7 +57,7 @@ const INSTRUCTIONS = [
   'StepForge holds step-by-step guides a person recorded: each step is usually a screenshot of one click, with a marker where they clicked. A step\'s "click" gives that point and the kind of click (left, right, middle, double).',
   'You can read guides and rewrite their text: the guide title and description, and each step\'s title, description and blocks (notes, warnings, tips, code, tables).',
   'You can also make a step a substep of an earlier step (update_step parent_step_id), add placeholders (create_placeholder), and draw annotations such as rectangles, arrows and callouts on a screenshot (add_annotations).',
-  'You can also create and delete guides and steps (create_guide, delete_guide, create_step, delete_step), move steps (move_step), replace or remove a step\'s screenshot with a PNG file on this computer (set_screenshot, remove_screenshot), and delete blocks and annotations (delete_blocks, delete_annotations). StepForge snapshots existing guides before deletions, create_step, move_step and screenshot changes, and before your first update_step or update_guide to a guide in this session. Later text edits, creating a guide, adding placeholders and drawing annotations do not create agent snapshots.',
+  'You can also create and delete guides and steps (create_guide, delete_guide, create_step, delete_step), move steps (move_step), replace or remove a step\'s screenshot with a PNG file on this computer (set_screenshot, remove_screenshot), and delete blocks and annotations (delete_blocks, delete_annotations). StepForge snapshots a guide once, before your first change to it, and again only if the user edits it in between. Tell the user they can undo all your work in More → Backups & snapshots.',
   'Steps normally come from a real capture, so prefer rewriting what is there over deleting it. Hide an accidental click with update_step hidden: true instead of deleting it, and tell the user. You cannot change or delete placeholders, or delete blurs.',
   'To write a guide: call get_guide, then get_step for each step to see its screenshot, then update_step. Then call update_guide for the guide\'s title and description. Finish with review_guide, and fix what it lists.',
   'Step titles are short imperative actions ("Click Save", "Open Settings"). Descriptions are Markdown, 1–2 sentences per step.',
@@ -339,23 +338,30 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
     return { order, parentOf: new Map(order.map((id) => [id, steps.get(id)?.parentStepId || null])) };
   };
 
-  /** Take a snapshot before a change the user may want to undo, and say so to the agent. */
-  const snapshotBefore = (guideId, action) => {
-    createAgentSnapshot(store, guideId, action);
-    return 'StepForge saved a snapshot of the guide first, so the user can undo this in More → Backups & snapshots.';
+  // Guide id -> its version after this server's last change to it. The revision
+  // counts every save; the time tells apart a restored snapshot that has been
+  // edited back up to the same revision.
+  const lastChange = new Map();
+  const versionOf = (guideId) => {
+    const { revision, updatedAt } = store.getGuide(guideId);
+    return `${revision} ${updatedAt}`;
   };
-
-  // One per guide for as long as this server runs: a snapshot for every step
-  // of a rewrite would push out the older ones.
-  const textSnapshots = new Set();
+  /** Call after every change to a guide. */
+  const changed = (guideId) => {
+    if (store.guideExists(guideId)) lastChange.set(guideId, versionOf(guideId));
+    else lastChange.delete(guideId);
+    onChange(guideId);
+  };
   /**
-   * Snapshot before this session's first text edit to a guide: the note for the
-   * agent, or nothing. Add the guide to textSnapshots once the edit is saved, so
-   * a failed one doesn't use up its snapshot.
+   * Call before every change to a guide, once the arguments are checked. It
+   * takes one snapshot for a whole run of agent changes, and another only if
+   * someone else edited the guide since, so the newest one always holds the
+   * person's own latest version. Returns the note for the agent, if any.
    */
-  const snapshotBeforeText = (guideId) => {
-    if (textSnapshots.has(guideId)) return [];
-    return [text(snapshotBefore(guideId, 'edits text'))];
+  const snapshotBefore = (guideId) => {
+    if (lastChange.get(guideId) === versionOf(guideId)) return [];
+    createAgentSnapshot(store, guideId, 'edits the guide');
+    return [text('StepForge saved a snapshot of the guide before your first change, so the user can undo all your work on it in More → Backups & snapshots.')];
   };
 
   /** A PNG file on this computer, named by its full path, as screenshot bytes and size. */
@@ -521,7 +527,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           title: normalizeWhitespace(title),
           descriptionHtml: description ? sanitizeHtml(markdownHtml(description)) : '',
         });
-        onChange(guide.guideId);
+        changed(guide.guideId);
         return { content: [text({ guide_id: guide.guideId, title: guide.title, description: descriptionMarkdown(guide.descriptionHtml) })] };
       },
     },
@@ -545,7 +551,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         checkLength(title, MAX_TITLE_CHARS, 'title');
         checkLength(description, MAX_DESCRIPTION_CHARS, 'description');
         if (title === undefined && description === undefined) throw new AgentError('Give a title, a description, or both.');
-        const note = snapshotBeforeText(guideId);
+        const note = snapshotBefore(guideId);
         const saved = saveWithRetry(
           () => store.getGuide(guideId),
           (guide) => ({
@@ -557,8 +563,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           }),
           (guide, revision) => store.saveGuide(guide, { expectedRevision: revision }),
         );
-        textSnapshots.add(guideId);
-        onChange(guideId);
+        changed(guideId);
         return { content: [text({ guide_id: saved.guideId, title: saved.title, description: descriptionMarkdown(saved.descriptionHtml) }), ...note] };
       },
     },
@@ -576,9 +581,9 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         requireEnabled();
         const guide = loadGuide(guideId);
         // The snapshot goes to the Trash with the guide, and comes back with it.
-        createAgentSnapshot(store, guideId, 'deletes the guide');
+        snapshotBefore(guideId);
         store.deleteGuide(guideId);
-        onChange(guideId);
+        changed(guideId);
         return { content: [text(`Moved "${guide.title}" to the Trash. The user can restore it from there.`)] };
       },
     },
@@ -638,10 +643,10 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           parentStepId: parent,
         };
         if (!screenshot) fields.kind = kindWithoutScreenshot(fields);
-        const note = snapshotBefore(guideId, 'adds a step');
+        const note = snapshotBefore(guideId);
         const step = store.addStep(guideId, fields, screenshot?.png || null, screenshot?.size || null, { position: at });
-        onChange(guideId);
-        return { content: [text(stepForAgent(step, numberOf(store.getGuide(guideId), step.stepId))), text(note)] };
+        changed(guideId);
+        return { content: [text(stepForAgent(step, numberOf(store.getGuide(guideId), step.stepId))), ...note] };
       },
     },
     {
@@ -707,7 +712,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           throw new AgentError('Give a title, a description, blocks, a parent_step_id, hidden, a status, or any of them together.');
         }
         const normalized = (blocks || []).map((block) => normalizeAiBlock(block, { bodyToHtml: markdownHtml })).filter(Boolean);
-        const note = snapshotBeforeText(guideId);
+        const note = snapshotBefore(guideId);
         const saved = saveWithRetry(
           () => store.getStep(guideId, stepId),
           (step) => {
@@ -729,8 +734,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           },
           (step, revision) => store.saveStep(guideId, step, { expectedRevision: revision }),
         );
-        textSnapshots.add(guideId);
-        onChange(guideId);
+        changed(guideId);
         return { content: [text(stepForAgent(saved, numberOf(store.getGuide(guideId), stepId))), ...note] };
       },
     },
@@ -769,14 +773,14 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
             throw new AgentError('That parent would break the step numbering there. A substep\'s parent must be the step right above it, or one of that step\'s parents.');
           }
         }
-        const note = snapshotBefore(guideId, `moves step ${numberOf(guide, stepId)}`);
+        const note = snapshotBefore(guideId);
         store.reorderSteps(guideId, moved.order, Object.fromEntries(moved.parentOf));
-        onChange(guideId);
+        changed(guideId);
         const now = store.getGuide(guideId);
         return {
           content: [text({
             steps: numberedSteps(store, now).map(({ step, number }) => ({ step_id: step.stepId, number, title: step.title || '' })),
-          }), text(note)],
+          }), ...note],
         };
       },
     },
@@ -794,10 +798,10 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         requireEnabled();
         const guide = loadGuide(guideId);
         const step = loadStep(guide, stepId);
-        const note = snapshotBefore(guideId, `deletes step ${numberOf(guide, stepId)}`);
+        const note = snapshotBefore(guideId);
         store.deleteStep(guideId, stepId);
-        onChange(guideId);
-        return { content: [text(`Deleted "${step.title || 'Untitled step'}". ${note}`)] };
+        changed(guideId);
+        return { content: [text(`Deleted "${step.title || 'Untitled step'}".`), ...note] };
       },
     },
     {
@@ -820,7 +824,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         const step = loadStep(guide, stepId);
         checkIds(blockIds, new Set(orderedBlocks(step).map((block) => block.id)), 'block', `Step "${stepId}"`);
         const doomed = new Set(blockIds);
-        const note = snapshotBefore(guideId, `deletes blocks in step ${numberOf(guide, stepId)}`);
+        const note = snapshotBefore(guideId);
         const saved = saveWithRetry(
           () => store.getStep(guideId, stepId),
           (current) => ({
@@ -831,8 +835,8 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           }),
           (current, revision) => store.saveStep(guideId, current, { expectedRevision: revision }),
         );
-        onChange(guideId);
-        return { content: [text(stepForAgent(saved, numberOf(store.getGuide(guideId), stepId))), text(note)] };
+        changed(guideId);
+        return { content: [text(stepForAgent(saved, numberOf(store.getGuide(guideId), stepId))), ...note] };
       },
     },
     {
@@ -855,14 +859,14 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         const guide = loadGuide(guideId);
         loadStep(guide, stepId);
         const { png, size } = readScreenshot(imagePath);
-        const note = snapshotBefore(guideId, `replaces the screenshot of step ${numberOf(guide, stepId)}`);
+        const note = snapshotBefore(guideId);
         const step = store.getStep(guideId, stepId);
         // Agents cannot remove any blur, including one added by a private-detail
         // check. Even a replacement can contain the same private pixels.
         if (step.redaction) step.redaction = { ...step.redaction, checked: '' };
         const saved = store.replaceImages(guideId, stepId, { original: png }, size, step);
-        onChange(guideId);
-        return { content: [text(stepForAgent(saved, numberOf(guide, stepId))), text(note)] };
+        changed(guideId);
+        return { content: [text(stepForAgent(saved, numberOf(guide, stepId))), ...note] };
       },
     },
     {
@@ -880,7 +884,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         const guide = loadGuide(guideId);
         const step = loadStep(guide, stepId);
         if (!step.image) throw new AgentError('This step has no screenshot.');
-        const note = snapshotBefore(guideId, `removes the screenshot of step ${numberOf(guide, stepId)}`);
+        const note = snapshotBefore(guideId);
         const { originalPath, workingPath } = step.image;
         const saved = saveWithRetry(
           () => store.getStep(guideId, stepId),
@@ -892,13 +896,13 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           (current, revision) => store.saveStep(guideId, current, { expectedRevision: revision }),
         );
         for (const file of new Set([originalPath, workingPath])) fs.rmSync(path.join(store.stepDir(guideId, stepId), file), { force: true });
-        onChange(guideId);
-        return { content: [text(stepForAgent(saved, numberOf(guide, stepId))), text(note)] };
+        changed(guideId);
+        return { content: [text(stepForAgent(saved, numberOf(guide, stepId))), ...note] };
       },
     },
     {
       name: 'set_flowchart',
-      description: 'Create, replace or remove a step\'s flowchart. Nodes are laid out automatically, top to bottom. placement "visual" shows the flowchart instead of the screenshot (which is kept); "block" shows it after the step\'s text. Pass nodes: [] to remove the flowchart. StepForge snapshots the guide first.',
+      description: 'Create, replace or remove a step\'s flowchart. Nodes are laid out automatically, top to bottom. placement "visual" shows the flowchart instead of the screenshot (which is kept); "block" shows it after the step\'s text. Pass nodes: [] to remove the flowchart.',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
       inputSchema: {
         type: 'object',
@@ -957,7 +961,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
             edges,
           })
           : null;
-        const note = snapshotBefore(guideId, `${graph ? 'sets' : 'removes'} the flowchart of step ${numberOf(guide, stepId)}`);
+        const note = snapshotBefore(guideId);
         const saved = saveWithRetry(
           () => store.getStep(guideId, stepId),
           (current) => ({
@@ -968,8 +972,8 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           }),
           (current, revision) => store.saveStep(guideId, current, { expectedRevision: revision }),
         );
-        onChange(guideId);
-        return { content: [text(stepForAgent(saved, numberOf(guide, stepId))), text(note)] };
+        changed(guideId);
+        return { content: [text(stepForAgent(saved, numberOf(guide, stepId))), ...note] };
       },
     },
     {
@@ -1006,6 +1010,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         }
         const guide = loadGuide(guideId);
         if (taken(guide.placeholders)) throw new AgentError(`This guide already has [[${clean}]]. Use it, or pick another name.`);
+        const note = snapshotBefore(guideId);
         saveWithRetry(
           () => store.getGuide(guideId),
           (current) => {
@@ -1014,8 +1019,8 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           },
           (current, revision) => store.saveGuide(current, { expectedRevision: revision }),
         );
-        onChange(guideId);
-        return { content: [text(`Added [[${clean}]] to this guide. Write [[${clean}]] in its descriptions and blocks to use it.`)] };
+        changed(guideId);
+        return { content: [text(`Added [[${clean}]] to this guide. Write [[${clean}]] in its descriptions and blocks to use it.`), ...note] };
       },
     },
     {
@@ -1072,17 +1077,18 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         }
         const shown = aiScreenshotSize(step.image.size);
         const added = annotations.map((item, i) => annotationFromAgent(item, shown, i));
+        const note = snapshotBefore(guideId);
         const saved = saveWithRetry(
           () => store.getStep(guideId, stepId),
           (current) => ({ ...current, annotations: [...(current.annotations || []), ...added] }),
           (current, revision) => store.saveStep(guideId, current, { expectedRevision: revision }),
         );
-        onChange(guideId);
+        changed(guideId);
         return {
           content: [text({
             added: added.map((ann) => annotationForAgent(ann, shown)),
             annotations_on_step: (saved.annotations || []).length,
-          })],
+          }), ...note],
         };
       },
     },
@@ -1113,15 +1119,15 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           throw new AgentError(`${blurs.map((ann) => `"${ann.id}"`).join(', ')} ${blurs.length === 1 ? 'is a blur' : 'are blurs'}, which hide what the person wants kept private. Agents can't delete blurs.`);
         }
         const doomed = new Set(annotationIds);
-        const note = snapshotBefore(guideId, `deletes annotations in step ${numberOf(guide, stepId)}`);
+        const note = snapshotBefore(guideId);
         const saved = saveWithRetry(
           () => store.getStep(guideId, stepId),
           // A blur the person drew meanwhile, with an id the agent named, still stays.
           (current) => ({ ...current, annotations: (current.annotations || []).filter((ann) => !doomed.has(ann.id) || isBlur(ann)) }),
           (current, revision) => store.saveStep(guideId, current, { expectedRevision: revision }),
         );
-        onChange(guideId);
-        return { content: [text({ deleted: annotationIds.length, annotations_on_step: (saved.annotations || []).length }), text(note)] };
+        changed(guideId);
+        return { content: [text({ deleted: annotationIds.length, annotations_on_step: (saved.annotations || []).length }), ...note] };
       },
     },
     ...createBrandTools({ settingsDir: store.settingsDir, requireEnabled, agentSettings, onChange: onBrandingChange, AgentError, text }),

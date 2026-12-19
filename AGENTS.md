@@ -122,7 +122,7 @@ Command Line Tools) once.
   every renderer file, event subscription, or runtime argument contract.
   Auxiliary capture/region windows have their own preload bridges.
 - **Exporters take the Render AST, not the store.** `core/renderast.js`
-  resolves placeholders, numbering, and hidden/skipped filtering. A new
+  resolves placeholders, numbering, and hidden-step filtering. A new
   format means a new `exporters/<name>.js`, plus entries in `EXPORTERS`,
   `FORMAT_INFO` (with `OPTION_INFO` if it has options), and `FORMAT_ORDER` in
   `exporters/index.js`, and `FORMATS` / `FORMAT_LABELS` in

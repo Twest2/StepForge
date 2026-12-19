@@ -7,7 +7,7 @@ const { DEFAULT_CAPTURE_TITLES, inEveryLanguage } = require('./text-intel');
  * Guide quality checks, shown before exporting or publishing: placeholders
  * with no value, steps without a screenshot, and steps without a real title.
  * Works on the render AST, so it sees exactly what an export would print:
- * hidden steps and skipped ones the export leaves out aren't checked, and a
+ * hidden steps, which the export leaves out, aren't checked, and a
  * placeholder is only flagged if it would still appear as [[Name]].
  */
 
@@ -38,7 +38,7 @@ function hasBody(step) {
  *   guide itself), stepNumber, names? (placeholders), detail? }
  * `numbers` (stepId -> number, from stepNumberMap) labels steps as the
  * editor's step list does, since that's where a finding takes you; the
- * export's own numbering skips hidden and skipped steps.
+ * export's own numbering skips hidden steps.
  */
 function qualityFindings(ast, numbers = null) {
   const findings = [];

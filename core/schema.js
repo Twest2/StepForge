@@ -105,7 +105,6 @@ function createGuide(fields = {}) {
     },
     flags: {
       focusedViewDefault: false,
-      hideSkippedStepsInExports: true,
       ...(fields.flags || {}),
     },
     themeOverride: fields.themeOverride || 'system',

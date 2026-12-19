@@ -161,7 +161,6 @@
   'Choose a repository first.': 'Сначала выберите репозиторий.',
   'storage': 'хранилища',
   'StepForge brand profile': 'Профиль бренда StepForge',
-  'Hide skipped steps in exports': 'Скрывать пропущенные шаги в экспорте',
   'Link': 'Ссылка',
   'Placeholder {name}': 'Заполнитель {name}',
   'Delete from Drive': 'Удалить из Drive',

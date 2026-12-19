@@ -161,7 +161,6 @@
   'Choose a repository first.': '先にリポジトリを選んでください。',
   'storage': 'ストレージ',
   'StepForge brand profile': 'StepForge ブランドプロファイル',
-  'Hide skipped steps in exports': 'エクスポートでスキップしたステップを非表示',
   'Link': 'リンク',
   'Placeholder {name}': 'プレースホルダー {name}',
   'Delete from Drive': 'Drive から削除',

@@ -7,7 +7,7 @@ const { encodePng } = require('../../core/png');
 /**
  * Build a realistic guide used by exporter tests: real PNG screenshots,
  * annotations, substeps, text/code/table blocks, placeholders, and a
- * hidden + skipped step to exercise filtering.
+ * hidden step (left out) and a skipped one (exported with a label).
  */
 function buildFixtureGuide(rootDir) {
   const store = new GuideStore(rootDir);
@@ -45,7 +45,7 @@ function buildFixtureGuide(rootDir) {
   }, encodePng(shot2), { width: 320, height: 200 });
 
   const hidden = store.addStep(guide.guideId, { kind: 'empty', title: 'Internal-only note', hidden: true });
-  const skipped = store.addStep(guide.guideId, { kind: 'empty', title: 'Legacy path', skipped: true });
+  const skipped = store.addStep(guide.guideId, { kind: 'empty', title: 'Legacy path', descriptionHtml: '<p>Version 1 only.</p>', skipped: true });
 
   return { store, guide: store.getGuide(guide.guideId), s1, sub, s2, hidden, skipped };
 }

@@ -161,7 +161,6 @@
   'Choose a repository first.': '请先选择一个仓库。',
   'storage': '存储空间',
   'StepForge brand profile': 'StepForge 品牌配置文件',
-  'Hide skipped steps in exports': '在导出中隐藏跳过的步骤',
   'Link': '链接',
   'Placeholder {name}': '占位符 {name}',
   'Delete from Drive': '从 Drive 中删除',

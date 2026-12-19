@@ -285,6 +285,8 @@ class StepForgeApp {
         toast(payload.reason === 'redaction'
           ? tn(payload.added, 'Blurred {count} possible private detail in this step.', 'Blurred {count} possible private details in this step.')
           : t('Documentation generated.'));
+      } else {
+        this.editor.replaceStep(payload.step);
       }
     }
   }
@@ -293,7 +295,9 @@ class StepForgeApp {
     if (!payload || !payload.guideId) return;
     this.updateCaptureState(await api.capture.state());
     if (this.state.view === 'editor' && this.editor.guideId === payload.guideId) {
-      await this.editor.reload(payload.step && payload.step.stepId ? payload.step.stepId : this.editor.selectedStepId);
+      // Without a step, the recording's time changed: read the guide again.
+      if (payload.step?.stepId) await this.editor.addCapturedStep(payload.step.stepId);
+      else await this.editor.reload();
       return;
     }
     await this.refreshLibrary();

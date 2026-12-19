@@ -13,7 +13,7 @@ const { GuideStore } = require('../core/store');
 const { libraryLocationFor } = require('./data-dir');
 const { Settings } = require('../core/settings');
 const { addWelcomeGuide, isNewLibrary } = require('../core/welcome-guide');
-const { saveGuideFromEditor, saveStepFromEditor } = require('../core/editor-save');
+const { saveGuideFromEditor, saveStepFromEditor, stepsNotIn } = require('../core/editor-save');
 const flowchartModel = require('../core/flowchart');
 const { descriptionToMarkdown, descriptionFromMarkdown } = require('../core/description-markdown');
 const { GoogleDrive } = require('./google-drive');
@@ -1150,11 +1150,13 @@ function setupIpc() {
     { validate: (a) => c.id(a.guideId) && c.optionalId(a.folderId) });
 
   // guide + steps
-  h('guide:get', ({ guideId }) => {
-    const opened = { guide: store.getGuide(guideId), steps: orderedSteps(guideId) };
+  // With `knownStepIds`, only the steps the editor doesn't have yet (a recording adding them).
+  h('guide:get', ({ guideId, knownStepIds }) => {
+    const guide = store.getGuide(guideId);
+    const steps = knownStepIds ? stepsNotIn(store, guide, knownStepIds) : orderedSteps(guideId);
     warmExportImages(guideId);
-    return opened;
-  }, { validate: (a) => c.id(a.guideId) });
+    return { guide, steps };
+  }, { validate: (a) => c.id(a.guideId) && (a.knownStepIds === undefined || (Array.isArray(a.knownStepIds) && a.knownStepIds.every((id) => c.id(id)))) });
   // What to fix before exporting or publishing (core/quality.js).
   h('guide:quality', ({ guideId }) => runExportInWorker({ language: uiLanguage(), dataDir: store.root, guideId, task: 'quality',
     globals: settings.getGlobalPlaceholders(), reviewDays: exportReviewDays(),

@@ -61,4 +61,10 @@ function saveStepFromEditor(store, guideId, step, baseStep = null) {
   return store.saveStep(guideId, { ...fields, revision: current.revision });
 }
 
-module.exports = { saveGuideFromEditor, saveStepFromEditor, sameScreenshot };
+/** The guide's steps the editor doesn't have yet, in order. */
+function stepsNotIn(store, guide, knownStepIds) {
+  const known = new Set(knownStepIds);
+  return guide.stepsOrder.filter((id) => !known.has(id)).map((id) => store.getStep(guide.guideId, id));
+}
+
+module.exports = { saveGuideFromEditor, saveStepFromEditor, sameScreenshot, stepsNotIn };

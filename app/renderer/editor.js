@@ -734,6 +734,36 @@ class GuideEditor {
     this.renderAll();
   }
 
+  /**
+   * A recording stored a step: take in the steps not here yet and select it,
+   * without reading the whole guide again or dropping unsaved edits.
+   */
+  async addCapturedStep(stepId) {
+    const guideId = this.guideId;
+    if (this.guide?.guideId !== guideId) return this.reload(stepId); // still opening
+    const fresh = await api.guide.get({ guideId, knownStepIds: this.steps.map((step) => step.stepId) });
+    if (guideId !== this.guideId) return;
+    for (const step of fresh.steps) {
+      if (this.stepMap.has(step.stepId)) continue; // an earlier click's request brought it
+      this.stepMap.set(step.stepId, step);
+      this.savedStepBaselines.set(step.stepId, clone(step));
+    }
+    // Only the order: the guide's other fields may hold unsaved edits.
+    this.guide.stepsOrder = fresh.guide.stepsOrder;
+    this.steps = fresh.guide.stepsOrder.map((id) => this.stepMap.get(id)).filter(Boolean);
+    await this.selectStep(stepId);
+  }
+
+  /** A step that isn't open changed in the background (blurred, or documented by AI). */
+  replaceStep(step) {
+    const at = this.steps.findIndex((other) => other.stepId === step.stepId);
+    if (at < 0) return;
+    this.steps[at] = step;
+    this.stepMap.set(step.stepId, step);
+    this.savedStepBaselines.set(step.stepId, clone(step));
+    this.renderStepList();
+  }
+
   mountShell() {
     this.shellMounted = true;
     this.root.innerHTML = '';

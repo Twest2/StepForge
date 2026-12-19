@@ -17,7 +17,8 @@ const UNTITLED_GUIDE = new Set(inEveryLanguage(['Untitled guide', 'Untitled capt
 function reviewGuide({ store, guide, steps, globals = {} }) {
   const findings = [];
   const ast = buildRenderAst(store, guide.guideId, { globals });
-  const exported = new Set(ast.steps.map((step) => step.stepId));
+  // Step id -> title as exports show it, with placeholders filled in.
+  const exported = new Map(ast.steps.map((step) => [step.stepId, step.title]));
   const shown = steps.filter(({ step }) => exported.has(step.stepId));
 
   if (!normalizeWhitespace(guide.title) || UNTITLED_GUIDE.has(guide.title)) {
@@ -52,7 +53,7 @@ function reviewGuide({ store, guide, steps, globals = {} }) {
       findings.push({ issue: 'no_description', step_id: step.stepId, number, message: 'The step has no description.' });
     }
     if (untitled.has(step.stepId)) continue;
-    const key = normalizeWhitespace(step.title).toLowerCase();
+    const key = normalizeWhitespace(exported.get(step.stepId)).toLowerCase();
     byTitle.set(key, [...(byTitle.get(key) || []), { step, number }]);
   }
   for (const same of byTitle.values()) {
@@ -60,7 +61,7 @@ function reviewGuide({ store, guide, steps, globals = {} }) {
     findings.push({
       issue: 'repeated_title',
       steps: same.map(({ step, number }) => ({ step_id: step.stepId, number })),
-      message: `${same.length} steps are titled "${same[0].step.title}". If they do different things, say what differs; if one is an accidental click, hide it.`,
+      message: `${same.length} steps are titled "${exported.get(same[0].step.stepId)}". If they do different things, say what differs; if one is an accidental click, hide it.`,
     });
   }
   return findings;

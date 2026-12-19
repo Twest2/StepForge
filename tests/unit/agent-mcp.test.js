@@ -650,7 +650,10 @@ test('a step says where and how the person clicked, and only when that is certai
   assert.deepEqual(await clickOf([marker(1, 1)], null), { x: 1599, y: 799 }, 'the corner is still a pixel of the screenshot');
   assert.deepEqual(await clickOf([marker(1.2, 0.5)]), { kind: 'right' }, 'cropped out of the picture');
   const drawn = { ...marker(0.25, 0.5), style: { strokeWidth: 3, fill: 'transparent' } };
-  assert.equal(await clickOf([drawn], { clickKind: '' }), null, 'an oval someone drew is not a click');
+  assert.equal(await clickOf([drawn], null), null, 'an oval someone drew is not a click');
+  assert.equal(await clickOf([marker(0.25, 0.5)], { clickKind: '' }), null, 'nor is a circle on a timed capture');
+  const unsized = store.addStep(id, { title: 'S', annotations: [marker(0.25, 0.5)] }, TINY_PNG, { width: 0, height: 0 });
+  assert.equal(json(await call('get_step', { guide_id: id, step_id: unsized.stepId, include_screenshot: false })).click, null);
 });
 
 test('agents get the tab and known shortcuts, but nothing that could be typed text', async (t) => {
@@ -714,7 +717,8 @@ test('review_guide lists what a guide still needs, without changing it', async (
   const { call, json, guide, first, second, store, settings } = makeLibrary(t);
   const id = guide.guideId;
   settings.setGlobalPlaceholders({ stepforge: { format: 'markdown', text: 'Made with StepForge' } });
-  const bad = store.addStep(id, { title: 'paste the  answer', descriptionHtml: '<p>Open [[Porduct]] on [[Date]].</p>' });
+  store.saveGuide({ ...store.getGuide(id), placeholders: { Thing: 'answer' } });
+  const bad = store.addStep(id, { title: 'paste the  [[Thing]]', descriptionHtml: '<p>Open [[Porduct]] on [[Date]].</p>' });
   store.addStep(id, { title: '', hidden: true });
   const before = store.getGuide(id).revision;
   const findings = json(await call('review_guide', { guide_id: id }));

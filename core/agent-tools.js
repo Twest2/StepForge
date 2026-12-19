@@ -121,7 +121,9 @@ const CLICK_KINDS = ['left', 'right', 'middle', 'double'];
  */
 function clickForAgent(step, shown) {
   const out = {};
-  if (shown) {
+  const kind = step.captureMetadata?.clickKind;
+  // '' is a capture without a click (a hotkey or timer), so a circle there was drawn.
+  if (shown && shown.width > 0 && shown.height > 0 && kind !== '') {
     const { width, height } = step.image.size;
     const markers = (step.annotations || []).filter((ann) => ann.type === 'oval' && ann.style.strokeWidth === 4
       && ann.style.fill === 'transparent' && Math.abs(ann.w * width - ann.h * height) < 1);
@@ -132,7 +134,6 @@ function clickForAgent(step, shown) {
       out.y = Math.min(Math.round(y * shown.height), shown.height - 1);
     }
   }
-  const kind = step.captureMetadata?.clickKind;
   if (CLICK_KINDS.includes(kind)) out.kind = kind;
   return Object.keys(out).length ? out : null;
 }

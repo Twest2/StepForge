@@ -71,6 +71,7 @@ const security = require('./security');
 const { linuxPasswordStore } = require('./platform/linux/password-store');
 const { syncedFolders, syncServiceFor } = require('./synced-folders');
 const windowsStore = require('./windows-store');
+const supportPrompt = require('../core/support-prompt');
 const i18n = require('../core/i18n');
 const LOCALES = require('../core/locales');
 const { t, tn, setUiLanguage } = require('../core/ui-text');
@@ -975,6 +976,21 @@ function setupIpc() {
 
   const IMAGE_BUDGET = 256 * 1024 * 1024; // channels that carry base64 PNGs
   const STEP_BUDGET = 2 * (flowchartModel.MAX_CHART_IMAGE_CHARS + 2 * 1024 * 1024); // step:save
+  // Exports and publishes from the app (AI agents don't come through here)
+  // count toward asking for a review or star (core/support-prompt.js).
+  const SHARE_CHANNELS = new Set(['export:run', 'archive:export', 'github:publish', 'confluence:publish', 'wikijs:publish', 'publish:run']);
+  const noteShare = (result) => {
+    // A portable build forgets the answer when it closes, so it would ask every time.
+    if (portable || !supportPrompt.shared(result)) return;
+    try {
+      const next = supportPrompt.afterShare(settings.get('support'));
+      if (!next) return;
+      settings.set('support.shares', next.shares);
+      if (next.ask) sendToRenderer('support:ask', { last: next.ask === 'last' });
+    } catch (error) {
+      console.warn('[stepforge] could not count the export:', error?.message || error);
+    }
+  };
   const h = (channel, fn, opts = {}) => {
     const { maxChars = 2 * 1024 * 1024, validate = null } = opts;
     ipcMain.handle(channel, async (event, args = {}) => {
@@ -988,7 +1004,11 @@ function setupIpc() {
       if (validate && !validate(a)) {
         throw new Error(`${channel}: rejected — arguments failed validation`);
       }
-      return fn(a);
+      if (!SHARE_CHANNELS.has(channel)) return fn(a);
+      const result = await fn(a);
+      // afterExport: the Export dialog's "publish too", already counted by its export.
+      if (!a.afterExport) noteShare(result);
+      return result;
     });
   };
 
@@ -2312,7 +2332,15 @@ function setupIpc() {
     // every time, and a technician brings the version they want. A Microsoft
     // Store install's notice opens its Store page.
     checkUpdatesOnStart: !devBuild && !portable && settings.get('updates.checkOnStart') !== false,
+    // Only a Microsoft Store install has somewhere to leave a review.
+    storeReview: windowsStore.isStoreInstall() && Boolean(windowsStore.storeReviewUrl(PACKAGE_JSON.microsoftStore?.productId)),
   }));
+  h('app:reviewStore', async () => {
+    const url = windowsStore.isStoreInstall() && windowsStore.storeReviewUrl(PACKAGE_JSON.microsoftStore?.productId);
+    if (!url) return { ok: false, reason: 'not a Microsoft Store install' };
+    await shell.openExternal(url);
+    return { ok: true };
+  }, { validate: (a) => Object.keys(a).length === 0 });
   // Settings → About "Check for updates", and the check at startup
   // (checkUpdatesOnStart above): one request to GitHub's latest-release endpoint,
   // nothing else. The result is kept so Update now installs the version this

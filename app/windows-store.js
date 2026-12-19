@@ -46,7 +46,15 @@ function storeUpdateUrl(productId) {
     : UPDATES_PAGE;
 }
 
+/** StepForge's review window in the Store, or null when the build doesn't know its Store ID. */
+function storeReviewUrl(productId) {
+  return typeof productId === 'string' && /^[0-9A-Z]{12}$/.test(productId)
+    ? `ms-windows-store://review/?ProductId=${productId}`
+    : null;
+}
+
 module.exports = {
+  storeReviewUrl,
   EXECUTION_ALIAS,
   UPDATES_PAGE,
   isStoreInstall,

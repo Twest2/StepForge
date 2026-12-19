@@ -188,6 +188,8 @@ class StepForgeApp {
       }
     });
 
+    api.app.onSupportAsk?.((ask) => { void this.askForSupport(ask); });
+
     // A guide file opened while StepForge is running (app/main.js imported it).
     api.app.onOpenGuide(async (guideId) => {
       if (!await this.flushEditorBeforeNavigation()) return;
@@ -1513,7 +1515,23 @@ class StepForgeApp {
     await this.openGuide(result.guide.guideId);
   }
 
-  async openSettings(section) {
+  /** The review/star ask (core/support-prompt.js), after the export's own dialogs. */
+  async askForSupport({ last }) {
+    if (this.askingForSupport) return;
+    this.askingForSupport = true;
+    try {
+      await dialogs.whenNoDialog();
+      // Answered from Settings → About while this waited.
+      if ((await api.settings.all()).support?.done) return;
+      const info = await api.app.info();
+      const answer = await dialogs.showSupportDialog({ api, storeReview: info.storeReview, last });
+      if (answer === 'declined') await this.openSettings('about', { highlightSupport: true });
+    } finally {
+      this.askingForSupport = false;
+    }
+  }
+
+  async openSettings(section, { highlightSupport = false } = {}) {
     const settings = await api.settings.all();
     const placeholders = await api.settings.globalPlaceholders();
     await dialogs.showSettingsDialog({
@@ -1521,6 +1539,7 @@ class StepForgeApp {
       settings,
       placeholders,
       section,
+      highlightSupport,
       onPublishToWeb: (guideId, title) => this.publishToWeb(guideId, title),
       // Language and updates can reload or close StepForge. Flush the open guide first.
       flushEdits: () => this.flushEditorBeforeNavigation(),

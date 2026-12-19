@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { withApp, readJson, decodePngFile, pixelAt } = require('./lib/fixtures');
-const { openLibrary, openGuideCard, exportThroughUi } = require('./lib/flows');
+const { withApp, readJson, readAppSettings, decodePngFile, pixelAt } = require('./lib/fixtures');
+const { openLibrary, openGuideCard, exportThroughUi, eventually } = require('./lib/flows');
 const { unzipSync } = require('../../core/zip');
 
 const TITLE = 'Reset a password in Admin Portal';
@@ -75,3 +75,15 @@ test('HTML, PDF and Word exported through the dialog are readable documents with
   assert.ok(entries.filter((entry) => entry.name.startsWith('word/media/')).length >= 3);
 }));
 
+test('the first export asks for a star once; No thanks shows where to find it in Settings', () => withApp('exports-support-ask', { askForSupport: true }, async (app, env) => {
+  await openLibrary(app);
+  await openGuideCard(app, 'Reset a password');
+  await exportThroughUi(app, env, 'markdown', '.md');
+  await app.waitForVisible('.modal.compact', { label: 'support popup' });
+  await app.clickText('No thanks', { scope: '#modal-root' });
+  await app.waitForVisible('.support-glow', { label: 'highlighted Support StepForge row' });
+  await eventually(() => app.evaluate(`document.querySelector('.support-note')?.textContent.includes('change your mind')`), 'caption');
+  await eventually(() => app.evaluate(`document.querySelector('.support-note')?.textContent === ''`), 'caption gone after the pulses');
+  await eventually(() => readAppSettings(env.dataDir).support?.done === true, 'answer saved');
+  assert.equal(readAppSettings(env.dataDir).support.shares, 1);
+}));

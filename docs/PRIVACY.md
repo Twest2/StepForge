@@ -41,6 +41,14 @@ deletes it right after reading it, deletes the folder when recording stops
 and takes these screenshots only while recording is running, not while it's
 paused.
 
+### The review and star popup
+
+After your first export or publish, StepForge asks once whether you'd like to
+leave a Store review or a GitHub star. **Maybe later** asks one last time on the
+fourth, and **No thanks** ends it. The buttons stay in **Settings → About**.
+StepForge keeps the count and your answer in its settings on this computer and
+sends neither anywhere.
+
 ### Typed text is not recorded by default
 
 StepForge can optionally record the characters you type between clicks to

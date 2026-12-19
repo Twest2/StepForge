@@ -2517,31 +2517,14 @@ function whenNoDialog() {
   });
 }
 
-/** Shrinks the dialog into `target`, to show where to find the same buttons later. */
-async function flyTo(node, target) {
-  if (!target || !node.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const from = node.getBoundingClientRect();
-  const to = target.getBoundingClientRect();
-  const x = to.left + to.width / 2 - (from.left + from.width / 2);
-  const y = to.top + to.height / 2 - (from.top + from.height / 2);
-  const flight = node.animate([
-    { transform: 'none', opacity: 1 },
-    { transform: `translate(${x}px, ${y}px) scale(0.08)`, opacity: 0 },
-  ], { duration: 340, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' });
-  // The timer covers a window that isn't drawing frames, where `finished` can stall.
-  await Promise.race([flight.finished.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 400))]);
-}
-
 /**
  * Asks for a Store review or a GitHub star. Resolves 'declined' for "No
  * thanks", else 'closed'. Closing the first one means "Maybe later".
  */
-function showSupportDialog({ api, storeReview = false, last = false, anchor = () => null }) {
+function showSupportDialog({ api, storeReview = false, last = false }) {
   return new Promise((resolve) => {
     let answered = false;
-    let leaving = false;
     let close;
-    let node;
     const finish = (value) => { close(); resolve(value); };
     const { review, star } = supportButtons(api, () => {
       answered = true;
@@ -2553,17 +2536,14 @@ function showSupportDialog({ api, storeReview = false, last = false, anchor = ()
     });
     review.hidden = !storeReview;
     (storeReview ? review : star).className = 'primary';
-    const no = el('button', { type: 'button', onClick: async () => {
-      if (leaving) return;
-      leaving = true;
+    const no = el('button', { type: 'button', onClick: () => {
       rememberSupportDone(api);
-      await flyTo(node, anchor());
       finish('declined');
     } }, t('No thanks'));
     const later = last ? null : el('button', { type: 'button', onClick: () => finish('closed') }, t('Maybe later'));
     const done = el('button', { type: 'button', onClick: () => finish('closed') }, t('Close'));
     done.hidden = true;
-    ({ close, node } = openModal({
+    ({ close } = openModal({
       title: t('Enjoying StepForge?'),
       compact: true,
       body: el('p', {}, storeReview

@@ -684,7 +684,7 @@ class StepForgeApp {
     if (this.state.view === 'welcome') return;
     if (this.state.view === 'library') {
       // Library actions live in the library header; only app-wide ones here.
-      this.topbarContext.append(el('button.settings-anchor', { type: 'button', onClick: () => this.openSettings() }, t('Settings')));
+      this.topbarContext.append(el('button', { type: 'button', onClick: () => this.openSettings() }, t('Settings')));
       return;
     }
 
@@ -722,7 +722,7 @@ class StepForgeApp {
           contextMenu(rect.left, rect.bottom + 4, this.editor.aiMenuItems());
         },
       }, this.editorMeta?.aiProgress ? t('AI · {progress}', { progress: this.editorMeta.aiProgress }) : t('AI ▾')),
-      el('button.settings-anchor', {
+      el('button', {
         type: 'button',
         onClick: (e) => {
           const rect = e.target.getBoundingClientRect();
@@ -1524,8 +1524,7 @@ class StepForgeApp {
       // Answered from Settings → About while this waited.
       if ((await api.settings.all()).support?.done) return;
       const info = await api.app.info();
-      const answer = await dialogs.showSupportDialog({ api, storeReview: info.storeReview, last,
-        anchor: () => this.topbarContext.querySelector('.settings-anchor') });
+      const answer = await dialogs.showSupportDialog({ api, storeReview: info.storeReview, last });
       if (answer === 'declined') await this.openSettings('about', { highlightSupport: true });
     } finally {
       this.askingForSupport = false;

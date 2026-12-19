@@ -57,8 +57,8 @@ Record a guide as usual, then ask your agent, for example:
 The guide updates on screen within a couple of seconds if it's open. If you
 and the agent change the same thing at once, your edit wins.
 
-An agent can read, create and rewrite guides and steps, reorder and nest
-steps, draw annotations, add flowcharts and placeholders, and replace
+An agent can read, create, rewrite and check guides and steps, reorder, nest
+and hide steps, set their status, draw annotations, add flowcharts and placeholders, and replace
 screenshots with PNG files you point it to. It **can't** delete or see under
 blurs, change a placeholder you already have, or read files outside your
 library other than ones you give it.
@@ -68,13 +68,12 @@ turn on **Let AI agents edit brand profiles**.
 
 ### Undo what an agent did
 
-Before an agent deletes, moves or adds a step, changes a screenshot or
-flowchart, or deletes blocks or annotations, StepForge snapshots the guide
-(for example "before agent deletes step 3"). To undo, open **More → Backups &
-snapshots** and restore the one before it.
+StepForge snapshots a guide once, before an agent's first change to it. To undo
+everything the agent did, open **More → Backups & snapshots** and restore
+"before agent edits the guide".
 
-Rewriting text, changing nesting, adding placeholders and drawing
-annotations don't snapshot. Make one yourself first if you want a way back.
+If you edit the guide yourself and the agent then changes it again, StepForge
+takes another snapshot first, so your edits are kept too.
 A guide an agent deletes goes to the Trash.
 
 Turning off **Let AI agents edit your guides** cuts off every agent at once.

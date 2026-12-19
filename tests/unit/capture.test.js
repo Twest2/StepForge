@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const CaptureService = require('../../app/capture');
+const { GuideStore } = require('../../core/store');
+const { createAgentTools } = require('../../core/agent-tools');
+const { makeTmpDir, rmrf, TINY_PNG } = require('./helpers');
 
 function makeService({ settings: settingsOverrides, screenApi } = {}) {
   const store = {
@@ -1667,7 +1670,7 @@ test('session state reports which frame recorder is serving clicks', () => {
 
 // ---- marker + session lifecycle ------------------------------------------------
 
-test('click capture marks the click-time cursor position', async () => {
+test('click capture marks the click-time cursor position', async (t) => {
   const service = makeService();
   service.settings.get = (key) => {
     if (key === 'capture.mode') return 'fullscreen';
@@ -1708,6 +1711,16 @@ test('click capture marks the click-time cursor position', async () => {
   assert.deepEqual(seenCapturePoint, { x: 50, y: 50 });
   assert.equal(added.fields.annotations.length, 1);
   assert.equal(added.fields.annotations[0].type, 'oval');
+
+  // AI agents find the click by how the marker is drawn (clickForAgent in core/agent-tools.js).
+  const dir = makeTmpDir('capture-agent-click');
+  t.after(() => rmrf(dir));
+  const store = new GuideStore(dir);
+  const { guideId } = store.createGuide({ title: 'G' });
+  const { stepId } = store.addStep(guideId, added.fields, TINY_PNG, { width: 100, height: 100 });
+  const getStep = createAgentTools({ store, agentSettings: () => ({ enabled: true }) }).find((tool) => tool.name === 'get_step');
+  const { click } = JSON.parse((await getStep.handler({ guide_id: guideId, step_id: stepId, include_screenshot: false })).content[0].text);
+  assert.deepEqual([click.x, click.y], [50, 50]);
 });
 
 test('a new session starts paused and does not hide the window until "Start recording" is pressed', async () => {

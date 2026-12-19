@@ -4827,7 +4827,7 @@ class GuideEditor {
         if (result && result.file) this.onToast(t('Exported {format}.', { format }));
         // Published after the Export dialog closes, in a dialog that shows
         // progress. The local export is done either way.
-        if (publish) publishRequest = { days: publish.days, format, options, brandProfileId };
+        if (publish) publishRequest = { days: publish.days, format, options, brandProfileId, afterExport: true };
         return true;
       },
     });

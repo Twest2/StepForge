@@ -274,6 +274,8 @@ const api = {
   },
   app: {
     info: invoke('app:info'),
+    reviewStore: invoke('app:reviewStore'),
+    onSupportAsk: (fn) => ipcRenderer.on('support:ask', (e, payload) => fn(payload)),
     checkForUpdates: invoke('app:checkForUpdates'),
     updateNow: invoke('app:updateNow'),
     openStore: invoke('app:openStore'),

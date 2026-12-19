@@ -138,6 +138,8 @@ const DEFAULT_SETTINGS = {
   // Settings → Branding: the brand profile (core/branding.js) every export
   // uses unless the Export dialog picks another; '' for no branding.
   branding: { activeProfileId: '' },
+  // The ask for a review or GitHub star (core/support-prompt.js).
+  support: { shares: 0, done: false },
   exports: {
     openFolderAfterExport: true,
     // Code block colors: a theme id from core/code-themes.js, or 'plain'.

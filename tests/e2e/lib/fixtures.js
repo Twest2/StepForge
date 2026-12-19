@@ -18,7 +18,7 @@ const ARTIFACT_DIR = process.env.STEPFORGE_E2E_ARTIFACTS
  * A fresh folder for one test: a copy of the offline sample library as the
  * data folder, plus a separate Electron userData folder.
  */
-function makeTestRoot(name, { sample = true } = {}) {
+function makeTestRoot(name, { sample = true, askForSupport = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `stepforge-e2e-${name}-`));
   const dataDir = path.join(root, 'data');
   if (sample) {
@@ -27,6 +27,13 @@ function makeTestRoot(name, { sample = true } = {}) {
     fs.renameSync(path.join(root, 'sample', 'sample-data'), dataDir);
   } else {
     fs.mkdirSync(dataDir, { recursive: true });
+  }
+  // The review/star ask would cover the next click after a test's first export.
+  // Only with the sample library: without it, no settings file means a first run.
+  if (sample && !askForSupport) {
+    const settingsFile = path.join(dataDir, 'settings', 'app-settings.json');
+    fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+    fs.writeFileSync(settingsFile, JSON.stringify({ ...readJsonIfExists(settingsFile, {}), support: { done: true } }));
   }
   return { root, dataDir, userDataDir: path.join(root, 'userdata') };
 }

@@ -668,6 +668,7 @@ function showSettingsDialog({
   onPublishToWeb = null,
   flushEdits = null,
   section: initialSection = 'general',
+  highlightSupport = false,
 } = {}) {
   return new Promise((done) => {
     // Keep remote updates out of the open placeholder list while it is being edited.
@@ -1202,6 +1203,12 @@ function showSettingsDialog({
     updateAiVisibility();
     agentsEnabled.addEventListener('change', updateAiVisibility);
 
+    const support = supportButtons(api, () => rememberSupportDone(api));
+    void api.app.info().then((info) => { support.review.hidden = !info.storeReview; }).catch(() => {});
+    const supportCard = settingsCard(null,
+      settingRow(t('Support StepForge'), t('It’s free and helps other people find StepForge.'),
+        el('div.row', {}, support.review, support.star)));
+    const supportNote = el('p.support-note', { role: 'status' });
     const sections = [
       { id: 'general', label: t('General'), description: t('Appearance, exports, where your guides and deleted guides are kept, and when guides are due for review.'), content: [
         settingsCard(t('Appearance'),
@@ -1289,6 +1296,8 @@ function showSettingsDialog({
           updateStatus,
           settingRow(t('Check for updates automatically'), t('Checks GitHub each time StepForge starts, and shows “Update available” next to StepForge at the top.'),
             makeSwitch(checkOnStart, t('Check for updates automatically')))),
+        supportCard,
+        supportNote,
         el('div.settings-actions', {},
           el('button.icon.settings-github', { type: 'button', title: t('Project on GitHub'), 'aria-label': t('Project on GitHub'), onClick: openLink('https://github.com/Twest2/StepForge') },
             el('img', { src: '../assets/icons/github.svg', alt: '' })),
@@ -1506,6 +1515,16 @@ function showSettingsDialog({
         done();
       },
     });
+
+    if (highlightSupport) {
+      supportCard.classList.add('support-glow');
+      supportCard.scrollIntoView({ block: 'center' });
+      // A moment after the dialog appears, so screen readers announce the change.
+      setTimeout(() => {
+        supportNote.textContent = t('No problem. You’ll find this here if you change your mind.');
+        supportNote.scrollIntoView({ block: 'nearest' });
+      }, 250);
+    }
 
     form.addEventListener('submit', (event) => event.preventDefault());
     testAiBtn.addEventListener('click', testAiConnection);
@@ -2471,6 +2490,93 @@ function showShortcutsDialog() {
   });
 }
 
+/** Records that the user answered the review/star ask for good. */
+function rememberSupportDone(api) {
+  void api.settings.set({ keyPath: 'support.done', value: true })
+    .catch((err) => console.warn('[stepforge] could not save the answer:', err?.message || err));
+}
+
+/** The review and star buttons of the popup and Settings → About. Review starts hidden. */
+function supportButtons(api, onSupport) {
+  const button = (label, open) => el('button', { type: 'button', onClick: async () => {
+    const outcome = await open().catch(() => null);
+    if (outcome?.ok) onSupport();
+    else toast(t('Couldn’t open the page. Try again.'), { error: true });
+  } }, label);
+  const review = button(t('Leave a review'), () => api.app.reviewStore());
+  review.hidden = true;
+  const star = button(t('Star on GitHub'), () => api.shell.openExternal({ url: 'https://github.com/Twest2/StepForge' }));
+  return { review, star };
+}
+
+/** Resolves once no dialog has been open for a moment, so the ask never covers one. */
+function whenNoDialog() {
+  return new Promise((resolve) => {
+    const check = () => { if (modalIsOpen()) setTimeout(check, 400); else resolve(); };
+    setTimeout(check, 400);
+  });
+}
+
+/** Shrinks the dialog into `target`, to show where to find the same buttons later. */
+async function flyTo(node, target) {
+  if (!target || !node.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const from = node.getBoundingClientRect();
+  const to = target.getBoundingClientRect();
+  const x = to.left + to.width / 2 - (from.left + from.width / 2);
+  const y = to.top + to.height / 2 - (from.top + from.height / 2);
+  const flight = node.animate([
+    { transform: 'none', opacity: 1 },
+    { transform: `translate(${x}px, ${y}px) scale(0.08)`, opacity: 0 },
+  ], { duration: 340, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' });
+  // The timer covers a window that isn't drawing frames, where `finished` can stall.
+  await Promise.race([flight.finished.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 400))]);
+}
+
+/**
+ * Asks for a Store review or a GitHub star. Resolves 'declined' for "No
+ * thanks", else 'closed'. Closing the first one means "Maybe later".
+ */
+function showSupportDialog({ api, storeReview = false, last = false, anchor = () => null }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    let leaving = false;
+    let close;
+    let node;
+    const finish = (value) => { close(); resolve(value); };
+    const { review, star } = supportButtons(api, () => {
+      answered = true;
+      rememberSupportDone(api);
+      // Both buttons stay, so the user can do both.
+      no.hidden = true;
+      if (later) later.hidden = true;
+      done.hidden = false;
+    });
+    review.hidden = !storeReview;
+    (storeReview ? review : star).className = 'primary';
+    const no = el('button', { type: 'button', onClick: async () => {
+      if (leaving) return;
+      leaving = true;
+      rememberSupportDone(api);
+      await flyTo(node, anchor());
+      finish('declined');
+    } }, t('No thanks'));
+    const later = last ? null : el('button', { type: 'button', onClick: () => finish('closed') }, t('Maybe later'));
+    const done = el('button', { type: 'button', onClick: () => finish('closed') }, t('Close'));
+    done.hidden = true;
+    ({ close, node } = openModal({
+      title: t('Enjoying StepForge?'),
+      compact: true,
+      body: el('p', {}, storeReview
+        ? t('You can support it for free with a review or a GitHub star. Both help other people find it, and they help me keep improving it.')
+        : t('You can support it for free with a GitHub star. It helps other people find it, and it helps me keep improving it.')),
+      footer: [no, later, done, star, review].filter(Boolean),
+      // Enter must not open a browser for someone still typing.
+      initialFocus: later || no,
+      onClose: () => { if (!answered && last) rememberSupportDone(api); resolve('closed'); },
+    }));
+  });
+}
+
 function showInfoDialog(title, bodyText) {
   return new Promise((resolve) => {
     const { close } = openModal({
@@ -2605,6 +2711,8 @@ function showCopyToClipboardDialog({ guideTitle, run }) {
 }
 
 window.StepForgeDialogs = {
+  showSupportDialog,
+  whenNoDialog,
   snapshotLabel,
   promptText,
   showMoveStepDialog,

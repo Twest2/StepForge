@@ -2261,7 +2261,7 @@ body.platform-linux .markdown-preview-box > .description-preview { padding-top: 
 .update-status .update-now-note { margin-top: 8px; }
 .settings-about-name { font-size: 18px; font-weight: 700; }
 /* Where "No thanks" on the review/star ask lands. */
-.support-glow { animation: support-glow 0.6s ease-in-out 0.25s 2; }
+.support-glow { animation: support-glow 1.2s ease-in-out 0.25s 2; }
 @keyframes support-glow {
   50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 24px color-mix(in srgb, var(--accent) 35%, transparent); }
 }

@@ -723,6 +723,19 @@ test('a whole run of agent changes takes one snapshot, and another only after th
   await call('update_step', { ...step, title: 'After the restore' });
   assert.equal(count(), 3);
 
+  // The person saves while the agent's change is being written: their text is kept before the retry.
+  const { saveStep } = store;
+  store.saveStep = function save(guideId, next, options) {
+    store.saveStep = saveStep;
+    store.saveStep(guideId, { ...store.getStep(guideId, first.stepId), title: 'Typed just now' });
+    return store.saveStep(guideId, next, options);
+  };
+  await call('update_step', { ...step, title: 'Agent wins' });
+  assert.equal(store.getStep(id, first.stepId).title, 'Agent wins');
+  assert.equal(count(), 4);
+  restoreSnapshot(store, id, agentSnapshots(store, id)[3]);
+  assert.equal(store.getStep(id, first.stepId).title, 'Typed just now');
+
   // A change that couldn't be saved leaves the next one its snapshot.
   const other = store.createGuide({ title: 'Other' }).guideId;
   const { saveGuide } = store;

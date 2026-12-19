@@ -57,7 +57,7 @@ const INSTRUCTIONS = [
   'StepForge holds step-by-step guides a person recorded: each step is usually a screenshot of one click, with a marker where they clicked. A step\'s "click" gives that point and the kind of click (left, right, middle, double).',
   'You can read guides and rewrite their text: the guide title and description, and each step\'s title, description and blocks (notes, warnings, tips, code, tables).',
   'You can also make a step a substep of an earlier step (update_step parent_step_id), add placeholders (create_placeholder), and draw annotations such as rectangles, arrows and callouts on a screenshot (add_annotations).',
-  'You can also create and delete guides and steps (create_guide, delete_guide, create_step, delete_step), move steps (move_step), replace or remove a step\'s screenshot with a PNG file on this computer (set_screenshot, remove_screenshot), and delete blocks and annotations (delete_blocks, delete_annotations). StepForge snapshots a guide once, before your first change to it, and again only if the user edits it in between. Tell the user they can undo all your work in More → Backups & snapshots.',
+  'You can also create and delete guides and steps (create_guide, delete_guide, create_step, delete_step), move steps (move_step), replace or remove a step\'s screenshot with a PNG file on this computer (set_screenshot, remove_screenshot), and delete blocks and annotations (delete_blocks, delete_annotations). StepForge snapshots a guide once, before your first change to it, and again only if the user edits it in between. A guide you created has none until then. If a result says a snapshot was saved, tell the user they can undo all your work in More → Backups & snapshots.',
   'Steps normally come from a real capture, so prefer rewriting what is there over deleting it. Hide an accidental click with update_step hidden: true instead of deleting it, and tell the user. You cannot change or delete placeholders, or delete blurs.',
   'To write a guide: call get_guide, then get_step for each step to see its screenshot, then update_step. Then call update_guide for the guide\'s title and description. Finish with review_guide, and fix what it lists.',
   'Step titles are short imperative actions ("Click Save", "Open Settings"). Descriptions are Markdown, 1–2 sentences per step.',
@@ -319,13 +319,17 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
   });
 
   /** Re-read, change, and save with the revision just read; retry once if the app saved in between. */
-  const saveWithRetry = (read, change, save) => {
+  const saveWithRetry = (guideId, read, change, save) => {
     for (let attempt = 0; ; attempt += 1) {
       const current = read();
       try {
         return save(change(current), current.revision);
       } catch (err) {
-        if (err && err.code === 'STEPFORGE_REVISION_CONFLICT' && attempt === 0) continue;
+        if (err && err.code === 'STEPFORGE_REVISION_CONFLICT' && attempt === 0) {
+          // Someone just edited it; keep their version before writing over it.
+          createAgentSnapshot(store, guideId, 'edits the guide');
+          continue;
+        }
         throw err;
       }
     }
@@ -552,7 +556,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         checkLength(description, MAX_DESCRIPTION_CHARS, 'description');
         if (title === undefined && description === undefined) throw new AgentError('Give a title, a description, or both.');
         const note = snapshotBefore(guideId);
-        const saved = saveWithRetry(
+        const saved = saveWithRetry(guideId,
           () => store.getGuide(guideId),
           (guide) => ({
             ...guide,
@@ -713,7 +717,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         }
         const normalized = (blocks || []).map((block) => normalizeAiBlock(block, { bodyToHtml: markdownHtml })).filter(Boolean);
         const note = snapshotBefore(guideId);
-        const saved = saveWithRetry(
+        const saved = saveWithRetry(guideId,
           () => store.getStep(guideId, stepId),
           (step) => {
             const next = { ...step };
@@ -825,7 +829,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         checkIds(blockIds, new Set(orderedBlocks(step).map((block) => block.id)), 'block', `Step "${stepId}"`);
         const doomed = new Set(blockIds);
         const note = snapshotBefore(guideId);
-        const saved = saveWithRetry(
+        const saved = saveWithRetry(guideId,
           () => store.getStep(guideId, stepId),
           (current) => ({
             ...current,
@@ -886,7 +890,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         if (!step.image) throw new AgentError('This step has no screenshot.');
         const note = snapshotBefore(guideId);
         const { originalPath, workingPath } = step.image;
-        const saved = saveWithRetry(
+        const saved = saveWithRetry(guideId,
           () => store.getStep(guideId, stepId),
           (current) => {
             const next = { ...current, image: null, annotations: [] };
@@ -895,8 +899,8 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           },
           (current, revision) => store.saveStep(guideId, current, { expectedRevision: revision }),
         );
-        for (const file of new Set([originalPath, workingPath])) fs.rmSync(path.join(store.stepDir(guideId, stepId), file), { force: true });
         changed(guideId);
+        for (const file of new Set([originalPath, workingPath])) fs.rmSync(path.join(store.stepDir(guideId, stepId), file), { force: true });
         return { content: [text(stepForAgent(saved, numberOf(guide, stepId))), ...note] };
       },
     },
@@ -962,7 +966,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
           })
           : null;
         const note = snapshotBefore(guideId);
-        const saved = saveWithRetry(
+        const saved = saveWithRetry(guideId,
           () => store.getStep(guideId, stepId),
           (current) => ({
             ...current,
@@ -1011,7 +1015,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         const guide = loadGuide(guideId);
         if (taken(guide.placeholders)) throw new AgentError(`This guide already has [[${clean}]]. Use it, or pick another name.`);
         const note = snapshotBefore(guideId);
-        saveWithRetry(
+        saveWithRetry(guideId,
           () => store.getGuide(guideId),
           (current) => {
             if (taken(current.placeholders)) throw new AgentError(`This guide already has [[${clean}]]. Use it, or pick another name.`);
@@ -1078,7 +1082,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         const shown = aiScreenshotSize(step.image.size);
         const added = annotations.map((item, i) => annotationFromAgent(item, shown, i));
         const note = snapshotBefore(guideId);
-        const saved = saveWithRetry(
+        const saved = saveWithRetry(guideId,
           () => store.getStep(guideId, stepId),
           (current) => ({ ...current, annotations: [...(current.annotations || []), ...added] }),
           (current, revision) => store.saveStep(guideId, current, { expectedRevision: revision }),
@@ -1120,7 +1124,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         }
         const doomed = new Set(annotationIds);
         const note = snapshotBefore(guideId);
-        const saved = saveWithRetry(
+        const saved = saveWithRetry(guideId,
           () => store.getStep(guideId, stepId),
           // A blur the person drew meanwhile, with an id the agent named, still stays.
           (current) => ({ ...current, annotations: (current.annotations || []).filter((ann) => !doomed.has(ann.id) || isBlur(ann)) }),

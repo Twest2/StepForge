@@ -577,7 +577,10 @@ So the newest agent snapshot always holds the user's own latest version. It
 undoes all your work since then, not one change at a time. Brand changes and
 global placeholders aren't covered.
 
-When a snapshot is taken, the tool's result says so. Tell the user once, at
+A guide you created with `create_guide` has no snapshot until the user edits it.
+
+When a snapshot is taken, the tool's result says so (except `delete_guide`,
+whose guide is in the Trash). Tell the user once, at
 the end: "You can undo everything I did in **More → Backups & snapshots**."
 Restoring a snapshot snapshots the current state first, so a restore can
 itself be undone. Only the newest 50 agent snapshots of a guide are kept.

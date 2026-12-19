@@ -1524,6 +1524,9 @@ function showSettingsDialog({
         supportNote.textContent = t('No problem. You’ll find this here if you change your mind.');
         supportNote.scrollIntoView({ block: 'nearest' });
       }, 250);
+      // Fades two seconds after the last pulse, then gives up its space.
+      setTimeout(() => supportNote.classList.add('fading'), 4650);
+      setTimeout(() => { supportNote.textContent = ''; }, 5250);
     }
 
     form.addEventListener('submit', (event) => event.preventDefault());

@@ -83,6 +83,7 @@ test('the first export asks for a star once; No thanks shows where to find it in
   await app.clickText('No thanks', { scope: '#modal-root' });
   await app.waitForVisible('.support-glow', { label: 'highlighted Support StepForge row' });
   await eventually(() => app.evaluate(`document.querySelector('.support-note')?.textContent.includes('change your mind')`), 'caption');
+  await eventually(() => app.evaluate(`document.querySelector('.support-note')?.textContent === ''`), 'caption gone after the pulses');
   await eventually(() => readAppSettings(env.dataDir).support?.done === true, 'answer saved');
   assert.equal(readAppSettings(env.dataDir).support.shares, 1);
 }));

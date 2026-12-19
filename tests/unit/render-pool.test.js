@@ -11,7 +11,7 @@ const path = require('node:path');
 
 const { buildRenderAst, renderStepImage } = require('../../core/renderast');
 const { encodePng, decodePng, knownPng } = require('../../core/png');
-const { prerenderSteps, threadCount } = require('../../core/render-pool');
+const { prerenderSteps, renderCard, threadCount } = require('../../core/render-pool');
 const { pruneCache } = require('../../core/render-cache');
 const { runExport } = require('../../exporters');
 const { buildFixtureGuide } = require('./fixture-guide');
@@ -98,4 +98,28 @@ test('the pool uses at least one thread and never more than there are jobs', () 
   assert.equal(threadCount(1), 1);
   assert.ok(threadCount(1000) >= 1);
   assert.ok(threadCount(3) <= 3);
+});
+
+test('a library card is drawn on a thread with the same pixels as an export', async (t) => {
+  const { ast } = fixture(t);
+  const steps = ast().steps.filter((step) => step.image);
+  assert.ok(steps.some((step) => step.annotations.length), 'the fixture has annotations to draw');
+  const drawn = await Promise.all(steps.map((step) => renderCard({
+    source: fs.readFileSync(step.image.absPath), annotations: step.annotations, focusedView: step.focusedView,
+  })));
+  steps.forEach((step, i) => {
+    const expected = renderStepImage(step);
+    const rows = Math.min(expected.height, Math.ceil(expected.width * 9 / 16));
+    assert.deepEqual([drawn[i].width, drawn[i].height], [expected.width, rows]);
+    assert.ok(drawn[i].data.equals(expected.data.subarray(0, expected.width * rows * 4)), `step ${i} pixels`);
+  });
+  await assert.rejects(renderCard({ source: Buffer.from('not an image'), annotations: [], focusedView: null }));
+  const again = await renderCard({ source: fs.readFileSync(steps[0].image.absPath), annotations: [], focusedView: null });
+  assert.ok(again.data.length, 'a bad screenshot does not stop later cards');
+});
+
+test('a tall screenshot sends a card only the part it shows', async () => {
+  const source = encodePng({ width: 160, height: 2000, data: Buffer.alloc(160 * 2000 * 4, 200) });
+  const card = await renderCard({ source, annotations: [], focusedView: null });
+  assert.deepEqual([card.width, card.height, card.data.length], [160, 90, 160 * 90 * 4]);
 });

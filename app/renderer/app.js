@@ -83,7 +83,12 @@ function smallThumbnail(guideId, version) {
     const result = await api.library.thumbnail({ guideId, version });
     if (!result) throw new Error('no screenshot');
     if (result.dataUrl) return result.dataUrl; // drawn in an earlier session and saved
-    const bitmap = await createImageBitmap(new Blob([result.bytes]), { resizeWidth: THUMBNAIL_WIDTH * 2, resizeQuality: 'medium' });
+    // An untouched screenshot arrives as its file, a drawn one as raw pixels.
+    const { pixels } = result;
+    const source = pixels
+      ? new ImageData(new Uint8ClampedArray(pixels.data.buffer, pixels.data.byteOffset, pixels.data.length), pixels.width, pixels.height)
+      : new Blob([result.bytes]);
+    const bitmap = await createImageBitmap(source, { resizeWidth: THUMBNAIL_WIDTH * 2, resizeQuality: 'medium' });
     const cropWidth = Math.min(bitmap.width, bitmap.height * 16 / 9);
     const canvas = document.createElement('canvas');
     canvas.width = Math.min(THUMBNAIL_WIDTH, Math.round(cropWidth));
@@ -282,6 +287,8 @@ class StepForgeApp {
         toast(payload.reason === 'redaction'
           ? tn(payload.added, 'Blurred {count} possible private detail in this step.', 'Blurred {count} possible private details in this step.')
           : t('Documentation generated.'));
+      } else {
+        this.editor.replaceStep(payload.step);
       }
     }
   }
@@ -290,7 +297,9 @@ class StepForgeApp {
     if (!payload || !payload.guideId) return;
     this.updateCaptureState(await api.capture.state());
     if (this.state.view === 'editor' && this.editor.guideId === payload.guideId) {
-      await this.editor.reload(payload.step && payload.step.stepId ? payload.step.stepId : this.editor.selectedStepId);
+      // Without a step, the recording's time changed: read the guide again.
+      if (payload.step?.stepId) await this.editor.addCapturedStep(payload.step.stepId);
+      else await this.editor.reload();
       return;
     }
     await this.refreshLibrary();
@@ -500,7 +509,6 @@ class StepForgeApp {
   }
 
   async openExistingWorkspace() {
-    await this.refreshData();
     this.state.query = '';
     this.searchInput.value = '';
     this.state.folderFilter = 'all';

@@ -44,6 +44,12 @@ if (!isMainThread && workerData?.renderPool) {
     },
   };
   parentPort.on('message', async ({ id, type, ...job }) => {
+    // A thread has its own codec (and on Linux its own helper process), which must end first.
+    if (type === 'close') {
+      await getImageCodec()?.close();
+      parentPort.postMessage({ closed: true });
+      return;
+    }
     try {
       parentPort.postMessage({ id, result: await jobs[type](job) });
     } catch (error) {
@@ -82,34 +88,50 @@ function createPool(size) {
   };
   // Threads start with the first job: an export drawn before needs none.
   let workers = null;
-  const start = () => Array.from({ length: size }, () => {
-    const worker = new Worker(__filename, { workerData: { renderPool: true } });
-    worker.on('message', ({ error, result }) => {
-      const job = busy.get(worker);
-      busy.delete(worker);
+  // Each thread is listed as soon as it starts, so close() reaches it even if a later one fails to.
+  const start = () => {
+    workers = [];
+    for (let i = 0; i < size; i += 1) {
+      const worker = new Worker(__filename, { workerData: { renderPool: true } });
+      worker.on('message', ({ closed, error, result }) => {
+        if (closed) return;
+        const job = busy.get(worker);
+        busy.delete(worker);
+        idle.push(worker);
+        if (error) job?.reject(new Error(error));
+        else job?.resolve(result);
+        pump();
+      });
+      worker.once('error', fail);
+      worker.once('exit', (code) => { if (code !== 0) fail(new Error(`Image worker stopped (code ${code}).`)); });
+      workers.push(worker);
       idle.push(worker);
-      if (error) job?.reject(new Error(error));
-      else job?.resolve(result);
-      pump();
-    });
-    worker.once('error', fail);
-    worker.once('exit', (code) => { if (code !== 0) fail(new Error(`Image worker stopped (code ${code}).`)); });
-    idle.push(worker);
-    return worker;
-  });
+    }
+  };
   return {
+    get failed() { return failed; },
     run(msg, urgent = false) {
       if (failed) return Promise.reject(failed);
-      workers = workers || start();
+      if (!workers) start();
       return new Promise((resolve, reject) => {
         const job = { msg: { ...msg, id: ++seq }, resolve, reject };
         if (urgent) queue.unshift(job); else queue.push(job);
         pump();
       });
     },
+    /** Idle threads don't keep a process running. */
+    hold(held) {
+      for (const worker of workers || []) worker[held ? 'ref' : 'unref']();
+    },
     close() {
       failed = failed || new Error('Image workers closed.');
-      return Promise.all((workers || []).map((worker) => worker.terminate()));
+      return Promise.all((workers || []).map((worker) => new Promise((resolve) => {
+        if (worker.threadId === -1) return resolve(); // already gone
+        worker.ref();
+        worker.on('message', ({ closed }) => { if (closed) resolve(); });
+        worker.once('exit', resolve);
+        worker.postMessage({ type: 'close' });
+      }).then(() => worker.terminate())));
     },
   };
 }
@@ -173,4 +195,38 @@ async function prerenderSteps(ast, { pixels = false, cacheDir = null } = {}) {
   return results;
 }
 
-module.exports = { prerenderSteps, threadCount };
+// Library cards share two threads, closed once no card has been drawn for a while.
+const CARD_IDLE_MS = 30 * 1000;
+const cards = { pool: null, running: 0, idle: null };
+
+/**
+ * One screenshot with its annotations and focused view, as RGBA pixels, drawn
+ * off the calling thread. `source` is the stored PNG or WebP file's bytes.
+ */
+async function renderCard({ source, annotations, focusedView }) {
+  clearTimeout(cards.idle);
+  if (!cards.pool || cards.pool.failed) {
+    void cards.pool?.close(); // one crashed thread fails the pool; end the others too
+    cards.pool = createPool(Math.max(1, Math.min(2, os.availableParallelism() - 1)));
+  }
+  const { pool } = cards;
+  cards.running += 1;
+  try {
+    const job = pool.run({ type: 'render', source, annotations, focusedView });
+    pool.hold(true);
+    const { width, height, sab } = await job;
+    // A card shows the top 16:9 only, which matters for a long scrolling capture.
+    const rows = Math.min(height, Math.ceil(width * 9 / 16));
+    // Shared memory can't be sent to the window, so hand back a copy.
+    return { width, height: rows, data: Buffer.from(new Uint8Array(sab, 0, width * rows * 4)) };
+  } finally {
+    cards.running -= 1;
+    if (!cards.running) {
+      cards.pool.hold(false);
+      cards.idle = setTimeout(() => { void cards.pool.close(); cards.pool = null; }, CARD_IDLE_MS);
+      cards.idle.unref?.();
+    }
+  }
+}
+
+module.exports = { prerenderSteps, renderCard, threadCount };

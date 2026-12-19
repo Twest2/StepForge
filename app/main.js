@@ -13,7 +13,7 @@ const { GuideStore } = require('../core/store');
 const { libraryLocationFor } = require('./data-dir');
 const { Settings } = require('../core/settings');
 const { addWelcomeGuide, isNewLibrary } = require('../core/welcome-guide');
-const { saveGuideFromEditor, saveStepFromEditor } = require('../core/editor-save');
+const { saveGuideFromEditor, saveStepFromEditor, stepsNotIn } = require('../core/editor-save');
 const flowchartModel = require('../core/flowchart');
 const { descriptionToMarkdown, descriptionFromMarkdown } = require('../core/description-markdown');
 const { GoogleDrive } = require('./google-drive');
@@ -48,9 +48,8 @@ const { setImageCodec, rasterToPng, sniffImageFormat, readImageSize, optimizeScr
 const { previewFrameAllowed } = require('../core/export-preview');
 const { markdownTarget } = require('../exporters/markdown');
 const { optimizeGuideImages, convertStepsToWebp } = require('../core/image-optimize');
-const { decodePng, encodePng } = require('../core/png');
-const { renderAnnotations, applyFocusedView } = require('../core/raster');
 const { atomicWriteFileSync } = require('../core/util');
+const { renderCard } = require('../core/render-pool');
 const { createImageCodec } = require('../core/image-codec');
 const { AI_TARGETS } = require('../core/text-intel');
 const { agentChangesSince, agentChangesStamp } = require('../core/agent-changes');
@@ -65,7 +64,7 @@ const { readLock } = require('../core/locks');
 const { resolveCodeStyle } = require('../core/code-highlight');
 const CaptureService = require('./platform/capture-service').captureServiceClass();
 const { TextIntelService } = require('./text-intel');
-const { keepProcessesResponsive } = require('./win-power');
+const { keepProcessesResponsive, restorePriorities } = require('./win-power');
 const { zoomShortcutFromInputEvent } = require('./shortcut-utils');
 const security = require('./security');
 const { linuxPasswordStore } = require('./platform/linux/password-store');
@@ -1071,12 +1070,13 @@ function setupIpc() {
       const bytes = fs.readFileSync(thumbnail.file);
       // Draw the annotations, as the editor shows them, and zoom to the focused view (as
       // exports do) at full resolution before the renderer crops and scales. Blurs are
-      // filled before the zoom, so no private pixel leaves.
-      const annotated = thumbnail.annotations.length || thumbnail.focusedView
-        ? encodePng(applyFocusedView(renderAnnotations(decodePng(await rasterToPng(bytes)), thumbnail.annotations), thumbnail.focusedView))
-        : bytes;
-      // A codec request may have yielded while the screenshot or its annotations changed.
-      return currentThumbnail(guideId)?.version === version ? { bytes: annotated } : null;
+      // filled before the zoom, so no private pixel leaves. A worker thread draws it, and
+      // the pixels go back raw: encoding a PNG only to decode it again is the slow part.
+      const card = thumbnail.annotations.length || thumbnail.focusedView
+        ? { pixels: await renderCard({ source: bytes, annotations: thumbnail.annotations, focusedView: thumbnail.focusedView }) }
+        : { bytes };
+      // Drawing yields, so the screenshot or its annotations may have changed meanwhile.
+      return currentThumbnail(guideId)?.version === version ? card : null;
     } catch {
       return null;
     }
@@ -1170,11 +1170,13 @@ function setupIpc() {
     { validate: (a) => c.id(a.guideId) && c.optionalId(a.folderId) });
 
   // guide + steps
-  h('guide:get', ({ guideId }) => {
-    const opened = { guide: store.getGuide(guideId), steps: orderedSteps(guideId) };
+  // With `knownStepIds`, only the steps the editor doesn't have yet (a recording adding them).
+  h('guide:get', ({ guideId, knownStepIds }) => {
+    const guide = store.getGuide(guideId);
+    const steps = knownStepIds ? stepsNotIn(store, guide, knownStepIds) : orderedSteps(guideId);
     warmExportImages(guideId);
-    return opened;
-  }, { validate: (a) => c.id(a.guideId) });
+    return { guide, steps };
+  }, { validate: (a) => c.id(a.guideId) && (a.knownStepIds === undefined || (Array.isArray(a.knownStepIds) && a.knownStepIds.every((id) => c.id(id)))) });
   // What to fix before exporting or publishing (core/quality.js).
   h('guide:quality', ({ guideId }) => runExportInWorker({ language: uiLanguage(), dataDir: store.root, guideId, task: 'quality',
     globals: settings.getGlobalPlaceholders(), reviewDays: exportReviewDays(),
@@ -2653,8 +2655,9 @@ if (!gotLock) {
               blocker = powerSaveBlocker.start('prevent-app-suspension');
             }
             keepResponsive();
-          } else if (powerSaveBlocker.isStarted(blocker)) {
-            powerSaveBlocker.stop(blocker);
+          } else {
+            if (powerSaveBlocker.isStarted(blocker)) powerSaveBlocker.stop(blocker);
+            restorePriorities();
           }
         },
       };

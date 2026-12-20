@@ -5248,14 +5248,7 @@ class GuideEditor {
       canvas.width,
       canvas.height,
     );
-    const nextAnnotations = (step.annotations || []).map((ann) => {
-      const next = clone(ann);
-      next.x = (ann.x - crop.x) / crop.w;
-      next.y = (ann.y - crop.y) / crop.h;
-      next.w = ann.w / crop.w;
-      next.h = ann.h / crop.h;
-      return next;
-    });
+    const nextAnnotations = (step.annotations || []).map((ann) => window.StepForgeAnnotationProperties.cropAnnotation(ann, crop));
     await api.step.setWorkingImage({
       guideId: this.guideId,
       stepId: step.stepId,

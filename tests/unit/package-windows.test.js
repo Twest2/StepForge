@@ -155,9 +155,9 @@ test('every Windows package ships the helpers, and a build without them fails', 
     t.after(() => rmrf(appOutDir));
     fs.mkdirSync(path.join(appOutDir, 'resources'));
     fs.writeFileSync(path.join(appOutDir, 'resources', 'stepforge-hook.exe'), 'x');
-    assert.throws(() => config.afterPack({ appOutDir }), /stepforge-vault\.exe is missing/);
+    assert.throws(() => config.afterPack({ appOutDir, targets: [] }), /stepforge-vault\.exe is missing/);
     fs.writeFileSync(path.join(appOutDir, 'resources', 'stepforge-vault.exe'), 'x');
-    config.afterPack({ appOutDir });
+    config.afterPack({ appOutDir, targets: [] });
   }
 });
 
@@ -176,6 +176,23 @@ test('building the portable .exe puts only StepForge.v<version>.portable.exe in 
   // Not win-unpacked's StepForge.exe, nor anything else the build leaves.
   assert.deepEqual(fs.readdirSync(releaseDir), [`StepForge.v${BUILD_VERSION}.portable.exe`]);
   assert.equal(fs.readFileSync(written, 'utf8'), `portable ${BUILD_VERSION}`);
+});
+
+test('the portable build leaves out elevate.exe, and still needs the helpers', async (t) => {
+  const { CopyElevateHelper } = require('app-builder-lib/out/targets/nsis/nsisUtil');
+  const { createWindowsPortableConfig } = require('../../scripts/package-windows');
+  const { afterPack } = createWindowsPortableConfig('/tmp/stepforge-output');
+  const appOutDir = makeTmpDir('windows-portable-elevate');
+  t.after(() => rmrf(appOutDir));
+  const target = { options: {}, packager: { info: { framework: { isCopyElevateHelper: true } }, config: {} } };
+  assert.throws(() => afterPack({ appOutDir, targets: [target] }), /stepforge-hook\.exe is missing/);
+
+  const resources = path.join(appOutDir, 'resources');
+  fs.mkdirSync(resources);
+  for (const name of ['stepforge-hook.exe', 'stepforge-vault.exe']) fs.writeFileSync(path.join(resources, name), '');
+  afterPack({ appOutDir, targets: [target] });
+  await new CopyElevateHelper().copy(appOutDir, target);
+  assert.deepEqual(fs.readdirSync(resources).sort(), ['stepforge-hook.exe', 'stepforge-vault.exe']);
 });
 
 test('a failed package build exits with an error code', (t) => {

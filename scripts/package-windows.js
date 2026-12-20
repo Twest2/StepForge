@@ -93,6 +93,12 @@ function createWindowsPortableConfig(outputDir) {
   return {
     ...config,
     win: { ...config.win, target: ['portable'] },
+    // The portable options have no packElevateHelper, so turn elevate.exe off
+    // on the target itself. This runs before electron-builder would add it.
+    afterPack: (context) => {
+      checkHelpers(context);
+      for (const target of context.targets) target.options.packElevateHelper = false;
+    },
     portable: {
       artifactName: '${productName}.v${buildVersion}.portable.${ext}',
       requestExecutionLevel: 'user',

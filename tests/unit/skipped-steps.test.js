@@ -56,6 +56,30 @@ test('every document format labels a skipped step', (t) => {
   assert.match(zipText(notes.file, /notesSlide\d+\.xml$/), /1\. Old way \(skipped\)/);
 });
 
+test('the label is part of the step heading, as in PDF and Word, not a line under it', (t) => {
+  const { store, guideId, out } = makeGuide(t, 'Old way');
+  const second = store.addStep(guideId, { title: 'New way' });
+  const [first] = store.getGuide(guideId).stepsOrder;
+  store.saveStep(guideId, { ...store.getStep(guideId, second.stepId), descriptionHtml: `<p>Not <a href="step:${first}">this</a>.</p>` });
+  const ast = buildRenderAst(store, guideId);
+  const lines = (format, options) => fs.readFileSync(runExport(format, ast, path.join(out, format + JSON.stringify(options).length), options).file, 'utf8').split('\n');
+  for (const md of [lines('markdown', {}), lines('wikijs', {}), lines('markdown', { target: 'obsidian', toc: true })]) {
+    assert.ok(md.includes('## 1. Old way (skipped)'), md.join('\n'));
+    assert.ok(md.includes('## 2. New way'));
+    assert.ok(!md.some((line) => /^\*?\(?skipped\)?\*?$/i.test(line)), 'no label on its own line');
+  }
+  // Obsidian finds a heading by its whole text, label included.
+  assert.ok(lines('markdown', { target: 'obsidian' }).includes('Not [[#1. Old way (skipped)|this]].'));
+
+  const confluence = runExport('confluence', ast, path.join(out, 'confluence'), { apiFiles: true });
+  const paragraphs = zipText(confluence.file, /^word\/document\.xml$/).split('</w:p>').map((p) => [/w:val="Heading2"/.test(p), p.replace(/<[^>]+>/g, '')]);
+  assert.ok(paragraphs.some(([heading, text]) => heading && text === '1. Old way (skipped)'), 'the Word file that is imported');
+  assert.ok(!paragraphs.some(([, text]) => text === 'Skipped'));
+  const page = fs.readFileSync(confluence.apiPage, 'utf8');
+  assert.match(page, /1\. Old way \(skipped\)<\/h2>/, 'the page StepForge publishes');
+  assert.doesNotMatch(page, /ac:name="status"/);
+});
+
 test('captions drawn on images label a skipped step, even after a title too long to fit', (t) => {
   for (const title of ['Old way', 'A very long step title that never fits on one caption line '.repeat(4).trim()]) {
     const [skipped, normal] = [true, false].map((flag) => {

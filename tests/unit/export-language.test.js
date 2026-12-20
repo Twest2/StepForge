@@ -116,7 +116,7 @@ test('HTML, Markdown and Wiki.js: labels, script text and the page language foll
   assert.ok(en.includes('<h2>Contents</h2>') && en.includes('"{done} of {total} done"') && en.includes('Last verified: 2026-11-09'));
 
   const md = fs.readFileSync(runExport('markdown', ast('es'), path.join(dir, 'md')).file, 'utf8');
-  for (const text of ['## Contenido', 'Última verificación: 2026-11-09', '*(omitido)*', 'Paso sin título', '![Captura de pantalla del paso 1: Open AcmeSync settings]']) {
+  for (const text of ['## Contenido', 'Última verificación: 2026-11-09', 'Legacy path (omitido)', 'Paso sin título', '![Captura de pantalla del paso 1: Open AcmeSync settings]']) {
     assert.ok(md.includes(text), `es Markdown has ${text}`);
   }
   const gfm = fs.readFileSync(runExport('markdown', ast('es'), path.join(dir, 'gfm'), { githubAlerts: true }).file, 'utf8');

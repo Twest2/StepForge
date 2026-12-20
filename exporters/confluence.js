@@ -6,7 +6,7 @@ const { slugify, escapeXml, htmlToText, NAMED_ENTITIES } = require('../core/util
 const { encodePng } = require('../core/png');
 const { tableBlockHtml, guideSlug, renderAllImages, stepContentGroups, codeBlockText, flowchartImageKey, flowchartAlt, chartLinksHtml } = require('./common');
 const { anchorFor, guideMetaLines, stepCount } = require('./document-layout');
-const { exportText } = require('../core/export-text');
+const { exportText, stepHeading } = require('../core/export-text');
 const { buildConfluenceWord } = require('./confluence-word');
 const { scaledPng } = require('./branding');
 
@@ -150,8 +150,7 @@ function renderStep(step, ast, attachmentNames, tpl) {
   out.push(...panels(groups.beforeTitle));
   const tag = step.depth > 0 ? 'h3' : 'h2';
   const { t } = exportText(ast);
-  out.push(`<${tag}>${macro('anchor', { '': anchorFor(step) })}${escapeXml(step.number)}. ${escapeXml(step.title || t('Untitled step'))}</${tag}>`);
-  if (step.skipped) out.push(`<p>${macro('status', { colour: 'Yellow', title: t('Skipped') })}</p>`);
+  out.push(`<${tag}>${macro('anchor', { '': anchorFor(step) })}${escapeXml(stepHeading(step, t))}</${tag}>`);
   out.push(...panels(groups.afterTitle), ...panels(groups.beforeDescription));
   if (step.descriptionHtml) out.push(toStorage(step.descriptionHtml, ast));
   out.push(...panels(groups.afterDescription), ...panels(groups.beforeImage));

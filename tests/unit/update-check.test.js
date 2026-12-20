@@ -9,9 +9,9 @@ const {
   RELEASES_PAGE,
   parseVersion,
   compareVersions,
-  installHint,
   checkForUpdates,
 } = require('../../app/update-check');
+const { linuxPackageManager } = require('../../app/linux-update');
 
 /**
  * Settings → About "Check for updates": these tests drive the real checker
@@ -61,16 +61,11 @@ test('a newer release is reported with its link and an install hint for this pla
 });
 
 test('Windows: the Chocolatey command is offered only for an install registered with Chocolatey', async () => {
-  const registered = await checkForUpdates({ currentVersion: '0.7.0', platform: 'win32', chocolatey: true, fetchImpl: githubReturns(release('v1.0')).fetchImpl });
+  const registered = await checkForUpdates({ currentVersion: '0.7.0', platform: 'win32', manager: 'chocolatey', fetchImpl: githubReturns(release('v1.0')).fetchImpl });
   assert.equal(registered.command, 'choco upgrade stepforge -y');
   assert.match(registered.hint, /^Close StepForge, then open PowerShell as administrator/);
 
-  // Linux never gets it, whatever it is told.
-  const linux = await checkForUpdates({ currentVersion: '0.7.0', platform: 'linux', chocolatey: true, fetchImpl: githubReturns(release('v1.0')).fetchImpl });
-  assert.equal(linux.command, null);
-  assert.match(linux.hint, /Download the new version/);
-
-  const current = await checkForUpdates({ currentVersion: '1.0', platform: 'win32', chocolatey: true, fetchImpl: githubReturns(release('v1.0')).fetchImpl });
+  const current = await checkForUpdates({ currentVersion: '1.0', platform: 'win32', manager: 'chocolatey', fetchImpl: githubReturns(release('v1.0')).fetchImpl });
   assert.equal(current.status, 'up-to-date');
   assert.equal(current.command, undefined, 'nothing to update');
 });
@@ -90,7 +85,7 @@ function storeReturns(live, { catalogStatus = 200, releaseStatus = 200, releaseB
   };
   return { fetchImpl, calls };
 }
-const storeCheck = (currentVersion, network) => checkForUpdates({ currentVersion, platform: 'win32', chocolatey: true, store: true, productId: '9NDH81CF1HGV', fetchImpl: network.fetchImpl });
+const storeCheck = (currentVersion, network) => checkForUpdates({ currentVersion, platform: 'win32', manager: 'chocolatey', store: true, productId: '9NDH81CF1HGV', fetchImpl: network.fetchImpl });
 
 test('a Microsoft Store install asks the Store, and hears only about a version the Store has', async () => {
   // GitHub may already have 1.6.9; the Store still has 1.6.8, so that's what's offered.
@@ -145,10 +140,34 @@ test('only a Windows Microsoft Store install asks the Store', async () => {
   assert.match(linux.hint, /Download the new version/);
 });
 
-test('Linux hints follow the installed package manager', () => {
-  assert.match(installHint('linux', (cmd) => cmd === 'dnf'), /sudo dnf upgrade stepforge/);
-  assert.match(installHint('linux', (cmd) => cmd === 'apt'), /apt install --only-upgrade stepforge/);
-  assert.match(installHint('linux', () => false), /Download the new version/);
+test('APT, DNF and Homebrew installs get their own command to copy', async () => {
+  const commands = {
+    apt: 'sudo apt update && sudo apt install --only-upgrade stepforge',
+    dnf: 'sudo dnf upgrade --refresh stepforge',
+    homebrew: 'brew update && brew upgrade --cask stepforge',
+  };
+  for (const [manager, command] of Object.entries(commands)) {
+    const result = await checkForUpdates({ currentVersion: '0.7.0', platform: manager === 'homebrew' ? 'darwin' : 'linux', manager, fetchImpl: githubReturns(release('v1.0')).fetchImpl });
+    assert.equal(result.command, command);
+    assert.equal(result.hint, 'Close StepForge, then run this command in a terminal:');
+  }
+  // The portable archive, a source checkout or a downloaded DMG.
+  const other = await checkForUpdates({ currentVersion: '0.7.0', platform: 'linux', fetchImpl: githubReturns(release('v1.0')).fetchImpl });
+  assert.equal(other.command, null);
+  assert.match(other.hint, /Download the new version/);
+});
+
+test('on Linux, only the installed package is updated by a package manager', () => {
+  const PACKAGE = '/opt/stepforge/node_modules/electron/dist/electron';
+  const DEB = '/var/lib/dpkg/info/stepforge.list';
+  const DNF = '/usr/bin/dnf';
+  const manager = (execPath, files, platform = 'linux') => linuxPackageManager({ platform, execPath, fs: { existsSync: (file) => files.includes(file) } });
+  assert.equal(manager(PACKAGE, [DEB]), 'apt');
+  assert.equal(manager(PACKAGE, [DEB, DNF]), 'apt', 'the .deb, on a computer that also has DNF');
+  assert.equal(manager(PACKAGE, [DNF]), 'dnf');
+  assert.equal(manager(PACKAGE, []), null);
+  assert.equal(manager('/home/sam/StepForge/node_modules/electron/dist/electron', [DEB]), null, 'the portable archive beside the .deb');
+  assert.equal(manager(PACKAGE, [DEB], 'darwin'), null);
 });
 
 test('the same or an older release means the user is up to date', async () => {
@@ -238,12 +257,4 @@ test('main.js checks at startup only for installs that should', () => {
   // Every install checks, Microsoft Store ones included; only source checkouts,
   // the portable build (whose settings are new every time) and the setting turn it off.
   assert.match(main, /checkUpdatesOnStart: !devBuild && !portable && settings\.get\('updates\.checkOnStart'\) !== false,/);
-});
-
-test('a Mac installed with Homebrew is told to run brew upgrade', async () => {
-  const brew = await checkForUpdates({ currentVersion: '0.7.0', platform: 'darwin', homebrew: true, fetchImpl: githubReturns(release('v1.0')).fetchImpl });
-  assert.equal(brew.hint, 'Run "brew upgrade --cask stepforge" in Terminal.');
-  assert.equal(brew.command, null);
-  assert.match(installHint('darwin'), /Download the new version/);
-  assert.match(installHint('linux', () => false, { homebrew: true }), /Download the new version/);
 });

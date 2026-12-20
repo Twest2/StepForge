@@ -38,9 +38,14 @@ You only do this once. Updates keep the permissions.
 
 ## Update
 
+Close StepForge, then run:
+
 ```bash
-brew upgrade --cask stepforge
+brew update && brew upgrade --cask stepforge
 ```
+
+When a new version is out, **Settings → About → Check for updates** shows this
+command with a **Copy** button.
 
 ## Uninstall
 

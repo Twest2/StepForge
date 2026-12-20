@@ -48,6 +48,9 @@ sudo apt update
 sudo apt install --only-upgrade stepforge
 ```
 
+When a new version is out, **Settings → About → Check for updates** shows this
+command with a **Copy** button.
+
 ## Alternative: install a downloaded `.deb`
 
 You can also download `StepForge.v<version>.linux-x64.deb` from the

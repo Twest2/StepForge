@@ -7,8 +7,8 @@ const vm = require('node:vm');
 const { rendererI18n } = require('./helpers');
 
 /**
- * Settings → About: "Check for updates" and, for Windows installs registered
- * with Chocolatey, the command to run (makeUpdateCheck in app/renderer/dialogs.js),
+ * Settings → About: "Check for updates" and, for installs that a package
+ * manager updates, the command to run (makeUpdateCheck in app/renderer/dialogs.js),
  * driven through a DOM stand-in with scripted main-process answers.
  */
 
@@ -71,7 +71,7 @@ const available = (extra = {}) => ({
   releaseUrl: 'https://github.com/Twest2/StepForge/releases/tag/v1.4.1', hint: 'Some hint.', ...extra,
 });
 
-test('without Chocolatey, only the download button is offered, as the main action', async () => {
+test('without a package manager, only the download button is offered, as the main action', async () => {
   const u = setup({ check: available() });
   await u.press(u.checkUpdatesBtn);
   assert.deepEqual(u.buttons().map((b) => b.textContent), ['View release and download']);
@@ -80,7 +80,7 @@ test('without Chocolatey, only the download button is offered, as the main actio
   assert.doesNotMatch(u.updateStatus.textContent, /null/, 'no stray "null" after the download button');
 });
 
-test('a Chocolatey install gets the command to copy, with download as the secondary action', async () => {
+test('a package manager install gets the command to copy, with download as the secondary action', async () => {
   const u = setup({ check: available({ command: 'choco upgrade stepforge -y' }) });
   await u.press(u.checkUpdatesBtn);
   assert.deepEqual(u.buttons().map((b) => b.textContent), ['Copy', 'View release and download']);

@@ -97,6 +97,11 @@ internal static class SFHook {
   [StructLayout(LayoutKind.Sequential)]
   private struct ICONINFO { public bool fIcon; public int xHotspot, yHotspot; public IntPtr hbmMask, hbmColor; }
 
+  [StructLayout(LayoutKind.Sequential)]
+  private struct BITMAP { public int bmType, bmWidth, bmHeight, bmWidthBytes; public short bmPlanes, bmBitsPixel; public IntPtr bmBits; }
+
+  [DllImport("gdi32.dll", EntryPoint = "GetObjectW")] private static extern int GetObject(IntPtr obj, int size, out BITMAP bitmap);
+  [DllImport("gdi32.dll")] private static extern bool GdiFlush();
   [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
   [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
   [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
@@ -226,57 +231,44 @@ internal static class SFHook {
     public long At;
     public IntPtr Window;
     public string Line;
+    public System.Windows.Rect Area; // empty unless all of it is one control
   }
   private static volatile ElementSnapshot hoveredElement;
   private static int elementGeneration;
   [DllImport("user32.dll")]
   private static extern bool GetCursorPos(out POINT point);
 
-  // ControlType.TabItem -> "tab item".
-  public static string RoleName(ControlType type) {
-    return System.Text.RegularExpressions.Regex.Replace(type.ProgrammaticName.Replace("ControlType.", ""), "([a-z])([A-Z])", "$1 $2").ToLowerInvariant();
-  }
-
   // UIA can block on another application's process. Keep it off the hook
-  // thread and use only a fresh snapshot at the exact click position.
+  // thread and use only a fresh snapshot at the click: the same position, or
+  // the same button or link when the mouse was still moving across it.
   private static void ElementLoop() {
     while (true) {
       if (!recording) { Thread.Sleep(75); continue; }
+      bool vague = false;
       try {
         POINT point;
         if (GetCursorPos(out point)) {
           int generation = elementGeneration;
           long started = DateTime.UtcNow.Ticks;
           IntPtr window = GetForegroundWindow();
-          var element = AutomationElement.FromPoint(new System.Windows.Point(point.x, point.y));
-          var current = element.Current;
-          string tab = "";
-          bool titleBar = false;
-          var parent = element;
-          for (int depth = 0; depth < 6; depth++) {
-            parent = TreeWalker.ControlViewWalker.GetParent(parent);
-            if (parent == null) break;
-            var info = parent.Current;
-            if (info.ControlType == ControlType.TabItem) { tab = info.Name; break; }
-            if (info.ControlType == ControlType.TitleBar) { titleBar = true; break; }
-            if (info.ControlType == ControlType.Window) break;
-          }
+          SFElement target = SFElement.At(point.x, point.y);
+          vague = target.Vague;
           string app = "";
           try {
-            using (var process = System.Diagnostics.Process.GetProcessById(current.ProcessId)) { app = process.ProcessName; }
+            using (var process = System.Diagnostics.Process.GetProcessById(target.ProcessId)) { app = process.ProcessName; }
           } catch { }
-          POINT after;
-          if (GetCursorPos(out after) && after.x == point.x && after.y == point.y && window == GetForegroundWindow()) {
-            string role = RoleName(current.ControlType);
+          if (window == GetForegroundWindow()) {
             hoveredElement = new ElementSnapshot {
               X = point.x, Y = point.y, At = started, Window = window, Generation = generation,
-              Line = "ELEM " + B64(current.IsPassword ? "Password" : current.Name) + " " + B64(role) + " " +
-                B64(current.AutomationId) + " " + B64(tab) + " " + (titleBar ? "1" : "0") + " " + (current.IsPassword ? "1" : "0") + " " + B64(app)
+              Area = target.Single ? target.Area : System.Windows.Rect.Empty,
+              Line = "ELEM " + B64(target.Name) + " " + B64(target.Role) + " " + B64(target.AutomationId) + " " +
+                B64(target.Tab) + " " + (target.TitleBar ? "1" : "0") + " " + (target.IsPassword ? "1" : "0") + " " + B64(app)
             };
           } else { hoveredElement = null; }
         }
       } catch { hoveredElement = null; }
-      Thread.Sleep(75);
+      // Browsers first answer with the whole page while they look closer.
+      Thread.Sleep(vague ? 25 : 75);
     }
   }
 
@@ -389,7 +381,10 @@ internal static class SFHook {
 
   // The clicked monitor as raw top-down BGRA in ShotDir. A GDI copy of the
   // screen never has the pointer in it, so the one showing now is drawn with
-  // its hotspot exactly on the click. Returns "left top width height file".
+  // its hotspot exactly on the click. The screen under the pointer follows the
+  // picture in the file, so the clicked text can be read without the pointer
+  // over it. Returns "left top width height file", then that part's
+  // "x y width height" in the picture.
   private static string Shot(int x, int y, long at) {
     POINT pt; pt.x = x; pt.y = y;
     var mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
@@ -404,8 +399,23 @@ internal static class SFHook {
       if (dib == IntPtr.Zero || !BitBlt(mem, 0, 0, w, h, screen, m.left, m.top, 0x40CC0020)) return "-";
       var ci = new CURSORINFO(); ci.cbSize = Marshal.SizeOf(typeof(CURSORINFO));
       ICONINFO ii;
+      int px = 0, py = 0, pw = 0, ph = 0;
+      byte[] under = null;
       if (Environment.GetEnvironmentVariable("STEPFORGE_HIDE_CURSOR") == null
           && GetCursorInfo(ref ci) && (ci.flags & 1) != 0 && GetIconInfo(ci.hCursor, out ii)) {
+        BITMAP shape;
+        if (GetObject(ii.hbmMask, Marshal.SizeOf(typeof(BITMAP)), out shape) != 0) {
+          // A mask without a color bitmap holds two masks, one above the other.
+          int tall = ii.hbmColor == IntPtr.Zero ? shape.bmHeight / 2 : shape.bmHeight;
+          px = Math.Max(0, x - m.left - ii.xHotspot);
+          py = Math.Max(0, y - m.top - ii.yHotspot);
+          pw = Math.Max(0, Math.Min(w, x - m.left - ii.xHotspot + shape.bmWidth) - px);
+          ph = Math.Max(0, Math.Min(h, y - m.top - ii.yHotspot + tall) - py);
+          GdiFlush();
+          under = new byte[pw * ph * 4];
+          for (int row = 0; row < ph; row++)
+            Marshal.Copy(new IntPtr(bits.ToInt64() + ((long)(py + row) * w + px) * 4), under, row * pw * 4, pw * 4);
+        }
         DrawIconEx(mem, x - m.left - ii.xHotspot, y - m.top - ii.yHotspot, ci.hCursor, 0, 0, 0, IntPtr.Zero, 3);
         DeleteObject(ii.hbmMask);
         DeleteObject(ii.hbmColor);
@@ -419,8 +429,10 @@ internal static class SFHook {
           Marshal.Copy(new IntPtr(bits.ToInt64() + (long)row * rowBytes), buffer, 0, n);
           file.Write(buffer, 0, n);
         }
+        if (under != null) file.Write(under, 0, under.Length);
       }
-      return m.left + " " + m.top + " " + w + " " + h + " " + name;
+      return m.left + " " + m.top + " " + w + " " + h + " " + name +
+        (under != null ? " " + px + " " + py + " " + pw + " " + ph : "");
     } finally {
       SelectObject(mem, old);
       DeleteObject(dib);
@@ -460,7 +472,8 @@ internal static class SFHook {
         } catch { }
         queue.Enqueue("WIN " + area);
         var target = hoveredElement;
-        if (target != null && target.Generation == elementGeneration && target.X == data.pt.x && target.Y == data.pt.y &&
+        if (target != null && target.Generation == elementGeneration &&
+            ((target.X == data.pt.x && target.Y == data.pt.y) || target.Area.Contains(data.pt.x, data.pt.y)) &&
             target.Window == GetForegroundWindow() && DateTime.UtcNow.Ticks - target.At < TimeSpan.TicksPerMillisecond * 300) {
           queue.Enqueue(target.Line);
         }
@@ -483,6 +496,91 @@ internal static class SFHook {
       return xButton == 1 ? "x1" : "x2";
     }
     return null;
+  }
+}
+
+// What a click at a point is on, for the step's title. Windows often answers
+// with a part of it: the text or icon inside a link, or a wrapper with no name.
+// This gives the button, link, field or row it belongs to.
+internal sealed class SFElement {
+  public string Name = "", Role = "", AutomationId = "", Tab = "";
+  public bool IsPassword, TitleBar, Single, Vague;
+  public int ProcessId;
+  public System.Windows.Rect Area;
+
+  private const int MaxDepth = 6;
+  private static readonly ControlType[] Fields = { ControlType.Edit, ControlType.ComboBox };
+  // One control all over: no part of it does something else.
+  private static readonly ControlType[] Singles = {
+    ControlType.Button, ControlType.Hyperlink, ControlType.MenuItem, ControlType.CheckBox, ControlType.RadioButton,
+  };
+  private static readonly ControlType[] Rows = {
+    ControlType.TabItem, ControlType.SplitButton, ControlType.ListItem, ControlType.TreeItem, ControlType.DataItem, ControlType.HeaderItem,
+  };
+  private static readonly ControlType[] Containers = { ControlType.Document, ControlType.Window, ControlType.Pane };
+
+  private static bool Is(ControlType[] types, ControlType type) { return Array.IndexOf(types, type) >= 0; }
+
+  // ControlType.TabItem -> "tab item".
+  private static string RoleName(ControlType type) {
+    return System.Text.RegularExpressions.Regex.Replace(type.ProgrammaticName.Replace("ControlType.", ""), "([a-z])([A-Z])", "$1 $2").ToLowerInvariant();
+  }
+
+  public static SFElement At(int x, int y) {
+    // Asked for with the element, as each later question is a round trip to the other app.
+    var request = new CacheRequest();
+    foreach (var property in new[] {
+      AutomationElement.NameProperty, AutomationElement.ControlTypeProperty, AutomationElement.AutomationIdProperty,
+      AutomationElement.IsPasswordProperty, AutomationElement.ProcessIdProperty, AutomationElement.BoundingRectangleProperty,
+    }) request.Add(property);
+    using (request.Activate()) {
+      var found = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+      var chosen = found;
+      string name = found.Cached.Name;
+      bool decided = false;
+      var result = new SFElement();
+      var element = found;
+      for (int depth = 0; element != null && depth <= MaxDepth; depth++) {
+        var info = element.Cached;
+        ControlType type = info.ControlType;
+        if (depth > 0) {
+          if (type == ControlType.TabItem) result.Tab = info.Name;
+          if (type == ControlType.TitleBar) result.TitleBar = true;
+        }
+        if (!decided) {
+          // A field counts even without a name: the text inside it is what was typed.
+          if (Is(Fields, type)) { chosen = element; name = info.Name; decided = true; }
+          else if (Is(Singles, type) || Is(Rows, type)) {
+            string own = string.IsNullOrEmpty(info.Name) && Is(Singles, type) ? NameInside(element) : info.Name;
+            // A row named after everything in it says less than the part clicked.
+            bool wordy = Is(Rows, type) && own.Length > 80 && !string.IsNullOrEmpty(name);
+            if (!string.IsNullOrEmpty(own) && !wordy) { chosen = element; name = own; decided = true; }
+            else if (depth == 0 || Is(Singles, type)) { chosen = element; decided = true; }
+          }
+        }
+        if (result.Tab != "" || result.TitleBar || (depth > 0 && type == ControlType.Window)) break;
+        if (!decided && Is(Containers, type)) decided = true;
+        element = TreeWalker.ControlViewWalker.GetParent(element, request);
+      }
+      var target = chosen.Cached;
+      result.IsPassword = target.IsPassword || found.Cached.IsPassword;
+      result.Name = result.IsPassword ? "Password" : name ?? "";
+      result.Role = RoleName(target.ControlType);
+      result.AutomationId = target.AutomationId;
+      result.ProcessId = target.ProcessId;
+      result.Area = target.BoundingRectangle;
+      result.Single = Is(Singles, target.ControlType);
+      result.Vague = Is(Containers, target.ControlType);
+      return result;
+    }
+  }
+
+  // An icon button's name is sometimes only on the icon.
+  private static string NameInside(AutomationElement element) {
+    try {
+      var inner = element.FindFirst(TreeScope.Descendants, new NotCondition(new PropertyCondition(AutomationElement.NameProperty, "")));
+      return inner == null ? "" : inner.Cached.Name;
+    } catch { return ""; }
   }
 }
 
@@ -656,13 +754,10 @@ internal static class SFContext {
     Line("appName", SFHook.GetFwApp(window));
     if (args.Length < 3) return;
     try {
-      var element = AutomationElement.FromPoint(new System.Windows.Point(
-        int.Parse(args[1], CultureInfo.InvariantCulture), int.Parse(args[2], CultureInfo.InvariantCulture)));
-      var current = element.Current;
-      bool password = current.IsPassword;
-      Line("elementIsPassword", password ? "true" : "");
-      Line("elementLabel", password ? "Password" : current.Name);
-      Line("elementRole", SFHook.RoleName(current.ControlType));
+      SFElement target = SFElement.At(int.Parse(args[1], CultureInfo.InvariantCulture), int.Parse(args[2], CultureInfo.InvariantCulture));
+      Line("elementIsPassword", target.IsPassword ? "true" : "");
+      Line("elementLabel", target.Name);
+      Line("elementRole", target.Role);
     } catch { }
   }
 

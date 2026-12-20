@@ -2040,6 +2040,22 @@ test('a Windows click uses the hook screenshot, with its pixels made opaque and 
   assert.equal(exists('1000-1.bgra'), false);
 });
 
+test('the hook screenshot keeps its pointer, and the title is read from a copy without it', async (t) => {
+  const { service, dir } = hookShotService(t);
+  // 4x2 pixels of 7s with a 2x1 pointer of 200s at x 1, y 1, then the 9s that were under it.
+  const shot = Buffer.alloc(32, 7);
+  shot.fill(200, (4 + 1) * 4, (4 + 3) * 4);
+  require('node:fs').writeFileSync(require('node:path').join(dir, '1000-1.bgra'), Buffer.concat([shot, Buffer.alloc(8, 9)]));
+  const pending = service.clickFrame({ x: 1, y: 1 }, 1000);
+  service.processClickWatcherData('SHOT 1000 0 0 4 2 1000-1.bgra 1 1 2 1\r\n', 'win32');
+  const frame = await pending;
+  const blue = (bitmap) => [...bitmap].filter((v, i) => i % 4 === 0);
+  assert.equal(frame.source, 'hook');
+  assert.deepEqual(blue(frame.image.bitmap), [7, 7, 7, 7, 7, 200, 200, 7]);
+  assert.deepEqual(blue(frame.clickArea.image.bitmap), [7, 7, 7, 7, 7, 9, 9, 7]);
+  assert.deepEqual([frame.clickArea.x, frame.clickArea.y, frame.clickArea.size], [1, 1, { width: 4, height: 2 }]);
+});
+
 test('a Windows click falls back to the stream frame when the hook could not screenshot it, or shot another display', async (t) => {
   const { service, writeShot, exists } = hookShotService(t);
   const failed = service.clickFrame({ x: 1, y: 0 }, 1000);

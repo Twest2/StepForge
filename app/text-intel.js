@@ -6,9 +6,11 @@ const openAI = require('./openai-compatible');
 
 const {
   buildCaptureTitle,
+  textAtPoint,
   isAutomaticCaptureTitle,
   clickKindOf,
   isPasswordField,
+  isInputField,
   normalizeOllamaHost,
   validateOllamaHost,
   normalizeAiPatch,
@@ -29,6 +31,7 @@ const { buildFlowchartPrompt, parseFlowchart } = require('../core/ai-flowchart')
 const { parentMap, stepNumberMap } = require('../core/step-outline');
 const { systemPlaceholders } = require('../core/placeholders');
 const { OcrPool, defaultSize: ocrPoolSize } = require('./ocr-pool');
+const { CLICK_AREA } = require('./hook-shots');
 const { t } = require('../core/ui-text');
 const { normalizeAiTemperature } = require('../core/settings');
 
@@ -39,10 +42,18 @@ const CLICK_READERS_IDLE_MS = 10 * 60 * 1000;
 // Brand CSS requests aren't for a guide; ai:cancel stops them by this id.
 const BRAND_CSS_REQUEST = 'branding-css';
 
-const OCR_CROP = {
-  width: 420,
-  height: 220,
-};
+// The parts of the screen read for a click, in screen points: a small one
+// first, read best and fastest, then a wide one when the text goes on past it.
+const OCR_NEAR = { width: 200, height: 30 };
+const OCR_WIDE = CLICK_AREA;
+// Small interface text is misread at its own size ("v1.8.8" as "Vi.s.8").
+const OCR_PIXELS_PER_POINT = 3;
+// Tesseract's page modes. One block of text copes with the borders of buttons;
+// text anywhere finds words that mode misses, so it's asked when the first is
+// less sure than this.
+const OCR_BLOCK = '6';
+const OCR_SPARSE = '11';
+const OCR_SURE = 90;
 
 function clamp(v, min, max) {
   return Math.min(max, Math.max(min, v));
@@ -244,18 +255,6 @@ class TextIntelService {
     return started;
   }
 
-  async recognizeCrop(image, rect = null) {
-    const cropped = rect ? image.crop(rect) : image;
-    const buffer = cropped.toPNG();
-    const result = await this.clickReaders.run((worker) => worker.recognize(buffer));
-    const text = String(result?.data?.text || '').trim();
-    return {
-      text,
-      confidence: Number.isFinite(result?.data?.confidence) ? result.data.confidence : null,
-      raw: result,
-    };
-  }
-
   /**
    * Every line of text in an image (PNG or PPM), with each word's box in the
    * image's pixels: [{ words: [{ text, bbox: { x0, y0, x1, y1 } }] }]. Used
@@ -265,12 +264,16 @@ class TextIntelService {
    */
   async readLines(image) {
     const result = await this.readers.run((worker) => worker.recognize(image, {}, { blocks: true, text: false }));
-    return (result?.data?.blocks || [])
-      .flatMap((block) => (block.paragraphs || []).flatMap((paragraph) => paragraph.lines || []))
-      .map((line) => ({ words: (line.words || []).map((word) => ({ text: String(word.text || ''), bbox: word.bbox })) }));
+    return this.linesOf(result);
   }
 
-  cropRectForPoint(frame, clickPos, { width = OCR_CROP.width, height = OCR_CROP.height } = {}) {
+  linesOf(result) {
+    return (result?.data?.blocks || [])
+      .flatMap((block) => (block.paragraphs || []).flatMap((paragraph) => paragraph.lines || []))
+      .map((line) => ({ words: (line.words || []).map((word) => ({ text: String(word.text || ''), confidence: word.confidence, bbox: word.bbox })) }));
+  }
+
+  cropRectForPoint(frame, clickPos, { width, height }) {
     if (!frame || !frame.size) return null;
     const bounds = frame.display?.bounds || { x: 0, y: 0, width: frame.size.width, height: frame.size.height };
     const scaleX = frame.size.width / bounds.width;
@@ -296,21 +299,54 @@ class TextIntelService {
     return rect;
   }
 
-  async ocrAroundClick(frame, clickPos) {
-    if (!frame || !frame.image) return { text: '', confidence: null };
-    // Use a full-width horizontal strip at the click height. This preserves complete
-    // link text (e.g. "Oracle | Cloud Applications and Cloud Platform") rather than
-    // cropping through it when the element spans more than the 420 px default width.
-    const bounds = frame.display?.bounds || { x: 0, y: 0, width: frame.size.width, height: frame.size.height };
-    const rect = this.cropRectForPoint(frame, clickPos, {
-      width: bounds.width,  // full display width → full image width after DPI scaling
-      height: 100,          // ~2 lines tall, enough context without too much noise
-    });
+  /** The text that was clicked, read from the screenshot: see textAtPoint. */
+  async ocrAroundClick(frame, clickPos, windowBounds = null) {
+    if (!frame || !(frame.clickArea || frame.image) || !clickPos) return { text: '' };
     try {
-      return await this.recognizeCrop(frame.image, rect);
+      let near = await this.readAtClick(frame, clickPos, OCR_NEAR, OCR_BLOCK, windowBounds);
+      if (near.confidence < OCR_SURE) {
+        const again = await this.readAtClick(frame, clickPos, OCR_NEAR, OCR_SPARSE, windowBounds);
+        if (again.confidence > near.confidence) near = again;
+      }
+      if (near.text && !near.cut) return { text: near.text };
+      const wide = await this.readAtClick(frame, clickPos, OCR_WIDE, OCR_BLOCK, windowBounds);
+      // The wide picture is read less well: it counts only if it shows more.
+      return { text: wide.text.length > near.text.length ? wide.text : near.text };
     } catch {
-      return { text: '', confidence: null };
+      return { text: '' };
     }
+  }
+
+  async readAtClick(frame, clickPos, area, mode, windowBounds) {
+    // The hook's picture of the click has no pointer over the text.
+    const clean = frame.clickArea;
+    const source = clean
+      ? { size: clean.size, display: { bounds: { x: 0, y: 0, width: clean.size.width / clean.scale, height: clean.size.height / clean.scale } } }
+      : frame;
+    const at = clean ? { x: clean.x / clean.scale, y: clean.y / clean.scale } : clickPos;
+    const bounds = source.display?.bounds || { x: 0, y: 0, width: source.size.width, height: source.size.height };
+    const scale = source.size.width / bounds.width;
+    const rect = this.cropRectForPoint(source, at, area);
+    const zoom = Math.max(1, OCR_PIXELS_PER_POINT / scale);
+    let image = (clean || frame).image.crop(rect);
+    if (zoom > 1) image = image.resize({ width: Math.round(rect.width * zoom), quality: 'best' });
+    const png = image.toPNG();
+    const result = await this.clickReaders.run(async (worker) => {
+      await worker.setParameters({ tessedit_pageseg_mode: mode });
+      return worker.recognize(png, {}, { blocks: true, text: false });
+    });
+    const x = ((at.x - bounds.x) * scale - rect.x) * zoom;
+    return textAtPoint(this.linesOf(result), {
+      x,
+      y: ((at.y - bounds.y) * (source.size.height / bounds.height) - rect.y) * zoom,
+    }, {
+      scale: scale * zoom,
+      width: rect.width * zoom,
+      within: windowBounds && {
+        x0: x + (windowBounds.x - clickPos.x) * scale * zoom,
+        x1: x + (windowBounds.x + windowBounds.width - clickPos.x) * scale * zoom,
+      },
+    });
   }
 
   async collectForegroundWindowContext(osPoint = null) {
@@ -336,10 +372,11 @@ class TextIntelService {
       fastContext
         ? Promise.resolve(fastContext)
         : this.collectForegroundWindowContext(clickMeta?.osPoint || null),
-      this.ocrAroundClick(frame, clickPos),
+      this.ocrAroundClick(frame, clickPos, clickMeta?.windowBounds),
     ]);
     const isPassword = isPasswordField(metadata);
-    const safeOcr = isPassword ? '' : (ocr.text || '');
+    // Never keep what someone typed: only the field's name.
+    const safeOcr = isPassword || isInputField(metadata) || /^search/i.test(metadata.elementRole || '') ? '' : (ocr.text || '');
     const clickKind = clickKindOf(clickMeta);
     const title = buildCaptureTitle({ mode, metadata, ocrText: safeOcr, clickKind, t: this.translate });
     return {

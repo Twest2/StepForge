@@ -18,7 +18,7 @@ const {
   DEFAULT_MAX_AGE_MS,
   DEFAULT_START_SLACK_MS,
 } = require('./click-frames');
-const { HookShots, clearStaleShotDirs } = require('./hook-shots');
+const { HookShots, clearStaleShotDirs, clickArea } = require('./hook-shots');
 const { physicalToDip, physicalRectToDip, displayForDipPoint, cropGeometry } = require('./coords');
 const { parseWindowBounds, readActiveWindow } = require('./platform/windows/window-bounds');
 const { windowsHelperPath } = require('./platform/windows/helpers');
@@ -1200,19 +1200,25 @@ class CaptureService {
 
   /** A hook screenshot (one monitor, raw BGRA in physical pixels) as a frame, or null if it is not the clicked display. */
   async hookShotFrame(shot, clickPos, clickAt) {
-    let bitmap;
+    let file;
     try {
-      bitmap = await fs.promises.readFile(shot.file);
+      file = await fs.promises.readFile(shot.file);
     } finally {
       await fs.promises.unlink(shot.file).catch(() => {});
     }
     const display = this.screen.getDisplayNearestPoint(clickPos);
     const scale = display.scaleFactor || 1;
-    if (bitmap.length !== shot.width * shot.height * 4
+    const { under } = shot;
+    const bytes = shot.width * shot.height * 4;
+    const bitmap = file.subarray(0, bytes);
+    if (file.length !== bytes + (under ? under.width * under.height * 4 : 0)
       || Math.abs(display.bounds.width * scale - shot.width) > 2
       || Math.abs(display.bounds.height * scale - shot.height) > 2) return null;
     for (let i = 3; i < bitmap.length; i += 4) bitmap[i] = 255; // GDI leaves alpha at 0
     const size = { width: shot.width, height: shot.height };
+    // What the step's title is read from, without the pointer over the words.
+    const area = under && clickArea(bitmap, size, { ...under, pixels: file.subarray(bytes) },
+      { x: (clickPos.x - display.bounds.x) * scale, y: (clickPos.y - display.bounds.y) * scale }, scale);
     return {
       mode: 'fullscreen',
       image: this.imageFromBitmap(bitmap, size),
@@ -1222,6 +1228,7 @@ class CaptureService {
       startedAt: clickAt,
       capturedAt: clickAt,
       source: 'hook',
+      ...(area ? { clickArea: { ...area, image: this.imageFromBitmap(area.bitmap, area.size) } } : {}),
     };
   }
 
@@ -1749,11 +1756,13 @@ class CaptureService {
         // physical pixels, or "-" when there is no window to show.
         // SHOT follows its CLICK: the hook's screenshot of that click (see
         // SFHook.Shot), or "-" when it could not take one.
-        const shotM = /^SHOT\s+(\d+)\s+(?:-?\d+\s+-?\d+\s+(\d+)\s+(\d+)\s+(\d+-\d+\.bgra)|-)$/.exec(trimmed);
+        const shotM = /^SHOT\s+(\d+)\s+(?:-?\d+\s+-?\d+\s+(\d+)\s+(\d+)\s+(\d+-\d+\.bgra)(?:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+))?|-)$/.exec(trimmed);
         if (shotM) {
           if (this.hookShots) {
             this.hookShots.deliver(Number(shotM[1]), shotM[4]
-              ? { file: path.join(this.hookShotDir, shotM[4]), width: Number(shotM[2]), height: Number(shotM[3]) }
+              ? { file: path.join(this.hookShotDir, shotM[4]), width: Number(shotM[2]), height: Number(shotM[3]),
+                // The part under the pointer, whose own pixels follow the picture.
+                under: shotM[5] ? { x: Number(shotM[5]), y: Number(shotM[6]), width: Number(shotM[7]), height: Number(shotM[8]) } : null }
               : null);
           }
           continue;

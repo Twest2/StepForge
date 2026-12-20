@@ -29,7 +29,7 @@ When you capture a step, StepForge saves the following in your
 | Item | Why |
 | --- | --- |
 | The screenshot | It's the step. |
-| Text near your click, read with on-device OCR | To title the step, e.g. *Click Save*. OCR runs locally with the bundled Tesseract engine. |
+| The text you clicked, read with on-device OCR (not when you click in a text field) | To title the step, e.g. *Click Save*. OCR runs locally with the bundled Tesseract engine. |
 | The active window's title and application name | Context for the title. |
 | The clicked element's accessibility label and role (Windows) | A more precise title. |
 

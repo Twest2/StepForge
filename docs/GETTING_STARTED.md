@@ -58,7 +58,8 @@ The editor has three panes: **steps** on the left, the **screenshot** in the
 middle, and the step's **details** on the right.
 
 - **Fix the title.** StepForge reads the text you clicked, so most steps
-  arrive titled like *Click Save*. Change it in the details pane.
+  arrive titled like *Click Save*. A click on an empty spot is titled like
+  *Click in "Team files"*. Change it in the details pane.
 - **Add a description** if the title isn't enough.
 - **Reorder** by dragging a step, or with **Alt+↑ / Alt+↓**. Drag sideways to
   make it a substep.

@@ -349,6 +349,16 @@ click position. Three pieces make that hold:
    `pointer` (the click, or the mouse for a plain capture; none for a region).
    X11 and other Wayland sessions keep the stream's own pointer.
 
+5. **The title names what was clicked, or says where the click was.** The
+   accessibility name comes first: on Windows `SFElement` goes from the text or
+   icon under the click up to its button, link, field or row, and a field is
+   never named after its text. Without a name, `ocrAroundClick`
+   (`app/text-intel.js`) reads a small area at the click and `textAtPoint`
+   (`core/text-intel.js`) takes only the words under or beside it. The Windows
+   `SHOT` file also holds the pixels under the pointer, and the line ends with
+   their `x y width height`, so this text is read without the pointer over it.
+   An empty spot gives *Click in "<window>"*.
+
 Reliability rules that keep "one click → one step" true under load:
 
 - **The worker reply is two-stage.** It acknowledges frame *selection*

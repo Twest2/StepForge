@@ -11,7 +11,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const {
-  EXIT_STARTED, EXIT_DECLINED, buildElevatedScript, buildLauncherCommand, encodeCommand, psQuote,
+  EXIT_STARTED, EXIT_DECLINED, buildElevatedScript, buildLauncherCommand, psQuote,
 } = require('../../app/windows-update');
 
 const pwsh = process.env.STEPFORGE_PWSH || 'pwsh';
@@ -73,10 +73,7 @@ async function runScript({ pid, chocoExit = 0, installed = '1.4.1', target = '1.
   text = 'function Read-Host { param([string]$Prompt) Write-Host "${Prompt}: "; [void][Console]::In.ReadLine() }\r\n' + text;
 
   // Asynchronous, so this process keeps reaping its own stand-in StepForge.
-  // With its output piped, Windows PowerShell would write -EncodedCommand's
-  // host messages as CLIXML; the real window isn't piped, so ask for plain
-  // text here.
-  const child = spawn(pwsh, ['-NoProfile', '-OutputFormat', 'Text', '-EncodedCommand', encodeCommand(text)], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(pwsh, ['-NoProfile', '-Command', text], { stdio: ['pipe', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', (chunk) => { output += chunk; });
   child.stderr.on('data', (chunk) => { output += chunk; });
@@ -200,4 +197,18 @@ test('the launcher exits 0 once started, 2 for a declined UAC prompt, and 1 othe
   assert.equal(await runLauncher(throwing(1223)), EXIT_DECLINED, 'ERROR_CANCELLED');
   assert.equal(await runLauncher(throwing(2)), 1, 'file not found is a failure, not a cancel');
   assert.equal(await runLauncher("throw 'unexpected';"), 1);
+});
+
+test('the script reaches the new window unchanged through the real launcher', { skip: windows ? false : 'needs Windows' }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-update-now-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'out.txt');
+  const text = 'a "quoted" C:\\path\\" it\u2019s \'fine\' \\';
+  const probe = `$text = ${psQuote(text)}\r\n# a "comment"\r\n[IO.File]::WriteAllText(${psQuote(file)}, "$text|done")\r\nexit 0\r\n`;
+  // The same command, without the administrator prompt a test can't answer.
+  const launcher = buildLauncherCommand(probe).replace("$info.Verb = 'runas';", '');
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', launcher], { stdio: 'ignore', windowsHide: true });
+  assert.equal(await new Promise((resolve) => child.once('close', resolve)), EXIT_STARTED);
+  for (let i = 0; i < 150 && !fs.existsSync(file); i += 1) await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(fs.readFileSync(file, 'utf8'), `${text}|done`);
 });

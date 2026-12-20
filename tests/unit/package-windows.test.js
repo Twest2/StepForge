@@ -32,6 +32,7 @@ test('Windows packaging uses an assisted NSIS installer', (t) => {
   assert.equal(config.buildVersion, BUILD_VERSION);
   assert.equal(config.nsis.artifactName, '${productName}.v${buildVersion}.${ext}');
   assert.equal(config.nsis.include, 'build/installer.nsh');
+  assert.equal(config.nsis.packElevateHelper, false, 'no unused elevation tool in the app');
   assert.equal(config.asar, true);
   assert.ok(config.files.includes('app/**/*'));
   assert.ok(config.files.includes('core/**/*'));
@@ -91,7 +92,7 @@ test('an installer built without the version still builds, without the Updates p
   assert.match(install, /!ifdef STEPFORGE_CHOCO_VERSION\s+\$\{If\} \$StepForgeChocoSkip != "true"/);
 });
 
-test('the installer offers Chocolatey updates on a page after the desktop icon page, checked by default', () => {
+test('the installer offers Chocolatey updates on a page after the desktop icon page, unchecked by default', () => {
   const desktop = nsis.indexOf('PageCallbacks StepForgeDesktopShortcutPagePre');
   const choco = nsis.indexOf('PageCallbacks StepForgeChocoPagePre');
   assert.ok(desktop > 0 && choco > desktop);
@@ -99,8 +100,17 @@ test('the installer offers Chocolatey updates on a page after the desktop icon p
   assert.match(nsis, /"Install Chocolatey and keep StepForge updated with it"/);
   assert.match(nsis, /needs internet access and administrator approval/);
   assert.match(nsis, /switches StepForge to an all-users install/);
-  assert.match(nsis, /StrCpy \$StepForgeChocoState "true"/);
+  // It runs PowerShell as administrator, so only /chocolatey or a tick turns it on.
+  const init = installerPart.slice(installerPart.indexOf('!macro customInit'), installerPart.indexOf('!macro customHeader'));
+  assert.match(init, /StrCpy \$StepForgeChocoState "false"/);
+  assert.match(init, /\$\{If\} \$R9 == "true"\s+StrCpy \$StepForgeChocoState "true"\s+\$\{Else\}\s+StrCpy \$StepForgeChocoSkip "true"/);
   assert.match(nsis, /\$\{If\} \$StepForgeChocoSkip == "true"\s+Abort/);
+});
+
+test('the installer waits for its own StepForge, and lists or closes no process', () => {
+  const check = nsis.slice(nsis.indexOf('!macro customCheckAppRunning'), nsis.indexOf('!macro StepForgeRunChocoHelper'));
+  assert.match(check, /CreateFile\(t "\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}"/);
+  assert.doesNotMatch(check, /powershell|taskkill|_CHECK_APP_RUNNING/i);
 });
 
 test('the installer skips Chocolatey for silent installs without /chocolatey, upgrades and choco itself', () => {
@@ -118,7 +128,8 @@ test('the installer skips Chocolatey for silent installs without /chocolatey, up
 });
 
 test('the helper runs elevated once and any failure only shows a note', () => {
-  const run = nsis.slice(nsis.indexOf('!macro StepForgeRunChocoHelper'), nsis.indexOf('!macroend'));
+  const start = nsis.indexOf('!macro StepForgeRunChocoHelper');
+  const run = nsis.slice(start, nsis.indexOf('!macroend', start));
   assert.equal((nsis.match(/^\s*ExecShellWait /gm) || []).length, 1, 'one launcher macro');
   assert.match(run, /ExecShellWait "runas" "\$2" "\$\{ARGS\}" SW_HIDE/);
   assert.match(run, /\$\{If\} \$\{Errors\}\s+StrCpy \$4 "administrator approval was declined/);
@@ -193,6 +204,24 @@ function fakePortableBuilder(calls, { produce = true } = {}) {
     fs.writeFileSync(path.join(out, name), `portable ${config.buildVersion}`);
   };
 }
+
+test('every Windows package ships the helpers, and a build without them fails', (t) => {
+  const { createWindowsPortableConfig } = require('../../scripts/package-windows');
+  const { createStorePackageConfig, TEST_IDENTITY } = require('../../scripts/package-windows-store');
+  for (const config of [createWindowsInstallerConfig('/tmp/x'), createWindowsPortableConfig('/tmp/x'),
+    createStorePackageConfig('/tmp/x', { identity: TEST_IDENTITY, manifestPath: '/tmp/m.xml' })]) {
+    assert.deepEqual(config.extraResources, [
+      { from: 'build/windows', to: '.', filter: ['stepforge-hook.exe', 'stepforge-vault.exe'] },
+    ]);
+    const appOutDir = makeTmpDir('windows-helpers-packed');
+    t.after(() => rmrf(appOutDir));
+    fs.mkdirSync(path.join(appOutDir, 'resources'));
+    fs.writeFileSync(path.join(appOutDir, 'resources', 'stepforge-hook.exe'), 'x');
+    assert.throws(() => config.afterPack({ appOutDir }), /stepforge-vault\.exe is missing/);
+    fs.writeFileSync(path.join(appOutDir, 'resources', 'stepforge-vault.exe'), 'x');
+    config.afterPack({ appOutDir });
+  }
+});
 
 test('building the portable .exe puts only StepForge.v<version>.portable.exe in the release folder', async (t) => {
   const { buildWindowsPortable } = require('../../scripts/package-windows');

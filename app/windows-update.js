@@ -11,8 +11,9 @@
  *
  * Nothing the renderer sends ends up in a command: the PID, the app's own exe
  * and choco.exe are validated here and embedded as PowerShell literals. The
- * elevated script is passed with -EncodedCommand, not as a file, so nothing a
- * standard user can write is ever run elevated.
+ * elevated script is passed as readable text on the command line, not as a
+ * file, so nothing a standard user can write is ever run elevated, and an
+ * administrator can read what it does in the UAC prompt and in process logs.
  *
  * Loadable under plain Node so the decisions and the generated scripts are
  * unit-testable on any platform.
@@ -52,9 +53,9 @@ function psQuote(value) {
   return `'${String(value).replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`;
 }
 
-/** -EncodedCommand takes UTF-16LE text as base64. */
-function encodeCommand(script) {
-  return Buffer.from(script, 'utf16le').toString('base64');
+/** One argument in a Windows command line: quoted, with backslashes before a quote doubled. */
+function quoteArgument(value) {
+  return `"${String(value).replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, '$&$&')}"`;
 }
 
 function isFile(fs, file) {
@@ -250,19 +251,17 @@ function buildElevatedScript({ pid, exePath, chocoPath, targetVersion }) {
 
 /**
  * The non-elevated PowerShell command that asks for administrator approval
- * and starts the elevated window. It holds no double quotes and nothing but
- * fixed text and base64, so it passes through the command line unchanged.
+ * and starts the elevated window with the script as its -Command argument.
  * Exits 0 once the elevated window has started, 2 when the UAC prompt was
  * declined (ERROR_CANCELLED, 1223), and 1 for anything else.
  */
 function buildLauncherCommand(elevatedScript) {
-  const encoded = encodeCommand(elevatedScript);
   return [
     "$ErrorActionPreference = 'Stop';",
     'try {',
     '$info = New-Object System.Diagnostics.ProcessStartInfo;',
     "$info.FileName = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\\v1.0\\powershell.exe';",
-    `$info.Arguments = '-NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}';`,
+    `$info.Arguments = ${psQuote(`-NoProfile -Command ${quoteArgument(elevatedScript)}`)};`,
     "$info.Verb = 'runas';",
     '$info.UseShellExecute = $true;',
     '[void][System.Diagnostics.Process]::Start($info);',
@@ -364,7 +363,7 @@ module.exports = {
   WAIT_FOR_EXIT_SEC,
   isSafeWindowsPath,
   psQuote,
-  encodeCommand,
+  quoteArgument,
   chocolateyStatus,
   updateNowAvailable,
   buildElevatedScript,

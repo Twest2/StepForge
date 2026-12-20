@@ -7,7 +7,7 @@ const { installWindowSecurity, isAppPageUrl } = require('./security');
 
 const SIZE = { width: 460, height: 48 };
 // Verifiers that already saw Windows exclude a bar. The result holds for the
-// life of the process, so later recordings skip the slow PowerShell check.
+// life of the process, so later recordings skip the check.
 const confirmedVerifiers = new WeakSet();
 
 function recordingControlsMode(platform, value) {

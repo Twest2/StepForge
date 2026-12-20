@@ -2101,6 +2101,7 @@
   "Install Spectacle to select a region on KDE Plasma.": "KDE Plasma で範囲を選択するには Spectacle をインストールしてください。",
   "Spectacle could not take the region screenshot.": "Spectacle で範囲のスクリーンショットを撮れませんでした。",
   "Screen sharing is already starting or active.": "画面共有はすでに開始中か、実行中です。",
+  "StepForge can’t detect clicks because stepforge-hook.exe didn’t run. Security software may have blocked it. Until it’s allowed, take each step with the capture shortcut.": "stepforge-hook.exe が実行されなかったため、StepForge はクリックを検出できません。セキュリティソフトウェアがブロックした可能性があります。許可されるまでは、キャプチャのショートカットで各ステップを撮影してください。",
   "KWin did not start recording clicks.": "KWin がクリックの記録を開始しませんでした。",
   "GNOME extension did not start.": "GNOME 拡張機能が起動しませんでした。",
   "No active {label} screen stream.": "アクティブな {label} の画面ストリームがありません。",

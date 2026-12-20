@@ -6,11 +6,23 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { build, Platform } = require('electron-builder');
+const { HELPERS } = require('./build-windows-helpers');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const PACKAGE_JSON = require(path.join(ROOT_DIR, 'package.json'));
 const APP_ID = 'com.stepforge.app';
 const BUILD_VERSION = PACKAGE_JSON.buildVersion || PACKAGE_JSON.version;
+// Built by scripts/build-windows-helpers.js, which the npm scripts run first.
+const HELPER_FILES = HELPERS.map((name) => `${name}.exe`);
+
+/** electron-builder only warns about a missing extra file, and StepForge can't record without its helpers. */
+function checkHelpers({ appOutDir }) {
+  for (const file of HELPER_FILES) {
+    if (!fs.existsSync(path.join(appOutDir, 'resources', file))) {
+      throw new Error(`${file} is missing from the app. Run npm run build:windows-helpers first.`);
+    }
+  }
+}
 
 function findInstallerExe(dir) {
   if (!fs.existsSync(dir)) return null;
@@ -51,6 +63,10 @@ function createWindowsInstallerConfig(outputDir) {
       'exporters/**/*',
       'package.json',
     ],
+    // A folder, not single files: electron-builder signs only what it copies
+    // out of a folder.
+    extraResources: [{ from: 'build/windows', to: '.', filter: HELPER_FILES }],
+    afterPack: checkHelpers,
     asar: true,
     compression: 'normal',
     win: {
@@ -67,6 +83,8 @@ function createWindowsInstallerConfig(outputDir) {
       shortcutName: 'StepForge',
       artifactName: '${productName}.v${buildVersion}.${ext}',
       include: 'build/installer.nsh',
+      // Only electron-updater uses elevate.exe, and StepForge doesn't have it.
+      packElevateHelper: false,
     },
   };
 }

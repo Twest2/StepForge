@@ -253,9 +253,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 
-test('the Windows keyboard hook only emits characters when opted in', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'app/capture.js'), 'utf8');
-  // The CHAR emission must be guarded by the opt-in flag threaded into C#.
-  assert.match(src, /CaptureTypedText = \$\{captureTypedText\}/);
-  assert.match(src, /else if \(CaptureTypedText\) \{/);
+test('Windows only gets a keyboard hook when typed text is opted in', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'packaging/windows/stepforge-hook.cs'), 'utf8');
+  assert.equal(src.match(/SetWindowsHookEx\(WH_KEYBOARD_LL/g).length, 1);
+  assert.match(src, /if \(CaptureTypedText\) keyHook = SetWindowsHookEx\(WH_KEYBOARD_LL/);
+  const capture = fs.readFileSync(path.join(ROOT, 'app/capture.js'), 'utf8');
+  assert.match(capture, /'watch', String\(process\.pid\), \.\.\.\(this\.settings\.get\('capture\.captureTypedText'\) === true \? \['--typed-text'\] : \[\]\)/);
 });

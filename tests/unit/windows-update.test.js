@@ -44,8 +44,13 @@ function fakeFs(files) {
 
 const registeredAt = (root) => fakeFs([`${root}\\lib\\stepforge\\stepforge.nuspec`, `${root}\\bin\\choco.exe`]);
 
-const decode = (base64) => Buffer.from(base64, 'base64').toString('utf16le');
-const encodedIn = (launcher) => /-EncodedCommand ([A-Za-z0-9+/=]+)'/.exec(launcher)[1];
+/** The script in the launcher's $info.Arguments, unquoted the way PowerShell and then Windows do. */
+const scriptIn = (launcher) => {
+  const literal = /\$info\.Arguments = '((?:[^'\u2018-\u201b]|(['\u2018-\u201b])\2)*)';/.exec(launcher)[1];
+  const args = literal.replace(/(['\u2018-\u201b])\1/g, '$1');
+  const quoted = /^-NoProfile -Command "([\s\S]*)"$/.exec(args)[1];
+  return quoted.replace(/(\\*)(\\"|$)/g, (_, slashes, end) => slashes.slice(slashes.length / 2) + (end ? '"' : ''));
+};
 
 /** The script with its string literals blanked, so only syntax is left to inspect. */
 function withoutStrings(script) {
@@ -178,14 +183,12 @@ test('both scripts are Windows PowerShell 5.1 syntax, and the script text is ASC
   assert.match(script({ exePath: 'C:\\Users\\Zoë\\StepForge\\StepForge.exe' }).replace(/^\$AppExe = .*$/m, ''), /^[\x00-\x7f]*$/);
 });
 
-test('the launcher asks for elevation without double quotes and passes the script encoded', () => {
+test('the launcher asks for elevation and passes the script as readable text', () => {
   const elevated = script();
   const launcher = buildLauncherCommand(elevated);
-  assert.doesNotMatch(launcher, /"/, 'nothing for the command line to re-quote');
-  assert.doesNotMatch(launcher, /[\r\n]/);
-  assert.equal(decode(encodedIn(launcher)), elevated, 'the elevated window runs exactly this script');
+  assert.doesNotMatch(launcher, /-EncodedCommand|-ExecutionPolicy|-WindowStyle/i, 'nothing hidden from an administrator');
+  assert.equal(scriptIn(launcher), elevated, 'the elevated window runs exactly this script');
   assert.match(launcher, /\$info\.FileName = Join-Path \(\[Environment\]::SystemDirectory\) 'WindowsPowerShell\\v1\.0\\powershell\.exe'/);
-  assert.match(launcher, /\$info\.Arguments = '-NoProfile -ExecutionPolicy Bypass -EncodedCommand [A-Za-z0-9+/=]+'/);
   assert.match(launcher, /\$info\.Verb = 'runas'/);
   assert.match(launcher, /\$info\.UseShellExecute = \$true/);
   assert.doesNotMatch(launcher, /-File\b|\.ps1/i, 'no script file is run elevated');
@@ -266,7 +269,7 @@ test('app:updateNow starts the elevated update for this StepForge and the versio
   const { result, launches } = await run();
   assert.deepEqual(result, { ok: true });
   assert.equal(launches.length, 1);
-  const elevated = decode(encodedIn(launches[0]));
+  const elevated = scriptIn(launches[0]);
   assert.match(elevated, /^\$StepForgePid = 4242$/m);
   assert.ok(elevated.includes(`$AppExe = '${EXE}'`));
   assert.ok(elevated.includes(`$Choco = '${CHOCO}'`));

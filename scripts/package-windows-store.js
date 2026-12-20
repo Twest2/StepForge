@@ -76,6 +76,8 @@ function createStorePackageConfig(outputDir, { identity, manifestPath }) {
     buildVersion: installer.buildVersion,
     directories: installer.directories,
     files: installer.files,
+    extraResources: installer.extraResources,
+    afterPack: installer.afterPack,
     asar: installer.asar,
     compression: installer.compression,
     // The Store ID lets Settings → About open StepForge's Store page

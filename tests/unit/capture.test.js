@@ -2057,17 +2057,49 @@ test('a Windows click falls back to the stream frame when the hook could not scr
   assert.equal(exists('2000-2.bgra'), false);
 });
 
-test('the hook screenshots clicks only while recording runs', (t) => {
-  const { service, exists } = hookShotService(t);
+test('the Windows helper is told to hook only while recording runs', () => {
+  const service = makeService();
+  const sent = [];
+  service.clickWatcher = { stdin: { write: (line) => sent.push(line) }, kill() {} };
+  service.clickSource = 'windows-hook';
   service.session = { guideId: 'g', paused: true, count: 0, intervalSec: 0 };
   service.syncPower();
-  assert.equal(exists('armed'), false);
   service.session.paused = false;
   service.syncPower();
-  assert.equal(exists('armed'), true);
-  service.session.paused = true;
+  service.onKeyboardEvent('KEY', 'Ctrl+T', Date.now());
+  service.togglePause(true);
+  assert.deepEqual(sent, ['pause\n', 'record\n', 'pause\n']);
+  assert.equal(service.snapshotKeyContext().recentShortcut, '', 'keys from before a pause are forgotten');
+
+  service.clickSource = 'x11';
   service.syncPower();
-  assert.equal(exists('armed'), false);
+  assert.equal(sent.length, 3, 'only the Windows helper takes commands');
+});
+
+test('losing the Windows helper while recording pauses and brings the window back with a notice', (t) => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  t.after(() => Object.defineProperty(process, 'platform', platform));
+  const service = makeService();
+  const seen = [];
+  service.showWindow = () => seen.push('window');
+  service.notify = (channel, payload) => { if (channel === 'capture:diagnostic') seen.push(payload.kind); };
+  service.session = { guideId: 'g', paused: false, count: 0, intervalSec: 0 };
+  service.clickSource = 'windows-hook';
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+  service.handleClickWatcherLoss('exited with code 1');
+  Object.defineProperty(process, 'platform', platform);
+  assert.equal(service.session.paused, true);
+  assert.deepEqual(seen, ['window', 'click-helper-blocked']);
+  service.finishSession();
+});
+
+test('a lost click watcher no longer counts as a click source', () => {
+  const service = makeService();
+  service.session = { guideId: 'g', paused: false, count: 0, intervalSec: 0 };
+  service.clickSource = 'windows-hook';
+  service.handleClickWatcherLoss('spawn UNKNOWN');
+  assert.equal(service.state().clickCapture, false);
+  service.finishSession();
 });
 
 test('starting a session tells the app first, so background work gives the CPU to capturing', () => {

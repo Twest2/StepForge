@@ -333,7 +333,7 @@ class TextIntelService {
     const recentTyped = keyContext.recentTyped || '';
     const recentShortcut = keyContext.recentShortcut || '';
     // Use window context pre-captured by the click watcher when available.
-    // This avoids a costly PowerShell cold-start (1–3 s) on every capture.
+    // This avoids starting the Windows helper for every capture.
     const fastContext = clickMeta?.windowContext || null;
     const [metadata, ocr] = await Promise.all([
       fastContext

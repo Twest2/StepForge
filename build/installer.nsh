@@ -1,6 +1,33 @@
 !include LogicLib.nsh
 !include nsDialogs.nsh
 
+; Wait for this install's StepForge to close. electron-builder's own check uses
+; PowerShell, which security software reports, or else closes every
+; StepForge.exe by name. That would include a running portable copy, which
+; loses its guides. Windows refuses to open a running .exe for writing
+; (ERROR_SHARING_VIOLATION, 32), so no process needs to be listed or closed.
+!macro customCheckAppRunning
+  StrCpy $R1 0
+  ${Do}
+    System::Call 'kernel32::CreateFile(t "$INSTDIR\${APP_EXECUTABLE_FILENAME}", i 0x40000000, i 7, p 0, i 3, i 0, p 0) p .r0 ?e'
+    Pop $R0
+    ${If} $0 != -1
+      System::Call 'kernel32::CloseHandle(p r0)'
+      ${ExitDo}
+    ${EndIf}
+    ${If} $R0 != 32
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R1 $R1 + 1
+    ${If} $R1 < 20
+      Sleep 500
+    ${ElseIf} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDCANCEL`
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+  ${Loop}
+!macroend
+
 ; Runs packaging/windows/chocolatey-setup.ps1 (already extracted to
 ; $PLUGINSDIR) elevated through UAC with the arguments in a variable, and waits
 ; for it. ExecShellWait gives no exit code, so the helper writes a result file.
@@ -79,7 +106,9 @@
     ; for silent installs (unless /chocolatey is passed), for upgrades, and
     ; when Chocolatey itself is running this installer: choco holds a lock,
     ; so starting choco again from here would deadlock or recurse.
-    StrCpy $StepForgeChocoState "true"
+    ; Off unless asked for: it runs PowerShell as administrator and can
+    ; download Chocolatey, which security software reports.
+    StrCpy $StepForgeChocoState "false"
     StrCpy $StepForgeChocoSkip "false"
     !ifndef STEPFORGE_CHOCO_VERSION
       StrCpy $StepForgeChocoSkip "true"
@@ -88,7 +117,9 @@
     ; own "updated" flag for --updated); it matches /chocolatey.
     ${If} ${Silent}
       ${StdUtils.TestParameter} $R9 "chocolatey"
-      ${If} $R9 != "true"
+      ${If} $R9 == "true"
+        StrCpy $StepForgeChocoState "true"
+      ${Else}
         StrCpy $StepForgeChocoSkip "true"
       ${EndIf}
     ${EndIf}

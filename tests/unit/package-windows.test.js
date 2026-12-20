@@ -11,7 +11,6 @@ const {
   createWindowsInstallerBuildOptions,
   findInstallerExe,
   BUILD_VERSION,
-  chocolateyPackageVersion,
 } = require('../../scripts/package-windows');
 
 test('Windows packaging uses an assisted NSIS installer', (t) => {
@@ -57,89 +56,24 @@ const nsis = read('build/installer.nsh');
 const installerPart = nsis.slice(nsis.indexOf('!ifndef BUILD_UNINSTALLER'), nsis.indexOf('!ifdef BUILD_UNINSTALLER'));
 const uninstallerPart = nsis.slice(nsis.indexOf('!ifdef BUILD_UNINSTALLER'));
 
-test('the version registered with Chocolatey is the one release.yml publishes', () => {
-  const pkg = JSON.parse(read('package.json'));
-  assert.equal(BUILD_VERSION, pkg.buildVersion || pkg.version);
-
-  // release.yml takes the package version from the installer file name.
+test('release.yml accepts the installer file name this build gives it', () => {
   const job = read('.github/workflows/release.yml').split('  publish-chocolatey:')[1];
-  const pattern = job.match(/-notmatch '(\^StepForge\\.v[^']+)'/)[1];
-  const releaseName = new RegExp(pattern);
-  const artifactName = createWindowsInstallerConfig('/tmp/x').nsis.artifactName;
-  for (const version of ['1.4.0', '1.4.0.2', '0.3.2.1', '10.20.30.40', '1.4', '1.4.0-beta.1', '1.4.0"; calc', '']) {
-    const fileName = artifactName.replace('${productName}', 'StepForge').replace('${buildVersion}', version).replace('${ext}', 'exe');
-    const published = (fileName.match(releaseName) || [])[1] || null;
-    assert.equal(chocolateyPackageVersion(version), published, `build version ${JSON.stringify(version)}`);
-  }
-
-  // package-windows.js hands it to makensis, and the installer passes it on.
-  const script = read('scripts/package-windows.js');
-  assert.match(script, /const chocoVersion = chocolateyPackageVersion\(BUILD_VERSION\);/);
-  assert.match(script, /process\.env\.STEPFORGE_CHOCO_VERSION = chocoVersion;/);
-  assert.match(script, /delete process\.env\.STEPFORGE_CHOCO_VERSION;/);
-  assert.match(installerPart, /"\$%STEPFORGE_CHOCO_VERSION%"/);
-  assert.match(installerPart, /-Version "\$\{STEPFORGE_CHOCO_VERSION\}"/);
+  const releaseName = new RegExp(job.match(/-notmatch '(\^StepForge\\.v[^']+)'/)[1]);
+  const fileName = createWindowsInstallerConfig('/tmp/x').nsis.artifactName
+    .replace('${productName}', 'StepForge').replace('${buildVersion}', BUILD_VERSION).replace('${ext}', 'exe');
+  assert.equal(fileName.match(releaseName)[1], BUILD_VERSION);
 });
 
-test('an installer built without the version still builds, without the Updates page', () => {
-  // makensis keeps an unset $%VAR% as literal text, so "!if ... == ''" alone
-  // never fires; the "%" check does.
-  assert.match(installerPart, /!searchreplace STEPFORGE_CHOCO_VERSION_NO_PCT "\$\{STEPFORGE_CHOCO_VERSION_ENV\}" "%" ""/);
-  assert.doesNotMatch(nsis, /!error/);
-  const init = installerPart.slice(installerPart.indexOf('!macro customInit'));
-  assert.match(init, /!ifndef STEPFORGE_CHOCO_VERSION\s+StrCpy \$StepForgeChocoSkip "true"\s+!endif/);
-  const install = installerPart.slice(installerPart.indexOf('!macro customInstall'));
-  assert.match(install, /!ifdef STEPFORGE_CHOCO_VERSION\s+\$\{If\} \$StepForgeChocoSkip != "true"/);
-});
-
-test('the installer offers Chocolatey updates on a page after the desktop icon page, unchecked by default', () => {
-  const desktop = nsis.indexOf('PageCallbacks StepForgeDesktopShortcutPagePre');
-  const choco = nsis.indexOf('PageCallbacks StepForgeChocoPagePre');
-  assert.ok(desktop > 0 && choco > desktop);
-  assert.match(nsis, /"Keep StepForge updated with Chocolatey"/);
-  assert.match(nsis, /"Install Chocolatey and keep StepForge updated with it"/);
-  assert.match(nsis, /needs internet access and administrator approval/);
-  assert.match(nsis, /switches StepForge to an all-users install/);
-  // It runs PowerShell as administrator, so only /chocolatey or a tick turns it on.
-  const init = installerPart.slice(installerPart.indexOf('!macro customInit'), installerPart.indexOf('!macro customHeader'));
-  assert.match(init, /StrCpy \$StepForgeChocoState "false"/);
-  assert.match(init, /\$\{If\} \$R9 == "true"\s+StrCpy \$StepForgeChocoState "true"\s+\$\{Else\}\s+StrCpy \$StepForgeChocoSkip "true"/);
-  assert.match(nsis, /\$\{If\} \$StepForgeChocoSkip == "true"\s+Abort/);
+test('the installer never starts PowerShell or sets up Chocolatey', () => {
+  assert.doesNotMatch(nsis.replace(/^\s*;.*$/gm, ''), /powershell|\.ps1/i);
+  assert.doesNotMatch(installerPart, /choco|ExecShell|runas/i);
+  assert.equal(nsis.match(/^\s*PageEx /gm).length, 1, 'only the desktop icon page is added');
 });
 
 test('the installer waits for its own StepForge, and lists or closes no process', () => {
-  const check = nsis.slice(nsis.indexOf('!macro customCheckAppRunning'), nsis.indexOf('!macro StepForgeRunChocoHelper'));
+  const check = nsis.slice(nsis.indexOf('!macro customCheckAppRunning'), nsis.indexOf('!ifndef BUILD_UNINSTALLER'));
   assert.match(check, /CreateFile\(t "\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}"/);
   assert.doesNotMatch(check, /powershell|taskkill|_CHECK_APP_RUNNING/i);
-});
-
-test('the installer skips Chocolatey for silent installs without /chocolatey, upgrades and choco itself', () => {
-  // StdUtils matches option names without their "/" (electron-builder's own
-  // flags are tested the same way: "updated" for --updated).
-  assert.match(installerPart, /\$\{If\} \$\{Silent\}\s+\$\{StdUtils\.TestParameter\} \$R9 "chocolatey"/);
-  assert.doesNotMatch(nsis, /TestParameter \$R9 "\//);
-  assert.match(installerPart, /\$\{If\} \$\{isUpdated\}\s+StrCpy \$StepForgeChocoSkip "true"/);
-  for (const name of ['ChocolateyPackageName', 'ChocolateyPackageFolder', 'ChocolateyPackageVersion']) {
-    assert.match(installerPart, new RegExp(`ReadEnvStr \\$0 ${name}\\s+\\$\\{If\\} \\$0 != ""\\s+StrCpy \\$StepForgeChocoSkip "true"`));
-    assert.match(uninstallerPart, new RegExp(`ReadEnvStr \\$1 ${name}\\s+\\$\\{If\\} \\$1 != ""\\s+StrCpy \\$0 "false"`));
-  }
-  // ChocolateyInstall is permanent on any machine with choco, so it never means "choco is running us".
-  assert.doesNotMatch(nsis, /ReadEnvStr \$[01] ChocolateyInstall\s+\$\{If\} \$[01] != ""\s+StrCpy \$(StepForgeChocoSkip|0)/);
-});
-
-test('the helper runs elevated once and any failure only shows a note', () => {
-  const start = nsis.indexOf('!macro StepForgeRunChocoHelper');
-  const run = nsis.slice(start, nsis.indexOf('!macroend', start));
-  assert.equal((nsis.match(/^\s*ExecShellWait /gm) || []).length, 1, 'one launcher macro');
-  assert.match(run, /ExecShellWait "runas" "\$2" "\$\{ARGS\}" SW_HIDE/);
-  assert.match(run, /\$\{If\} \$\{Errors\}\s+StrCpy \$4 "administrator approval was declined/);
-  assert.match(run, /StrCpy \$3 "failed"/);
-  assert.equal((nsis.match(/!insertmacro StepForgeRunChocoHelper \$1/g) || []).length, 2, 'install and uninstall');
-  assert.match(installerPart, /\$\{If\} \$StepForgeChocoPresent != "true"\s+StrCpy \$1 "\$1 -InstallChocolatey"/);
-  assert.match(installerPart, /MessageBox MB_OK\|MB_ICONINFORMATION "StepForge was installed, but Chocolatey updates were not set up\.[^"]*Details: \$4[^"]*docs\/windows\/chocolatey\.md"/);
-  // Nothing after the helper can abort the install or uninstall.
-  const after = nsis.slice(nsis.indexOf('!macro customInstall'));
-  assert.doesNotMatch(after, /\b(Abort|Quit|SetErrorLevel)\b/);
 });
 
 test('the uninstaller unregisters only for interactive uninstalls of a registered StepForge', () => {
@@ -148,10 +82,13 @@ test('the uninstaller unregisters only for interactive uninstalls of a registere
   // actual registration trigger a UAC prompt.
   assert.match(uninstallerPart, /ReadRegStr \$1 HKLM "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment" ChocolateyInstall/);
   assert.match(uninstallerPart, /\$\{AndIf\} \$\{FileExists\} "\$1\\lib\\stepforge\\stepforge\.nuspec"/);
-  // The helper comes from inside the uninstaller, never from a copy on disk.
-  assert.match(uninstallerPart, /File "\/oname=\$PLUGINSDIR\\chocolatey-setup\.ps1"/);
-  assert.match(uninstallerPart, /-Uninstall -ResultFile/);
-  assert.doesNotMatch(nsis, /ProgramData\\StepForge\\chocolatey-setup\.ps1|\$1\\StepForge\\chocolatey-setup\.ps1/);
+  for (const name of ['ChocolateyPackageName', 'ChocolateyPackageFolder', 'ChocolateyPackageVersion']) {
+    assert.match(uninstallerPart, new RegExp(`ReadEnvStr \\$1 ${name}\\s+\\$\\{If\\} \\$1 != ""\\s+StrCpy \\$0 "false"`), 'choco itself is uninstalling');
+  }
+  assert.equal(nsis.match(/^\s*ExecShellWait /gm).length, 1);
+  assert.match(uninstallerPart, /ExecShellWait "runas" "\$1\\bin\\choco\.exe" "uninstall stepforge -y --skip-automation-scripts --skip-autouninstaller" SW_SHOWNORMAL/);
+  // Nothing after it can stop the uninstall.
+  assert.doesNotMatch(uninstallerPart, /\b(Abort|Quit|SetErrorLevel)\b/);
 });
 
 test('Chocolatey packages do not shim the embedded installer', () => {
@@ -167,7 +104,7 @@ test('the portable build is StepForge.v<version>.portable.exe, runs without admi
   const config = createWindowsPortableConfig('/tmp/stepforge-output');
   assert.deepEqual(config.win.target, ['portable']);
   assert.equal(config.win.icon, 'app/assets/stepforge.ico');
-  // build/installer.nsh adds the Chocolatey page, which only the installer has.
+  // build/installer.nsh adds the desktop icon page, which only the installer has.
   assert.equal(config.nsis, undefined);
   assert.equal(config.portable.requestExecutionLevel, 'user');
   // Each launch unpacks to its own folder, so a second launch can't empty the

@@ -21,8 +21,8 @@ function isFile(fs, file) {
 
 /**
  * Chocolatey keeps a registered package in %ChocolateyInstall%\lib\<id>, with
- * its .nuspec. Both `choco install` and the .exe installer's Chocolatey option
- * leave one there. Not for a development build, or a Microsoft Store install,
+ * its .nuspec. `choco install` leaves one there, and so did the .exe installer's
+ * Chocolatey option up to 1.8.7. Not for a development build, or a Microsoft Store install,
  * which the Store updates even when Chocolatey has an installer copy too.
  */
 function updatedByChocolatey({ platform = process.platform, packaged = true, store = false, env = process.env, fs = nodeFs } = {}) {

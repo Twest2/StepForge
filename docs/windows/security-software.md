@@ -27,11 +27,9 @@ StepForge never starts PowerShell, and nothing is compiled on your PC. Neither
 helper uses the network or asks for administrator rights. They run with the
 same rights as StepForge, so don't start StepForge as administrator.
 
-The `.exe` installer runs a hidden PowerShell script as administrator only if
-you tick the Chocolatey option on its **Updates** page, or pass `/chocolatey` to
-a silent install. If Chocolatey is missing, that option downloads and installs
-it. Uninstalling a StepForge registered with Chocolatey
-runs PowerShell once to unregister it.
+The `.exe` installer and uninstaller don't start PowerShell either. If StepForge
+is registered with Chocolatey, the uninstaller asks for administrator approval
+and runs `choco.exe` in a visible window to unregister it.
 
 ## Keyboard
 

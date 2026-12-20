@@ -59,52 +59,19 @@ Updates keep your guides, settings, and Google Drive sign-in.
 
 ## Already installed from the .exe?
 
-The setup wizard's **Updates** page has **Keep StepForge updated with
-Chocolatey**, or **Install Chocolatey and keep StepForge updated with it** if
-you don't have Chocolatey. It's off by default because it runs PowerShell as administrator,
-which security software may report. Tick it, and once the files are copied the installer installs Chocolatey if needed, adds the StepForge feed,
-and registers the version you just installed. From then on,
-`choco upgrade stepforge -y` updates it. If you install only for yourself,
-Windows asks for administrator approval once.
-
-Installed with an older installer that has no **Updates** page? Run the latest
-installer once. Your guides and settings are kept.
-
-Good to know:
-
-- **It needs internet access**, and downloads the StepForge package (about
-  100 MB) from the feed once.
-- If you installed **only for you**, the first Chocolatey update turns it into
-  an **all-users** install. Your guides, settings, and sign-in are kept.
-- **If it doesn't work** (you declined the approval prompt, you're offline, IT
-  policy blocks it, or it's a prerelease build that isn't on the feed),
-  StepForge is still installed, and the wizard tells you where the log is,
-  normally `C:\ProgramData\StepForge\chocolatey-setup.log`. You can set it up
-  later with the [install steps](#install) above.
-- Uninstalling from **Apps & Features** also removes StepForge from
-  Chocolatey, so `choco upgrade` doesn't bring it back.
-
-### For IT admins
-
-- Silent installs (`/S`) skip the Chocolatey setup unless you also pass
-  `/chocolatey`, for example
-  `StepForge.v<version>.exe /S /allusers /chocolatey`. Run it from an
-  administrator prompt, or Windows shows an approval prompt even though the
-  install is silent. The installer never does this when Chocolatey itself is
-  running it.
-- Silent uninstalls (`/S`) leave the Chocolatey registration alone.
-- To register an installed version with Chocolatey by hand, run
-  `choco install stepforge --version <your version> --source=stepforge -y --skip-automation-scripts`.
-
-## Switching from the regular installer
-
-You don't need to uninstall first. Just follow the install steps above:
+You don't need to uninstall first. Close StepForge, then follow the
+[install steps](#install) above:
 
 - A copy installed **only for you** is removed and replaced by the
   Chocolatey-managed copy.
 - A copy installed **for all users** is upgraded in place.
 
 Your guides, settings, and Google Drive sign-in carry over either way.
+
+Up to version 1.8.7, the `.exe` installer could set this up for you. If you used
+that option, `choco upgrade stepforge -y` still works. Uninstalling StepForge from
+**Apps & Features** asks for administrator approval to remove it from Chocolatey
+too. A silent uninstall (`/S`) leaves it registered.
 
 ## Uninstall
 
@@ -126,7 +93,7 @@ choco source remove --name=stepforge
 | `choco` is not recognized | Chocolatey isn't installed, or the terminal was opened before it was. Install Chocolatey, then open a new Administrator PowerShell. |
 | Access denied, or a request for elevation | Reopen PowerShell with **Run as administrator** and try again. |
 | `The package was not found with the source(s) listed` | The StepForge feed hasn't been added. Run the `choco source add` command above and confirm it appears in `choco source list`. |
-| **Check for updates** shows no command | StepForge isn't registered with Chocolatey. Run the latest installer and tick its Chocolatey option, or see [Already installed from the .exe?](#already-installed-from-the-exe). |
+| **Check for updates** shows no command | StepForge isn't registered with Chocolatey. See [Already installed from the .exe?](#already-installed-from-the-exe). |
 | Chocolatey doesn't have the new version yet | The Chocolatey package is published shortly after the GitHub release. Try again later. |
 
 To check which version you have installed:

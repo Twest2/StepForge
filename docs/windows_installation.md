@@ -19,9 +19,9 @@ Requires Windows 10 or 11, 64-bit.
 
 | | Store | Chocolatey | `.exe` (this page) |
 | --- | --- | --- | --- |
-| Updates | Automatic | `choco upgrade stepforge -y` | Download the new installer, or use the Chocolatey command if you tick that option |
+| Updates | Automatic | `choco upgrade stepforge -y` | Download the new installer |
 | Windows warning | None | None | **Windows protected your PC**, the first time |
-| Admin rights | Not needed | Needed | Needed for all-users installs or Chocolatey updates |
+| Admin rights | Not needed | Needed | Needed for all-users installs |
 
 *The steps below were recorded and exported with StepForge. Red circles mark
 where to click.*
@@ -73,10 +73,8 @@ users** of this computer. Installing for all users needs administrator rights.
 
 ![The install location page](steps-windows_installation/008-select-next.png)
 
-**2.6** On the **Desktop Icon** page, click **Next**. On the **Updates**
-page, tick the Chocolatey option if you want to update later with a command, then click **Install**. The option needs administrator
-approval and runs PowerShell, so leave it off on a work PC
-([more about this option](windows/chocolatey.md#already-installed-from-the-exe)).
+**2.6** On the **Desktop Icon** page, choose whether you want one, then click
+**Install**.
 
 ![The Install button](steps-windows_installation/009-select-install.png)
 
@@ -96,9 +94,7 @@ These are for the `.exe` installer. For the Store version, see
 [Uninstall](windows/microsoft-store.md#uninstall).
 
 **To update,** open **Settings → About** and press **Check for updates**.
-If you ticked the Chocolatey option during setup, copy the command it shows and
-run it (see [Update](windows/chocolatey.md#update)). Otherwise, download and run
-the newest installer from
+Download and run the newest installer from
 [Releases](https://github.com/Twest2/StepForge/releases/latest). Your guides
 and settings are kept either way.
 

@@ -20,7 +20,7 @@ const CHANGE_LABELS = {
   'Starts a new page': t('Starts a new page'), Links: t('Links'), Screenshot: t('Screenshot'), 'Guide title': t('Guide title'),
   'Guide description': t('Guide description'), Theme: t('Theme'), Style: t('Style'), Placed: t('Placed'), Text: t('Text'),
   Language: t('Language'), Author: t('Author'), 'Co-authors': t('Co-authors'), Organization: t('Organization'),
-  'Focused view for new steps': t('Focused view for new steps'), 'Hide skipped steps in exports': t('Hide skipped steps in exports'), Link: t('Link'), 'Text block': t('Text block'), 'Code block': t('Code block'), Table: t('Table'),
+  'Focused view for new steps': t('Focused view for new steps'), Link: t('Link'), 'Text block': t('Text block'), 'Code block': t('Code block'), Table: t('Table'),
 };
 const VALUE_LABELS = {
   Yes: t('Yes'), No: t('No'), Screenshot: t('Screenshot'), Blank: t('Blank'), 'Content only': t('Content only'),
@@ -74,7 +74,7 @@ function fieldValue(value, label) {
   // Only the core's known enum fields contain interface text to translate.
   const choices = {
     Hidden: ['Yes', 'No'], Skipped: ['Yes', 'No'], 'Starts a new page': ['Yes', 'No'],
-    'Focused view for new steps': ['Yes', 'No'], 'Hide skipped steps in exports': ['Yes', 'No'],
+    'Focused view for new steps': ['Yes', 'No'],
     'Step type': ['Screenshot', 'Blank', 'Content only'],
     Style: ['Info', 'Warning', 'Error', 'Success'],
     Placed: ['Before the title', 'After the title', 'Before the screenshot', 'After the screenshot', 'Before the description', 'After the description'],

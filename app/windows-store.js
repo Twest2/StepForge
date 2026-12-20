@@ -9,7 +9,7 @@
  *   deletes with the app. The guide library isn't there (app/data-dir.js), and
  *   the old folder's copy stays after the automatic move, because another
  *   installation may still use it.
- * - The Store installs updates. Chocolatey's Update now is never offered;
+ * - The Store installs updates. the Chocolatey command is never offered;
  *   Settings → About opens StepForge in the Store instead.
  * - The exe sits in a WindowsApps folder named after its version, so AI agents
  *   start StepForge through the stepforge.exe execution alias, which stays the
@@ -46,7 +46,15 @@ function storeUpdateUrl(productId) {
     : UPDATES_PAGE;
 }
 
+/** StepForge's review window in the Store, or null when the build doesn't know its Store ID. */
+function storeReviewUrl(productId) {
+  return typeof productId === 'string' && /^[0-9A-Z]{12}$/.test(productId)
+    ? `ms-windows-store://review/?ProductId=${productId}`
+    : null;
+}
+
 module.exports = {
+  storeReviewUrl,
   EXECUTION_ALIAS,
   UPDATES_PAGE,
   isStoreInstall,

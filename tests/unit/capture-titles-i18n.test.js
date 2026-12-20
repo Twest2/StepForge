@@ -47,7 +47,6 @@ test('a click recorded with StepForge in Chinese gets a Chinese title around the
   assert.equal(await title(save, { button: 'left' }), '在 Notepad 中点击“保存”');
   assert.equal(await title(save, { button: 'right' }), '在 Notepad 中右键单击“保存”');
   assert.equal(await title(save, { button: 'left', double: true }), '在 Notepad 中双击“保存”');
-  assert.equal(await title({ appName: 'chrome' }, { keyContext: { recentShortcut: 'Ctrl+Shift+T' } }), '在 Chrome 中重新打开已关闭的标签页');
   assert.equal(await title({ elementLabel: 'Close', elementRole: 'button', parentTabTitle: '文档', appName: 'chrome' }), '在 Chrome 中关闭“文档”标签页');
   assert.equal(await title({ elementLabel: 'Password', elementRole: 'edit', elementIsPassword: true }, { button: 'right' }), '右键单击“密码框”');
   assert.equal(await title({ elementLabel: '用户名', elementRole: 'edit' }), '在“用户名”中输入');

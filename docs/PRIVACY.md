@@ -29,10 +29,9 @@ When you capture a step, StepForge saves the following in your
 | Item | Why |
 | --- | --- |
 | The screenshot | It's the step. |
-| Text near your click, read with on-device OCR | To title the step, e.g. *Click Save*. OCR runs locally with the bundled Tesseract engine. |
+| The text you clicked, read with on-device OCR (not when you click in a text field) | To title the step, e.g. *Click Save*. OCR runs locally with the bundled Tesseract engine. |
 | The active window's title and application name | Context for the title. |
 | The clicked element's accessibility label and role (Windows) | A more precise title. |
-| Keyboard shortcuts you pressed, such as `Ctrl+T` | So steps like *Press Ctrl+T* are recorded. |
 
 On Windows, the screenshot of each click passes through a temporary file in
 your temp folder (`stepforge-shots-…`) on its way into the step. StepForge
@@ -41,14 +40,27 @@ deletes it right after reading it, deletes the folder when recording stops
 and takes these screenshots only while recording is running, not while it's
 paused.
 
-### Typed text is not recorded by default
+### The review and star popup
 
-StepForge can optionally record the characters you type between clicks to
-title steps like *Type the server name*. Because that could capture a password,
-it's **off by default**. It only turns on if you set `capture.captureTypedText`
-in the settings file, and even then characters are used only to title the
-current step and aren't kept afterwards. With the setting off, typed
-characters are never read (on Windows they don't leave the keyboard hook).
+After your first export or publish, StepForge asks once whether you'd like to
+leave a Store review or a GitHub star. **Maybe later** asks one last time on the
+fourth, and **No thanks** ends it. The buttons stay in **Settings → About**.
+StepForge keeps the count and your answer in its settings on this computer and
+sends neither anywhere.
+
+### Your keyboard is never recorded
+
+StepForge doesn't record the keys you press, including shortcuts. Windows,
+macOS and Linux tell it when you press its own capture and pause shortcuts.
+Steps are named from what you click, and you can type your own title. Text
+that's on screen can still appear in a screenshot or a suggested title.
+
+On Linux with X11, the system tool that reports clicks (`xinput`) reports key
+presses too. StepForge throws those away without saving them.
+
+Version 1.8.7 and earlier could save shortcuts, and typed text if you turned
+that on. Guides from those versions keep what they saved, but StepForge no
+longer uses it or shares it with AI or agents.
 
 > [!TIP]
 > Screenshots show whatever was on screen. Use the **Blur** tool to hide
@@ -76,10 +88,9 @@ IP address as with any website visit. Microsoft Store installs ask Microsoft
 instead (see below). See the
 [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
-On Windows, **Update now** (shown when StepForge is registered with
-Chocolatey) runs `choco upgrade stepforge -y`, so Chocolatey downloads the new
-version from the StepForge package feed and its configured sources, as it
-does when you run the command yourself.
+If you update with Chocolatey, it downloads the new version from the StepForge
+package feed and its configured sources. StepForge shows the command but
+doesn't run it.
 
 If you installed StepForge from the Microsoft Store, the Store downloads and
 installs updates, under the
@@ -134,15 +145,19 @@ agents edit your guides** and connect an agent such as Claude Code or Codex
 - **The agent sends what it reads to its own AI provider**, such as Anthropic
   or OpenAI, under that provider's terms. That includes guide and step text
   and, unless you turn off **Agents can see screenshots**, the screenshots.
-- Screenshots are shared with your blurs filled in. Agents never get the text
-  you typed while recording, field values, or the text StepForge read from the
-  screen.
+- For each step, agents also get the app, window and tab title, the name of
+  what you clicked, and where and how you clicked it. For password fields,
+  they don't get the tab title.
+  Window and tab titles, and the step titles StepForge suggests, can contain a
+  search you typed or text from the screen.
+- Screenshots are shared with your blurs filled in. Agents never get StepForge's
+  record of what you typed, field values, or the text it read from the screen.
 - Agents can rewrite text, add placeholders, draw annotations, create guides
   and steps, reorder steps, replace or remove screenshots, delete steps,
   blocks and annotations, and move guides to the Trash. StepForge snapshots a
-  guide before each change that deletes, moves or replaces something, and keeps
-  those snapshots in the guide's folder. Agents can't change or delete
-  placeholders, or delete blurs.
+  guide before an agent's first change to it, and again if you edit it in
+  between, and keeps those snapshots in the guide's folder. Agents can't change
+  or delete placeholders, or delete blurs.
 - To use a PNG file as a screenshot, an agent names it by its full path, and
   StepForge copies it into the guide. StepForge reads no other file outside
   your library for an agent, apart from brand files (below).

@@ -109,7 +109,9 @@ function drawCaption(frame, y, h, step, accent, ink = INK, ast = null) {
   raster.fillRoundRect(frame, pad, by, badgeW, badgeH, badgeH / 2, accent);
   text.drawTextCentered(frame, pad + badgeW / 2, by + badgeH / 2, num, numSize, WHITE, { weight: 'bold' });
   const tx = pad + badgeW + Math.round(h * 0.28);
-  const title = text.fitText(step.title || t('Untitled step'), size, W - tx - pad, { weight: 'bold' });
+  // A long title is cut short, never the label.
+  const skipped = step.skipped ? ` ${t('(skipped)')}` : '';
+  const title = text.fitText(step.title || t('Untitled step'), size, W - tx - pad - text.lineWidth(skipped, size, 'bold'), { weight: 'bold' }) + skipped;
   text.drawTextCentered(frame, tx + text.lineWidth(title, size, 'bold') / 2, y + h / 2, title, size, ink, { weight: 'bold' });
 }
 

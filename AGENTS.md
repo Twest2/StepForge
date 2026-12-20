@@ -71,7 +71,9 @@ Use `npm ci` for setup; intentional dependency changes must update both
 to be installed even though they run under Node. On Linux, app launch also
 needs system libraries; see `docs/CONTRIBUTING.md` for distro setup scripts.
 On macOS, click capture needs `bash scripts/build-macos-hook.sh` (Xcode
-Command Line Tools) once.
+Command Line Tools) once. On Windows it needs
+`npm run build:windows-helpers` once, and again after changing
+`packaging/windows/*.cs`.
 
 ## Storage and navigation
 
@@ -122,7 +124,7 @@ Command Line Tools) once.
   every renderer file, event subscription, or runtime argument contract.
   Auxiliary capture/region windows have their own preload bridges.
 - **Exporters take the Render AST, not the store.** `core/renderast.js`
-  resolves placeholders, numbering, and hidden/skipped filtering. A new
+  resolves placeholders, numbering, and hidden-step filtering. A new
   format means a new `exporters/<name>.js`, plus entries in `EXPORTERS`,
   `FORMAT_INFO` (with `OPTION_INFO` if it has options), and `FORMAT_ORDER` in
   `exporters/index.js`, and `FORMATS` / `FORMAT_LABELS` in
@@ -152,8 +154,10 @@ Command Line Tools) once.
   extension and `portal-backend.js` / `portal_capture.py`. KDE Plasma Wayland
   uses `kde-capture.js` and the KWin script in `app/platform/linux/kwin/`.
   macOS uses the Swift hook (`packaging/macos/stepforge-hook.swift`,
-  loaded by `app/platform/macos/hook.js`). Windows and other sessions use
-  `app/capture.js`; its stream worker is `app/stream-backend.js` plus
+  loaded by `app/platform/macos/hook.js`). Windows uses
+  `stepforge-hook.exe` (`packaging/windows/stepforge-hook.cs`); never run
+  capture code through PowerShell, which security software reports. Windows
+  and other sessions use `app/capture.js`; its stream worker is `app/stream-backend.js` plus
   `app/renderer/capture-worker.js`. Read those paths and their tests before
   changing timing or coordinates.
   - Pair accepted clicks with a frame at or before the event timestamp on

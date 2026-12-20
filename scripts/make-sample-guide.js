@@ -134,7 +134,6 @@ function createGuide(store) {
     },
     flags: {
       focusedViewDefault: true,
-      hideSkippedStepsInExports: true,
     },
   });
 
@@ -215,7 +214,7 @@ function createGuide(store) {
     kind: 'empty',
     title: 'Deprecated flow',
     skipped: true,
-    descriptionHtml: '<p>This skipped step remains in the library but is excluded from exports.</p>',
+    descriptionHtml: '<p>This skipped step is exported with a "Skipped" label.</p>',
   }, null, null, { position: 5 });
 
   return { guideId: guide.guideId, substepId: substep.stepId };

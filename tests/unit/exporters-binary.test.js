@@ -120,6 +120,7 @@ test('PDF export: valid document, bookmarks per step, images embedded', (t) => {
     '1. Open AcmeSync settings',
     '1.1. Verify the gear icon is visible',
     '2. Enable nightly backups',
+    '3. Legacy path',
   ]);
   // Two image XObjects.
   assert.equal((text.match(/\/Subtype \/Image/g) || []).length, 2);
@@ -401,9 +402,9 @@ test('image bundle: numbered PNGs in one folder + index.json that references the
   assert.equal(path.dirname(file), folder);
   assert.equal(path.basename(folder), 'configure-acmesync-backups-images');
   const meta = JSON.parse(fs.readFileSync(file, 'utf8'));
-  assert.equal(meta.steps.length, 3);
+  assert.deepEqual(meta.steps.map((s) => s.skipped), [false, false, false, true]);
   assert.deepEqual(meta.steps.map((s) => s.image), [
-    'step-01-open-acmesync-settings.png', null, 'step-02-enable-nightly-backups.png',
+    'step-01-open-acmesync-settings.png', null, 'step-02-enable-nightly-backups.png', null,
   ]);
   assert.equal(meta.steps[0].description, 'Click the gear icon, then choose Settings.');
   for (const step of meta.steps.filter((s) => s.image)) {
@@ -593,7 +594,7 @@ test('PPTX export: slides per step, master/layout/theme present, rels resolve', 
   const { ast, root } = fixtureAst(t, 'pptx');
   const { file, slideCount, imageCount } = exportPptx(ast, path.join(root, 'out'));
 
-  assert.equal(slideCount, 5, 'title slide + contents slide + 3 steps');
+  assert.equal(slideCount, 6, 'title slide + contents slide + 4 steps');
   assert.equal(imageCount, 2);
   const entries = new Map(unzipSync(fs.readFileSync(file)).map((e) => [e.name, e.data]));
   for (const required of [

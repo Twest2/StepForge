@@ -6,16 +6,18 @@ const { createCredentialVault, weeklyCheck } = require('../../app/credential-vau
 const { GoogleDrive } = require('../../app/google-drive');
 const { makeTmpDir, rmrf } = require('./helpers');
 
+const VAULT = 'stepforge-vault.exe';
+
 /*
- * A stand-in for Windows: an HKCU registry that reg.exe and the vault's
- * PowerShell scripts work on, with a reversible "DPAPI". Every command is
+ * A stand-in for Windows: an HKCU registry that reg.exe and
+ * stepforge-vault.exe work on, with a reversible "DPAPI". Every command is
  * recorded so a test can check what was started.
  */
 function fakeWindows() {
   const registry = new Map(); // 'HKCU\\Software\\StepForge\\GoogleDrive' -> Map(name -> value)
   const calls = [];
   const fail = (message) => Object.assign(new Error(message), { code: 1 });
-  const psKey = (script) => `HKCU\\${/'HKCU:\\([^']+)'/.exec(script)[1]}`;
+  const slotKey = (slot) => `HKCU\\Software\\StepForge\\${slot === 'google' ? 'GoogleDrive' : `Cloud-${slot}`}`;
   const exec = async (file, args, input) => {
     calls.push({ file, args, input });
     if (file === 'reg.exe') {
@@ -31,36 +33,36 @@ function fakeWindows() {
         return 'The operation completed successfully.\r\n';
       }
     }
-    if (file === 'powershell.exe') {
-      const script = args.at(-1);
-      const key = psKey(script);
-      if (script.includes('::Unprotect(')) {
+    if (file === VAULT) {
+      const [verb, slot, print] = args;
+      const key = slotKey(slot);
+      if (verb === 'read') {
         const saved = registry.get(key)?.get('SignIn');
         return saved ? `${saved.replace(/^dpapi:/, '')}\r\n` : '';
       }
-      if (script.includes('::Protect(')) {
+      if (verb === 'write') {
         if (!registry.has(key)) registry.set(key, new Map());
         registry.get(key).set('SignIn', `dpapi:${input}`);
-        registry.get(key).set('SignInSha256', /-Name SignInSha256 -Value '([0-9a-f]{64})'/.exec(script)[1]);
+        registry.get(key).set('SignInSha256', print);
         return '';
       }
     }
     throw fail(`unexpected command: ${file} ${args.join(' ')}`);
   };
   const started = (file) => calls.filter((call) => call.file === file);
-  const decrypts = () => started('powershell.exe').filter((call) => call.args.at(-1).includes('::Unprotect('));
-  const encrypts = () => started('powershell.exe').filter((call) => call.args.at(-1).includes('::Protect('));
+  const decrypts = () => started(VAULT).filter((call) => call.args[0] === 'read');
+  const encrypts = () => started(VAULT).filter((call) => call.args[0] === 'write');
   return { registry, calls, exec, started, decrypts, encrypts };
 }
 
-const vaultFor = (win, slot = 'google') => createCredentialVault({ platform: 'win32', slot, exec: win.exec });
+const vaultFor = (win, slot = 'google') => createCredentialVault({ platform: 'win32', slot, exec: win.exec, helper: VAULT });
 
-test('Windows: nothing saved means nothing is decrypted and PowerShell is not started', async () => {
+test('Windows: nothing saved means nothing is decrypted and the vault helper is not started', async () => {
   const win = fakeWindows();
   for (const slot of ['google', 'onedrive', 'dropbox', 'webdav', 'wikijs']) {
     assert.equal(await vaultFor(win, slot).read('client'), null);
   }
-  assert.equal(win.started('powershell.exe').length, 0);
+  assert.equal(win.started(VAULT).length, 0);
   assert.deepEqual(win.started('reg.exe').map((call) => call.args), [
     ['query', 'HKCU\\Software\\StepForge\\GoogleDrive'],
     ['query', 'HKCU\\Software\\StepForge\\Cloud-onedrive'],
@@ -107,6 +109,13 @@ test('Windows: a backup whose check is unchanged is not encrypted again, even if
   assert.equal(win.encrypts().length, 2);
 });
 
+test('Windows: without the vault helper a backup fails without running anything else', async () => {
+  const win = fakeWindows();
+  const vault = createCredentialVault({ platform: 'win32', exec: win.exec, helper: null });
+  await assert.rejects(vault.write('client', '{}'), /stepforge-vault\.exe is missing/);
+  assert.deepEqual(win.calls.map((call) => call.file), ['reg.exe']);
+});
+
 test('weeklyCheck changes with the week, not with the time of day', () => {
   const monday = Date.parse('2026-11-16T09:00:00Z');
   assert.equal(weeklyCheck({ a: 1 }, monday), weeklyCheck({ a: 1 }, monday + 60 * 60 * 1000));
@@ -125,12 +134,12 @@ test('Windows: a backup from an earlier version, without a fingerprint, is rewri
   assert.match(win.registry.get('HKCU\\Software\\StepForge\\GoogleDrive').get('SignInSha256'), /^[0-9a-f]{64}$/);
 });
 
-test('Windows: clearing removes the saved values with reg.exe and starts no PowerShell', async () => {
+test('Windows: clearing removes the saved values with reg.exe and starts no vault helper', async () => {
   const win = fakeWindows();
   await vaultFor(win, 'wikijs').write('wikijs', '{"baseUrl":"https://wiki.example.com"}');
-  const before = win.started('powershell.exe').length;
+  const before = win.started(VAULT).length;
   await vaultFor(win, 'wikijs').clear('wikijs');
-  assert.equal(win.started('powershell.exe').length, before);
+  assert.equal(win.started(VAULT).length, before);
   assert.equal(win.registry.get('HKCU\\Software\\StepForge\\Cloud-wikijs').size, 0);
   assert.equal(await vaultFor(win, 'wikijs').read('wikijs'), null);
 
@@ -140,7 +149,7 @@ test('Windows: clearing removes the saved values with reg.exe and starts no Powe
   assert.deepEqual(empty.calls.map((call) => call.file), ['reg.exe']);
 });
 
-test('Windows: launching without ever signing in to Google Drive starts no PowerShell', async (t) => {
+test('Windows: launching without ever signing in to Google Drive starts no vault helper', async (t) => {
   const directory = makeTmpDir('credential-vault');
   t.after(() => rmrf(directory));
   const key = crypto.randomBytes(32);
@@ -154,7 +163,7 @@ test('Windows: launching without ever signing in to Google Drive starts no Power
   const launch = () => new GoogleDrive({ directory, safeStorage, vault: vaultFor(win), clientId: 'test.apps.googleusercontent.com', clientSecret: 'test-client-secret' });
   const first = launch();
   assert.equal(await first.recover(), false);
-  assert.equal(win.started('powershell.exe').length, 0);
+  assert.equal(win.started(VAULT).length, 0);
 
   // After signing in, the backup is written once; later launches don't touch DPAPI.
   first.credentials = { clientId: 'test.apps.googleusercontent.com', refresh_token: 'refresh-secret' };
@@ -162,5 +171,5 @@ test('Windows: launching without ever signing in to Google Drive starts no Power
   await new Promise((resolve) => setTimeout(resolve, 20)); // save() backs up in the background
   assert.equal(win.encrypts().length, 1);
   for (let i = 0; i < 3; i += 1) assert.equal(await launch().recover(), false);
-  assert.equal(win.started('powershell.exe').length, 1);
+  assert.equal(win.started(VAULT).length, 1);
 });

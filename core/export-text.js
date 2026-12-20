@@ -25,10 +25,15 @@ function exportText(ast) {
   return exportTranslator(ast && ast.language);
 }
 
+/** A step's heading: "2. Open settings", with "(skipped)" after it for a skipped step. */
+function stepHeading(step, t) {
+  return `${step.number}. ${step.title || t('Untitled step')}${step.skipped ? ` ${t('(skipped)')}` : ''}`;
+}
+
 /** The BCP 47 tag for a document's language attribute: "en-US", "zh-CN", "ja-JP". */
 function languageTag(language) {
   const found = LANGUAGES.find((l) => l.code === language);
   return found ? found.store : 'en-US';
 }
 
-module.exports = { exportTranslator, exportText, languageTag };
+module.exports = { exportTranslator, exportText, stepHeading, languageTag };

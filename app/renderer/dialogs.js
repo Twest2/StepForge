@@ -510,44 +510,20 @@ function showFindReplace({ stepNumbers = {}, find, replace } = {}) {
 
 /**
  * What an available update offers: the version, how to install it on this
- * computer, and its buttons. On Windows installs registered with Chocolatey
- * that is "Update now" (decided and run by the main process,
- * app/windows-update.js); a Microsoft Store install gets its Store page
+ * computer, and its buttons. For Chocolatey, APT, DNF and Homebrew installs
+ * that is a command to copy; a Microsoft Store install gets its Store page
  * instead of a download. Settings → About and the "Update available" dialog
- * both show it. `flushEdits` saves the open guide before StepForge closes for
- * the update and resolves false if that failed.
+ * both show it.
  */
-function updateAvailableContent(api, result, { openLink, flushEdits = null }) {
-  const updateNowButton = () => {
-    const button = el('button.primary', { type: 'button' }, t('Update now'));
-    const note = el('div.setting-desc.update-now-note', {});
-    button.addEventListener('click', async () => {
-      const ok = await confirmDialog(t('StepForge will close to install version {version}. Continue?', { version: result.latestVersion }), { okLabel: t('Update now') });
-      if (!ok) return;
-      note.textContent = '';
-      note.classList.remove('error');
-      setButtonLoading(button, true, t('Starting…'));
-      let outcome;
-      try {
-        if (flushEdits && !await flushEdits()) {
-          outcome = { ok: false, message: t('Your latest changes couldn’t be saved, so the update didn’t start.') };
-        } else {
-          outcome = await api.app.updateNow();
-        }
-      } catch {
-        outcome = { ok: false, message: t('Couldn’t start the update. Try again, or download the new installer.') };
-      }
-      if (outcome && outcome.ok) {
-        // StepForge quits on its own; keep the button off until it does.
-        setButtonLoading(button, true, t('Closing StepForge…'));
-        note.textContent = t('An administrator window will install the update and reopen StepForge.');
-        return;
-      }
-      setButtonLoading(button, false);
-      note.textContent = (outcome && outcome.message) || t('Couldn’t start the update.');
-      note.classList.toggle('error', outcome?.reason !== 'declined');
+function updateAvailableContent(api, result, { openLink }) {
+  const commandRow = (command) => {
+    const copy = el('button.primary', { type: 'button' }, t('Copy'));
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(command); } catch { return; } // it can still be selected
+      copy.textContent = t('Copied');
+      setTimeout(() => { copy.textContent = t('Copy'); }, 1500);
     });
-    return { button, note };
+    return el('div.update-command', {}, el('code', {}, command), copy);
   };
 
   // The Store installs the update; this only opens StepForge's Store page.
@@ -572,15 +548,16 @@ function updateAvailableContent(api, result, { openLink, flushEdits = null }) {
   };
 
   const title = el('div.update-status-title', {}, t('Version {version} is available', { version: result.latestVersion }));
-  const desc = el('div.setting-desc', {}, `${t('You have {version}.', { version: result.currentVersion })} ${result.hint || ''}`);
+  const desc = el('div', {},
+    el('div.setting-desc', {}, `${t('You have {version}.', { version: result.currentVersion })} ${result.hint || ''}`),
+    result.command ? commandRow(result.command) : null);
   if (result.store) {
     const store = storeButton();
     return [title, desc, el('div.settings-actions', {}, store.button), store.note];
   }
-  // With Update now, downloading stays available as the secondary action.
-  const updateNow = result.updateNow ? updateNowButton() : null;
-  const download = el(updateNow ? 'button' : 'button.primary', { type: 'button', onClick: openLink(result.releaseUrl) }, t('View release and download'));
-  return [title, desc, el('div.settings-actions', {}, updateNow ? updateNow.button : null, download), ...(updateNow ? [updateNow.note] : [])];
+  // With a command to copy, downloading stays available as the secondary action.
+  const download = el(result.command ? 'button' : 'button.primary', { type: 'button', onClick: openLink(result.releaseUrl) }, t('View release and download'));
+  return [title, desc, el('div.settings-actions', {}, download)];
 }
 
 /**
@@ -588,9 +565,9 @@ function updateAvailableContent(api, result, { openLink, flushEdits = null }) {
  * notes (its GitHub release text, Markdown) and the buttons to install it.
  * The notes are sanitized like a description; links open in the browser.
  */
-function showUpdateDialog(api, result, { flushEdits = null } = {}) {
+function showUpdateDialog(api, result) {
   const openLink = (url) => () => { void api.shell.openExternal({ url }).catch(() => {}); };
-  const [, desc, actions, note] = updateAvailableContent(api, result, { openLink, flushEdits });
+  const [, desc, actions, note] = updateAvailableContent(api, result, { openLink });
   const notes = el('div.update-notes', {});
   notes.innerHTML = window.StepForgeSanitize.sanitizeHtml(window.StepForgeMarkdown.render(result.notes || ''));
   notes.addEventListener('click', (e) => {
@@ -601,7 +578,7 @@ function showUpdateDialog(api, result, { flushEdits = null } = {}) {
   });
   openModal({
     title: t('Version {version} is available', { version: result.latestVersion }),
-    body: el('div', {}, desc, note, notes),
+    body: el('div', {}, desc, note || null, notes),
     footer: [actions],
     wide: true,
   });
@@ -611,7 +588,7 @@ function showUpdateDialog(api, result, { flushEdits = null } = {}) {
  * Settings → About "Check for updates". The check runs in the main process
  * (app/update-check.js); what an update offers is updateAvailableContent.
  */
-function makeUpdateCheck(api, { openLink, flushEdits = null }) {
+function makeUpdateCheck(api, { openLink }) {
   const updateStatus = el('div.update-status', { role: 'status', 'aria-live': 'polite' });
   const checkUpdatesBtn = el('button', { type: 'button' }, t('Check for updates'));
 
@@ -629,7 +606,7 @@ function makeUpdateCheck(api, { openLink, flushEdits = null }) {
     }
     if (result.status === 'update-available') {
       updateStatus.classList.add('available');
-      updateStatus.append(...updateAvailableContent(api, result, { openLink, flushEdits }));
+      updateStatus.append(...updateAvailableContent(api, result, { openLink }));
     } else if (result.status === 'up-to-date') {
       updateStatus.classList.add('current');
       updateStatus.append(el('div.update-status-title', {}, t('You’re up to date')),
@@ -668,6 +645,7 @@ function showSettingsDialog({
   onPublishToWeb = null,
   flushEdits = null,
   section: initialSection = 'general',
+  highlightSupport = false,
 } = {}) {
   return new Promise((done) => {
     // Keep remote updates out of the open placeholder list while it is being edited.
@@ -764,7 +742,7 @@ function showSettingsDialog({
     const openLink = (url) => () => { void api.shell.openExternal({ url }).catch(() => {}); };
     // An inline link in a setting's description; opens in the browser.
     const docLink = (label, url) => el('a', { href: url, onClick: (e) => { e.preventDefault(); openLink(url)(); } }, label);
-    const { checkUpdatesBtn, updateStatus } = makeUpdateCheck(api, { openLink, flushEdits });
+    const { checkUpdatesBtn, updateStatus } = makeUpdateCheck(api, { openLink });
 
     const appearance = makeSelect(settings.appearance || 'system', [
       { value: 'system', label: t('System') },
@@ -1202,6 +1180,12 @@ function showSettingsDialog({
     updateAiVisibility();
     agentsEnabled.addEventListener('change', updateAiVisibility);
 
+    const support = supportButtons(api, () => rememberSupportDone(api));
+    void api.app.info().then((info) => { support.review.hidden = !info.storeReview; }).catch(() => {});
+    const supportCard = settingsCard(null,
+      settingRow(t('Support StepForge'), t('It’s free and helps other people find StepForge.'),
+        el('div.row', {}, support.review, support.star)));
+    const supportNote = el('p.support-note', { role: 'status' });
     const sections = [
       { id: 'general', label: t('General'), description: t('Appearance, exports, where your guides and deleted guides are kept, and when guides are due for review.'), content: [
         settingsCard(t('Appearance'),
@@ -1289,8 +1273,11 @@ function showSettingsDialog({
           updateStatus,
           settingRow(t('Check for updates automatically'), t('Checks GitHub each time StepForge starts, and shows “Update available” next to StepForge at the top.'),
             makeSwitch(checkOnStart, t('Check for updates automatically')))),
+        supportCard,
+        supportNote,
         el('div.settings-actions', {},
-          el('button', { type: 'button', onClick: openLink('https://github.com/Twest2/StepForge') }, t('Project on GitHub')),
+          el('button.icon.settings-github', { type: 'button', title: t('Project on GitHub'), 'aria-label': t('Project on GitHub'), onClick: openLink('https://github.com/Twest2/StepForge') },
+            el('img', { src: '../assets/icons/github.svg', alt: '' })),
           el('button', { type: 'button', onClick: openLink('https://github.com/Twest2/StepForge/releases') }, t('Release notes')),
           el('button', { type: 'button', onClick: openLink('https://github.com/Twest2/StepForge/issues') }, t('Report an issue'))),
       ] },
@@ -1505,6 +1492,19 @@ function showSettingsDialog({
         done();
       },
     });
+
+    if (highlightSupport) {
+      supportCard.classList.add('support-glow');
+      supportCard.scrollIntoView({ block: 'center' });
+      // A moment after the dialog appears, so screen readers announce the change.
+      setTimeout(() => {
+        supportNote.textContent = t('No problem. You’ll find this here if you change your mind.');
+        supportNote.scrollIntoView({ block: 'nearest' });
+      }, 250);
+      // Fades two seconds after the last pulse, then gives up its space.
+      setTimeout(() => supportNote.classList.add('fading'), 4650);
+      setTimeout(() => { supportNote.textContent = ''; }, 5250);
+    }
 
     form.addEventListener('submit', (event) => event.preventDefault());
     testAiBtn.addEventListener('click', testAiConnection);
@@ -2470,6 +2470,73 @@ function showShortcutsDialog() {
   });
 }
 
+/** Records that the user answered the review/star ask for good. */
+function rememberSupportDone(api) {
+  void api.settings.set({ keyPath: 'support.done', value: true })
+    .catch((err) => console.warn('[stepforge] could not save the answer:', err?.message || err));
+}
+
+/** The review and star buttons of the popup and Settings → About. Review starts hidden. */
+function supportButtons(api, onSupport) {
+  const button = (label, open) => el('button', { type: 'button', onClick: async () => {
+    const outcome = await open().catch(() => null);
+    if (outcome?.ok) onSupport();
+    else toast(t('Couldn’t open the page. Try again.'), { error: true });
+  } }, label);
+  const review = button(t('Leave a review'), () => api.app.reviewStore());
+  review.hidden = true;
+  const star = button(t('Star on GitHub'), () => api.shell.openExternal({ url: 'https://github.com/Twest2/StepForge' }));
+  return { review, star };
+}
+
+/** Resolves once no dialog has been open for a moment, so the ask never covers one. */
+function whenNoDialog() {
+  return new Promise((resolve) => {
+    const check = () => { if (modalIsOpen()) setTimeout(check, 400); else resolve(); };
+    setTimeout(check, 400);
+  });
+}
+
+/**
+ * Asks for a Store review or a GitHub star. Resolves 'declined' for "No
+ * thanks", else 'closed'. Closing the first one means "Maybe later".
+ */
+function showSupportDialog({ api, storeReview = false, last = false }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    let close;
+    const finish = (value) => { close(); resolve(value); };
+    const { review, star } = supportButtons(api, () => {
+      answered = true;
+      rememberSupportDone(api);
+      // Both buttons stay, so the user can do both.
+      no.hidden = true;
+      if (later) later.hidden = true;
+      done.hidden = false;
+    });
+    review.hidden = !storeReview;
+    (storeReview ? review : star).className = 'primary';
+    const no = el('button', { type: 'button', onClick: () => {
+      rememberSupportDone(api);
+      finish('declined');
+    } }, t('No thanks'));
+    const later = last ? null : el('button', { type: 'button', onClick: () => finish('closed') }, t('Maybe later'));
+    const done = el('button', { type: 'button', onClick: () => finish('closed') }, t('Close'));
+    done.hidden = true;
+    ({ close } = openModal({
+      title: t('Enjoying StepForge?'),
+      compact: true,
+      body: el('p', {}, storeReview
+        ? t('You can support it for free with a review or a GitHub star. Both help other people find it, and they help me keep improving it.')
+        : t('You can support it for free with a GitHub star. It helps other people find it, and it helps me keep improving it.')),
+      footer: [no, later, done, star, review].filter(Boolean),
+      // Enter must not open a browser for someone still typing.
+      initialFocus: later || no,
+      onClose: () => { if (!answered && last) rememberSupportDone(api); resolve('closed'); },
+    }));
+  });
+}
+
 function showInfoDialog(title, bodyText) {
   return new Promise((resolve) => {
     const { close } = openModal({
@@ -2604,6 +2671,8 @@ function showCopyToClipboardDialog({ guideTitle, run }) {
 }
 
 window.StepForgeDialogs = {
+  showSupportDialog,
+  whenNoDialog,
   snapshotLabel,
   promptText,
   showMoveStepDialog,

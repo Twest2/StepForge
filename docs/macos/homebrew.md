@@ -32,17 +32,20 @@ Both stay on your Mac; StepForge sends nothing anywhere.
   click, which become the step titles.
 
 Turn on **StepForge** for both in **System Settings > Privacy & Security**,
-then quit and reopen StepForge. If you also want shortcuts like
-<kbd>Cmd</kbd>+<kbd>T</kbd> in your step titles, turn it on under
-**Input Monitoring** too.
+then quit and reopen StepForge.
 
 You only do this once. Updates keep the permissions.
 
 ## Update
 
+Close StepForge, then run:
+
 ```bash
-brew upgrade --cask stepforge
+brew update && brew upgrade --cask stepforge
 ```
+
+When a new version is out, **Settings → About → Check for updates** shows this
+command with a **Copy** button.
 
 ## Uninstall
 

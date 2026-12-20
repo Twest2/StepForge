@@ -34,7 +34,7 @@ function check(store, guideId, globals = {}) {
 
 test('a finished guide has nothing to check', () => withGuide(({ store, guide }) => {
   // The fixture's text-only substep (a title and a warning block, no
-  // screenshot) is intentional, and its hidden and skipped steps aren't exported.
+  // screenshot) is intentional, and its hidden step isn't exported.
   assert.deepEqual(check(store, guide.guideId), []);
 }));
 
@@ -64,8 +64,8 @@ test('steps without a screenshot are flagged, but text-only steps are not', () =
   const findings = check(store, guide.guideId).filter((f) => f.kind === 'screenshot');
   assert.deepEqual(findings, [
     { kind: 'screenshot', stepId: s1.stepId, stepNumber: '1', detail: 'file-missing' },
-    // Numbered as in the editor's step list, which counts the hidden and
-    // skipped steps 3 and 4 that the export leaves out.
+    // Numbered as in the editor's step list, which counts the hidden
+    // step 3 that the export leaves out.
     { kind: 'screenshot', stepId: empty.stepId, stepNumber: '5', detail: 'none' },
   ]);
   assert.equal(findings.some((f) => f.stepId === sub.stepId), false);

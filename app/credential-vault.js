@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
+const { windowsHelperPath } = require('./platform/windows/helpers');
 
 /*
  * A second home for the Google sign-in, bound to the operating-system user
@@ -10,9 +11,9 @@ const { execFile } = require('node:child_process');
  * reinstall, update or early launch can leave the primary file unreadable.
  * Secrets travel over stdin, never command-line arguments.
  *
- * On Windows, decrypting or encrypting with DPAPI from PowerShell looks like
- * credential theft to endpoint security (Defender for Endpoint reports
- * "Suspicious DPAPI Activity"), so it only happens when there is something
+ * On Windows, stepforge-vault.exe (packaging/windows/stepforge-vault.cs) does
+ * the DPAPI work. Endpoint security watches DPAPI use (Defender for Endpoint
+ * has "Suspicious DPAPI Activity"), so it only happens when there is something
  * to do: a saved backup to recover, or a sign-in that isn't backed up yet.
  * Checking for those reads the registry with reg.exe and decrypts nothing.
  */
@@ -69,13 +70,13 @@ function secretServiceVault(slot, exec) {
 // SignInSha256 is a fingerprint of the saved sign-in (or of the `check` the
 // caller passes for it), so a backup that is still current isn't encrypted
 // again.
-function dpapiVault(slot, exec) {
+function dpapiVault(slot, exec, helper) {
   const subkey = slot === 'google' ? 'Software\\StepForge\\GoogleDrive' : `Software\\StepForge\\Cloud-${slot}`;
-  const key = `'HKCU:\\${subkey}'`;
   const regKey = `HKCU\\${subkey}`;
-  const entropy = `[Text.Encoding]::UTF8.GetBytes('${ENTROPY}')`;
-  const powershell = (lines, input = '') => exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-    ['$ErrorActionPreference = "Stop"', 'Add-Type -AssemblyName System.Security', ...lines].join('; ')], input);
+  const vault = async (args, input = '') => {
+    if (!helper) throw new Error('stepforge-vault.exe is missing');
+    return exec(helper, args, input);
+  };
   const fingerprint = (secret) => crypto.createHash('sha256').update(`${ENTROPY}\0${slot}\0${secret}`).digest('hex');
   // The slot's saved values, read without decrypting anything. A missing key
   // (the service was never used) or a failed lookup reads as nothing saved.
@@ -88,23 +89,14 @@ function dpapiVault(slot, exec) {
   return {
     async read() {
       if (!(await saved()).SignIn) return null;
-      const out = await powershell([
-        `$v = (Get-ItemProperty -Path ${key} -Name SignIn -ErrorAction SilentlyContinue).SignIn`,
-        `if ($v) { [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($v), ${entropy}, 'CurrentUser')) }`,
-      ]);
+      const out = await vault(['read', slot]);
       return out.trim() ? Buffer.from(out.trim(), 'base64').toString('utf8') : null;
     },
     async write(clientId, secret, check = secret) {
       const print = fingerprint(check);
       const current = await saved();
       if (current.SignIn && current.SignInSha256 === print) return;
-      await powershell([
-        '$d = [Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())',
-        `$p = [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($d, ${entropy}, 'CurrentUser'))`,
-        `if (-not (Test-Path ${key})) { New-Item -Path ${key} -Force | Out-Null }`,
-        `Set-ItemProperty -Path ${key} -Name SignIn -Value $p`,
-        `Set-ItemProperty -Path ${key} -Name SignInSha256 -Value '${print}'`,
-      ], Buffer.from(secret, 'utf8').toString('base64'));
+      await vault(['write', slot, print], Buffer.from(secret, 'utf8').toString('base64'));
     },
     async clear() {
       for (const name of Object.keys(await saved())) {
@@ -116,10 +108,11 @@ function dpapiVault(slot, exec) {
 
 // `exec` runs a command (file, args, stdin) and resolves its stdout; tests
 // replace it.
-function createCredentialVault({ platform = process.platform, slot = 'google', exec = run } = {}) {
+function createCredentialVault({ platform = process.platform, slot = 'google', exec = run,
+  helper = platform === 'win32' ? windowsHelperPath('stepforge-vault') : null } = {}) {
   if (!/^[a-z]+$/.test(slot)) throw new Error('Invalid credential slot.');
   if (platform === 'linux') return secretServiceVault(slot, exec);
-  if (platform === 'win32') return dpapiVault(slot, exec);
+  if (platform === 'win32') return dpapiVault(slot, exec, helper);
   return null;
 }
 

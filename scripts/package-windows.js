@@ -6,11 +6,23 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { build, Platform } = require('electron-builder');
+const { HELPERS } = require('./build-windows-helpers');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const PACKAGE_JSON = require(path.join(ROOT_DIR, 'package.json'));
 const APP_ID = 'com.stepforge.app';
 const BUILD_VERSION = PACKAGE_JSON.buildVersion || PACKAGE_JSON.version;
+// Built by scripts/build-windows-helpers.js, which the npm scripts run first.
+const HELPER_FILES = HELPERS.map((name) => `${name}.exe`);
+
+/** electron-builder only warns about a missing extra file, and StepForge can't record without its helpers. */
+function checkHelpers({ appOutDir }) {
+  for (const file of HELPER_FILES) {
+    if (!fs.existsSync(path.join(appOutDir, 'resources', file))) {
+      throw new Error(`${file} is missing from the app. Run npm run build:windows-helpers first.`);
+    }
+  }
+}
 
 function findInstallerExe(dir) {
   if (!fs.existsSync(dir)) return null;
@@ -29,14 +41,6 @@ function findInstallerExe(dir) {
   return null;
 }
 
-// The Chocolatey package version release.yml publishes for an installer built
-// from this build version: the numbers in "StepForge.v<version>.exe".
-// Null when release.yml would reject the name.
-function chocolateyPackageVersion(buildVersion) {
-  const version = String(buildVersion || '');
-  return /^\d+(\.\d+){2,3}$/.test(version) ? version : null;
-}
-
 function createWindowsInstallerConfig(outputDir) {
   return {
     appId: APP_ID,
@@ -51,6 +55,10 @@ function createWindowsInstallerConfig(outputDir) {
       'exporters/**/*',
       'package.json',
     ],
+    // A folder, not single files: electron-builder signs only what it copies
+    // out of a folder.
+    extraResources: [{ from: 'build/windows', to: '.', filter: HELPER_FILES }],
+    afterPack: checkHelpers,
     asar: true,
     compression: 'normal',
     win: {
@@ -67,6 +75,8 @@ function createWindowsInstallerConfig(outputDir) {
       shortcutName: 'StepForge',
       artifactName: '${productName}.v${buildVersion}.${ext}',
       include: 'build/installer.nsh',
+      // Only electron-updater uses elevate.exe, and StepForge doesn't have it.
+      packElevateHelper: false,
     },
   };
 }
@@ -83,6 +93,12 @@ function createWindowsPortableConfig(outputDir) {
   return {
     ...config,
     win: { ...config.win, target: ['portable'] },
+    // The portable options have no packElevateHelper, so turn elevate.exe off
+    // on the target itself. This runs before electron-builder would add it.
+    afterPack: (context) => {
+      checkHelpers(context);
+      for (const target of context.targets) target.options.packElevateHelper = false;
+    },
     portable: {
       artifactName: '${productName}.v${buildVersion}.portable.${ext}',
       requestExecutionLevel: 'user',
@@ -118,17 +134,6 @@ async function buildWindowsInstaller() {
 
   fs.mkdirSync(releaseDir, { recursive: true });
   fs.rmSync(outputDir, { recursive: true, force: true });
-
-  // build/installer.nsh reads this at compile time: the exact Chocolatey package
-  // version the release pipeline publishes, which is the installer file name's.
-  // Without a valid one the installer is built without the Chocolatey page.
-  const chocoVersion = chocolateyPackageVersion(BUILD_VERSION);
-  if (chocoVersion) {
-    process.env.STEPFORGE_CHOCO_VERSION = chocoVersion;
-  } else {
-    delete process.env.STEPFORGE_CHOCO_VERSION;
-    console.warn(`Build version ${BUILD_VERSION} is not a Chocolatey package version; the installer will not offer Chocolatey updates.`);
-  }
 
   try {
     await build(createWindowsInstallerBuildOptions(outputDir));
@@ -180,15 +185,15 @@ async function buildWindowsPortable({
 if (require.main === module) {
   const run = process.argv.includes('--portable') ? buildWindowsPortable : buildWindowsInstaller;
   run().catch((err) => {
-    console.error(err.message || err);
-    process.exitCode = 1;
+    // Not process.exitCode: async-exit-hook, which electron-builder loads, ends
+    // the process with code 0, so a failed build would look like a good one.
+    process.stderr.write(`${err.message || err}\n`, () => process.exit(1));
   });
 }
 
 module.exports = {
   APP_ID,
   BUILD_VERSION,
-  chocolateyPackageVersion,
   createWindowsInstallerConfig,
   createWindowsInstallerBuildOptions,
   createWindowsPortableConfig,

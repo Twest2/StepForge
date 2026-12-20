@@ -7,7 +7,7 @@ const { WordRichText, runXml, paragraph } = require('./word-rich');
 const { tableBlockHtml, levelLabel, stepContentGroups, codeBlockText, wordCodeRuns, wordCodeShading, flowchartImageKey, flowchartAlt, chartLinksHtml } = require('./common');
 const { highlightCode } = require('../core/code-highlight');
 const { guideMetaLines, stepCount } = require('./document-layout');
-const { exportText } = require('../core/export-text');
+const { exportText, stepHeading } = require('../core/export-text');
 const { fitSize } = require('./branding');
 
 /**
@@ -127,12 +127,11 @@ class WordDocument {
     const style = step.depth > 0 ? 'Heading3' : 'Heading2';
     const heading = paragraph(
       `<w:bookmarkStart w:id="${bm}" w:name="${this.anchorFor(step)}"/>`
-      + runXml(`${step.number}. ${step.title || t('Untitled step')}`)
+      + runXml(stepHeading(step, t))
       + `<w:bookmarkEnd w:id="${bm}"/>`,
       `<w:pStyle w:val="${style}"/>`,
     );
     const parts = [blocks(g.beforeTitle), heading];
-    if (step.skipped) parts.push(paragraph(runXml(t('Skipped'), { italic: true })));
     parts.push(blocks(g.afterTitle), blocks(g.beforeDescription), this.richText(step.descriptionHtml),
       blocks(g.afterDescription), blocks(g.beforeImage));
     const img = images.get(step.stepId);

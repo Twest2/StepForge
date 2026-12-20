@@ -85,60 +85,10 @@ const SEARCH_ENGINE_PAGE_NAMES = new Set([
   'brave search',
 ]);
 
-// Common keyboard shortcuts → short action descriptions used as step titles.
-const SHORTCUT_TITLES = {
-  'Ctrl+T':          'Open new tab',
-  'Ctrl+N':          'Open new window',
-  'Ctrl+W':          'Close tab',
-  'Ctrl+Shift+T':    'Reopen closed tab',
-  'Ctrl+Shift+N':    'Open incognito window',
-  'Ctrl+S':          'Save',
-  'Ctrl+Shift+S':    'Save as',
-  'Ctrl+Z':          'Undo',
-  'Ctrl+Y':          'Redo',
-  'Ctrl+Shift+Z':    'Redo',
-  'Ctrl+C':          'Copy selection',
-  'Ctrl+V':          'Paste',
-  'Ctrl+X':          'Cut selection',
-  'Ctrl+A':          'Select all',
-  'Ctrl+F':          'Open Find',
-  'Ctrl+H':          'Open Find and Replace',
-  'Ctrl+R':          'Reload page',
-  'Ctrl+Shift+R':    'Hard reload page',
-  'Ctrl+L':          'Focus address bar',
-  'Ctrl+D':          'Bookmark page',
-  'Ctrl+Tab':        'Switch to next tab',
-  'Ctrl+Shift+Tab':  'Switch to previous tab',
-  'Ctrl+Plus':       'Zoom in',
-  'Ctrl+Minus':      'Zoom out',
-  'Ctrl+0':          'Reset zoom',
-  'Ctrl+P':          'Print',
-  'Ctrl+O':          'Open file',
-  'Ctrl+E':          'Focus search bar',
-  'Ctrl+K':          'Focus search bar',
-  'Ctrl+G':          'Go to line',
-  'Ctrl+B':          'Toggle sidebar',
-  'Ctrl+Shift+P':    'Open command palette',
-  'Ctrl+Shift+E':    'Show file explorer',
-  'Ctrl+Shift+G':    'Show source control',
-  'Ctrl+Shift+D':    'Show debug panel',
-  'Ctrl+Shift+X':    'Show extensions',
-  'Alt+F4':          'Close window',
-  'Alt+Left':        'Go back',
-  'Alt+Right':       'Go forward',
-  'Alt+Tab':         'Switch application',
-  'F2':              'Rename',
-  'F3':              'Find next',
-  'F4':              'Open address bar',
-  'F5':              'Reload page',
-  'F11':             'Toggle fullscreen',
-  'F12':             'Open developer tools',
-};
-
 // Every capture title StepForge builds, as whole sentences translators can
-// reorder. Verbs are keyed by the English verb the code picks. SHORTCUT_TITLES
-// and DEFAULT_CAPTURE_TITLES are translated too; `npm run translations` reads
-// all three through CAPTURE_TITLE_TEXTS.
+// reorder. Verbs are keyed by the English verb the code picks.
+// DEFAULT_CAPTURE_TITLES are translated too; `npm run translations` reads both
+// through CAPTURE_TITLE_TEXTS.
 const CAPTURE_TITLE_TEXT = {
   Click: 'Click {target}',
   Select: 'Select {target}',
@@ -147,8 +97,11 @@ const CAPTURE_TITLE_TEXT = {
   'Double-click': 'Double-click {target}',
   'Search for': 'Search for {target}',
   Open: 'Open {target}',
+  clickIn: 'Click in "{window}"',
+  rightClickIn: 'Right-click in "{window}"',
+  middleClickIn: 'Middle-click in "{window}"',
+  doubleClickIn: 'Double-click in "{window}"',
   Enter: 'Enter {target}',
-  searchTyped: 'Search for "{text}"',
   searchResult: 'Select a {query} result',
   closeTab: 'Close "{tab}" tab',
   closeApp: 'Close {app}',
@@ -162,7 +115,6 @@ const CAPTURE_TITLE_TEXT = {
 
 const CAPTURE_TITLE_TEXTS = [...new Set([
   ...Object.values(CAPTURE_TITLE_TEXT),
-  ...Object.values(SHORTCUT_TITLES),
   ...Object.values(DEFAULT_CAPTURE_TITLES),
   'Capture',
 ])];
@@ -275,8 +227,9 @@ function titleCaseWord(word) {
 }
 
 function displayText(text) {
-  const clean = normalizeWhitespace(text)
-    .replace(/^[\s"'`([{<]+|[\s"'`)}\]>.,;:!?]+$/g, '')
+  const clean = normalizeWhitespace(String(text == null ? '' : text).replace(/\p{Co}/gu, ' ')) // icon fonts
+    .replace(/^[\s"'`([{<]+|[\s"'`}\]>.,;:!]+$/g, '')
+    .replace(/^([^(]*)\)+$/, '$1') // only a bracket that nothing opened
     .trim();
   if (!clean) return '';
   if (clean === clean.toUpperCase()) {
@@ -396,8 +349,77 @@ function scoreCandidate(text, { source = 'ocr' } = {}) {
   return score;
 }
 
+// Words the reader is less sure of than this (0-100) are usually icons, or the
+// mouse pointer itself.
+const MIN_WORD_CONFIDENCE = 60;
+// Two or three letters are easily made out of an icon.
+const MIN_SHORT_TEXT_CONFIDENCE = 80;
+// How far from the click its text can be, in screen points: the padding of a
+// button, or the icon before a menu item's text.
+const CLICK_TEXT_REACH = { x: 40, y: 14 };
+// A word cut off by the picture's edge is often not read at all, so text that
+// stops a word's length before the edge may go on too.
+const CUT_MARGIN = 70;
+
+/**
+ * The text that was clicked: the run of words under the click, or the nearest
+ * one within CLICK_TEXT_REACH, or '' when the click was on an empty spot or an
+ * icon, as { text, confidence, cut }, with the confidence of its least certain word. `lines` are [{ words: [{ text, confidence, bbox: { x0, y0, x1, y1 } }] }]
+ * and `point` is the click, in the same pixels; `scale` is pixels per screen
+ * point. A wide gap ends a run, so neighboring buttons stay apart. `cut` says
+ * the run reaches the edge of a picture `width` pixels wide, so it may go on.
+ * `within` ({ x0, x1 }) leaves out what is beside the clicked window.
+ */
+function textAtPoint(lines, point, { scale = 1, width = Infinity, within = null } = {}) {
+  let best = { text: '', confidence: 0, cut: false };
+  let bestDistance = Infinity;
+  for (const line of lines || []) {
+    // Kept in reading order: a button's border can widen the box of one word
+    // past the word before it.
+    const words = (line.words || []).filter(({ text, bbox }) => bbox && /[\p{L}\p{N}]/u.test(text)
+      // A button's side read as "1" or "l" is far thinner than a letter.
+      && (text.length > 1 || (bbox.x1 - bbox.x0) > (bbox.y1 - bbox.y0) * 0.15)
+      && (!within || ((bbox.x0 + bbox.x1) / 2 >= within.x0 && (bbox.x0 + bbox.x1) / 2 <= within.x1)));
+    const runs = [];
+    let doubt = null; // an unreadable word, which makes the text beside it less sure
+    for (const word of words) {
+      const { x0, y0, x1, y1 } = word.bbox;
+      const joins = (other) => other && x0 - other.x1 <= Math.max(other.y1 - other.y0, y1 - y0) * 0.9;
+      const run = runs[runs.length - 1];
+      if (word.confidence < MIN_WORD_CONFIDENCE) {
+        if (joins(run)) run.confidence = Math.min(run.confidence, word.confidence);
+        doubt = { ...word.bbox, confidence: word.confidence };
+        continue;
+      }
+      const confidence = joins(doubt) ? Math.min(doubt.confidence, word.confidence) : word.confidence;
+      doubt = null;
+      if (joins(run)) {
+        run.text += ` ${word.text}`;
+        Object.assign(run, { confidence: Math.min(run.confidence, confidence), x0: Math.min(run.x0, x0), y0: Math.min(run.y0, y0), x1: Math.max(run.x1, x1), y1: Math.max(run.y1, y1) });
+      } else {
+        runs.push({ text: word.text, confidence, x0, y0, x1, y1 });
+      }
+    }
+    for (const run of runs) {
+      // One letter or digit is nearly always an icon read as text.
+      const { length } = run.text.replace(/[^\p{L}\p{N}]/gu, '');
+      if (!/\p{L}/u.test(run.text) || length < 2 || (length < 4 && run.confidence < MIN_SHORT_TEXT_CONFIDENCE)) continue;
+      const dx = Math.max(run.x0 - point.x, 0, point.x - run.x1) / scale;
+      const dy = Math.max(run.y0 - point.y, 0, point.y - run.y1) / scale;
+      if (dx > CLICK_TEXT_REACH.x || dy > CLICK_TEXT_REACH.y) continue;
+      // Text on the click's own row beats a closer row above or below it.
+      const distance = dx + dy * 4;
+      if (distance < bestDistance) {
+        best = { text: run.text, confidence: run.confidence, cut: run.x0 < CUT_MARGIN * scale || run.x1 > width - CUT_MARGIN * scale };
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
 function pickBestOcrPhrase(ocrText) {
-  const text = normalizeWhitespace(ocrText);
+  const text = String(ocrText || '').trim();
   if (!text) return '';
   let best = '';
   let bestScore = -Infinity;
@@ -431,7 +453,7 @@ function isDirectiveTitle(text) {
   const clean = displayText(text);
   if (!clean) return false;
   const lower = clean.toLowerCase();
-  return ACTION_PREFIXES.some((prefix) => lower.startsWith(prefix));
+  return ACTION_PREFIXES.some((prefix) => lower === prefix || lower.startsWith(`${prefix} `));
 }
 
 // Mouse buttons arrive as 'left'/'right'/'middle'/'x1' from the Windows hook and
@@ -465,6 +487,7 @@ function clickKindOf(clickMeta) {
   return button === 'left' && clickMeta.double ? 'double' : 'left';
 }
 
+const CLICK_IN = { right: 'rightClickIn', middle: 'middleClickIn', double: 'doubleClickIn' };
 const CLICK_VERBS = { right: 'Right-click', middle: 'Middle-click', double: 'Double-click' };
 
 // "Click"/"Select" for a plain left click, "Right-click"/... otherwise.
@@ -490,9 +513,19 @@ function verbForElementRole(role) {
   return null;
 }
 
+// A link or row can be named with a whole paragraph.
+const MAX_TARGET_CHARS = 70;
+
+function shortenTarget(text) {
+  if (text.length <= MAX_TARGET_CHARS) return text;
+  const cut = text.slice(0, MAX_TARGET_CHARS);
+  const space = cut.lastIndexOf(' ');
+  return `${cut.slice(0, space > MAX_TARGET_CHARS / 2 ? space : MAX_TARGET_CHARS).replace(/[\s\p{P}]+$/u, '')}…`;
+}
+
 function formatCaptureTitle(text, { source = 'ocr', metadata = {}, clickKind = '', t = ENGLISH } = {}) {
   const action = (verb, target) => t(CAPTURE_TITLE_TEXT[verb], { target });
-  const clean = displayText(text);
+  const clean = shortenTarget(displayText(text));
   if (!clean) return '';
 
   if (isDirectiveTitle(clean)) {
@@ -510,13 +543,13 @@ function formatCaptureTitle(text, { source = 'ocr', metadata = {}, clickKind = '
   }
 
   if (source === 'ocr' || source === 'element') {
-    return isShortUiLabel(clean) ? action(clickVerb(clickKind), sentenceCase(clean)) : sentenceCase(clean);
+    return clickKind || isShortUiLabel(clean) ? action(clickVerb(clickKind), sentenceCase(clean)) : sentenceCase(clean);
   }
 
   return sentenceCase(clean);
 }
 
-function pickBestTitleFragment(text, { source = 'window', metadata = {}, t = ENGLISH } = {}) {
+function pickBestFragment(text, source) {
   const fragments = splitTitleFragments(text).filter((line) => isUsefulTitleCandidate(line, { source }));
   if (!fragments.length) return '';
   let best = '';
@@ -528,7 +561,17 @@ function pickBestTitleFragment(text, { source = 'window', metadata = {}, t = ENG
       bestScore = score;
     }
   }
+  return best;
+}
+
+function pickBestTitleFragment(text, { source = 'window', metadata = {}, t = ENGLISH } = {}) {
+  const best = pickBestFragment(text, source);
   return best ? formatCaptureTitle(best, { source, metadata, t }) : '';
+}
+
+/** A field someone types in: what it shows may be what they typed. */
+function isInputField(metadata = {}) {
+  return /^(edit|text field|input|field|combo box|textbox|text box)$/i.test(normalizeWhitespace(metadata.elementRole || ''));
 }
 
 function isPasswordField(metadata = {}) {
@@ -539,21 +582,17 @@ function isPasswordField(metadata = {}) {
 }
 
 /**
- * The title a new capture gets, from what was clicked or typed. `t` is the
+ * The title a new capture gets, from what was clicked. `t` is the
  * interface translator: the words StepForge adds ("Click", "in {app}") are
  * translated, and names read from the screen are kept as they are.
  */
-function buildCaptureTitle({ mode = 'fullscreen', metadata = {}, ocrText = '', recentTyped = '', recentShortcut = '', clickKind = '', t = ENGLISH } = {}) {
+function buildCaptureTitle({ mode = 'fullscreen', metadata = {}, ocrText = '', clickKind = '', t = ENGLISH } = {}) {
   const app = cleanAppName(metadata.appName);
   const qualify = title => app ? qualifyTitleWithApp(title, metadata.appName, t) : title;
   const action = (verb, target) => t(CAPTURE_TITLE_TEXT[verb], { target });
 
-  // 1. Keyboard shortcut → most reliable signal for "what action did the user take".
-  if (recentShortcut && SHORTCUT_TITLES[recentShortcut]) {
-    return qualify(t(SHORTCUT_TITLES[recentShortcut]));
-  }
-
-  const label = displayText(metadata.elementLabel || '');
+  // "Explorer (Ctrl+Shift+E)": the shortcut is not part of the name.
+  const label = displayText(String(metadata.elementLabel || '').replace(/\s*\(?\b(?:(?:Ctrl|Alt|Shift|Cmd|Win)\+)+[^\s()+]+\)?\s*$/i, ''));
   const role = normalizeWhitespace(metadata.elementRole || '').toLowerCase();
 
   // Name the field, never its existing value. A clicked field can contain text
@@ -564,8 +603,7 @@ function buildCaptureTitle({ mode = 'fullscreen', metadata = {}, ocrText = '', r
   if (isPasswordField(metadata)) {
     return qualify(clicked ? action(clicked, t(CAPTURE_TITLE_TEXT.passwordField)) : t(CAPTURE_TITLE_TEXT.enterPassword));
   }
-  const isInput = /^(edit|text field|input|field|combo box|textbox|text box)$/.test(role);
-  if (isInput) {
+  if (isInputField(metadata)) {
     if (clicked) return qualify(action(clicked, label || t(CAPTURE_TITLE_TEXT.textField)));
     return qualify(label ? action('Enter', label) : t(CAPTURE_TITLE_TEXT.enterText));
   }
@@ -578,11 +616,6 @@ function buildCaptureTitle({ mode = 'fullscreen', metadata = {}, ocrText = '', r
     return qualify(t(CAPTURE_TITLE_TEXT.closeTab, { tab: displayText(metadata.parentTabTitle) }));
   }
   if (isClose && metadata.inTitleBar) return app ? t(CAPTURE_TITLE_TEXT.closeApp, { app }) : t(CAPTURE_TITLE_TEXT.closeWindow);
-
-  const typed = normalizeWhitespace(recentTyped || '');
-  if (typed && /^(search box|searchbox|search field|search bar|search input)$/.test(role)) {
-    return qualify(t(CAPTURE_TITLE_TEXT.searchTyped, { text: typed }));
-  }
 
   // Accessible control names describe the actual target, unlike a wide OCR
   // crop that can include neighboring buttons. Preserve names containing pipes.
@@ -599,15 +632,13 @@ function buildCaptureTitle({ mode = 'fullscreen', metadata = {}, ocrText = '', r
   if (strippedWindowTitle) {
     const searchQuery = extractSearchQuery(strippedWindowTitle);
     if (searchQuery) {
-      // Only claim this step IS the search action when the user was actually typing
-      // (recentTyped). Without typing context, the search page title is from the
-      // PREVIOUS step — the current step is a click ON the search results page.
-      if (recentTyped) return qualify(action('Search for', sentenceCase(searchQuery)));
-      // User is clicking something on the search results page — don't claim they searched.
+      // The search was the previous step: this is a click on its results page.
       return qualify(t(CAPTURE_TITLE_TEXT.searchResult, { query: sentenceCase(searchQuery) }));
     }
-    const windowPhrase = pickBestTitleFragment(strippedWindowTitle, { source: 'window', metadata, t });
-    if (windowPhrase) return windowPhrase;
+    const page = pickBestFragment(strippedWindowTitle, 'window');
+    // A click on an empty spot or an icon without a name: say where it was.
+    if (page && clickKind) return qualify(t(CAPTURE_TITLE_TEXT[CLICK_IN[clickKind] || 'clickIn'], { window: shortenTarget(page) }));
+    if (page) return formatCaptureTitle(page, { source: 'window', metadata, t });
   }
 
   // 7. App name alone as last resort.
@@ -948,9 +979,6 @@ function buildAiPrompt({
       captureContext.windowTitle ? `Active window: ${captureContext.windowTitle}` : null,
       captureContext.appName ? `App: ${captureContext.appName}` : null,
       captureContext.elementLabel ? `UI element: ${captureContext.elementLabel}${captureContext.elementRole ? ` (${captureContext.elementRole})` : ''}` : null,
-      captureContext.elementValue ? `Element content (what was typed): ${captureContext.elementValue}` : null,
-      captureContext.recentTyped ? `Keyboard input before this step: ${captureContext.recentTyped}` : null,
-      captureContext.recentShortcut ? `Keyboard shortcut used: ${captureContext.recentShortcut}` : null,
       ocrText ? `OCR text near click:\n${ocrText}` : null,
       (!hasDraftTitle || !title) && captureContext.titleCandidate
         ? `Suggested title: ${captureContext.titleCandidate}` : null,
@@ -1183,6 +1211,7 @@ module.exports = {
   isAutomaticCaptureTitle,
   inEveryLanguage,
   isPasswordField,
+  isInputField,
   plainTextToHtml,
   normalizeOllamaHost,
   validateOllamaHost,
@@ -1206,4 +1235,5 @@ module.exports = {
   normalizeWhitespace,
   scoreCandidate,
   pickBestOcrPhrase,
+  textAtPoint,
 };

@@ -13,7 +13,7 @@ const { GuideStore } = require('../core/store');
 const { libraryLocationFor } = require('./data-dir');
 const { Settings } = require('../core/settings');
 const { addWelcomeGuide, isNewLibrary } = require('../core/welcome-guide');
-const { saveGuideFromEditor, saveStepFromEditor } = require('../core/editor-save');
+const { saveGuideFromEditor, saveStepFromEditor, stepsNotIn } = require('../core/editor-save');
 const flowchartModel = require('../core/flowchart');
 const { descriptionToMarkdown, descriptionFromMarkdown } = require('../core/description-markdown');
 const { GoogleDrive } = require('./google-drive');
@@ -48,9 +48,8 @@ const { setImageCodec, rasterToPng, sniffImageFormat, readImageSize, optimizeScr
 const { previewFrameAllowed } = require('../core/export-preview');
 const { markdownTarget } = require('../exporters/markdown');
 const { optimizeGuideImages, convertStepsToWebp } = require('../core/image-optimize');
-const { decodePng, encodePng } = require('../core/png');
-const { renderAnnotations, applyFocusedView } = require('../core/raster');
 const { atomicWriteFileSync } = require('../core/util');
+const { renderCard } = require('../core/render-pool');
 const { createImageCodec } = require('../core/image-codec');
 const { AI_TARGETS } = require('../core/text-intel');
 const { agentChangesSince, agentChangesStamp } = require('../core/agent-changes');
@@ -65,12 +64,13 @@ const { readLock } = require('../core/locks');
 const { resolveCodeStyle } = require('../core/code-highlight');
 const CaptureService = require('./platform/capture-service').captureServiceClass();
 const { TextIntelService } = require('./text-intel');
-const { keepProcessesResponsive } = require('./win-power');
+const { keepProcessesResponsive, restorePriorities } = require('./win-power');
 const { zoomShortcutFromInputEvent } = require('./shortcut-utils');
 const security = require('./security');
 const { linuxPasswordStore } = require('./platform/linux/password-store');
 const { syncedFolders, syncServiceFor } = require('./synced-folders');
 const windowsStore = require('./windows-store');
+const supportPrompt = require('../core/support-prompt');
 const i18n = require('../core/i18n');
 const LOCALES = require('../core/locales');
 const { t, tn, setUiLanguage } = require('../core/ui-text');
@@ -975,6 +975,21 @@ function setupIpc() {
 
   const IMAGE_BUDGET = 256 * 1024 * 1024; // channels that carry base64 PNGs
   const STEP_BUDGET = 2 * (flowchartModel.MAX_CHART_IMAGE_CHARS + 2 * 1024 * 1024); // step:save
+  // Exports and publishes from the app (AI agents don't come through here)
+  // count toward asking for a review or star (core/support-prompt.js).
+  const SHARE_CHANNELS = new Set(['export:run', 'archive:export', 'github:publish', 'confluence:publish', 'wikijs:publish', 'publish:run']);
+  const noteShare = (result) => {
+    // A portable build forgets the answer when it closes, so it would ask every time.
+    if (portable || !supportPrompt.shared(result)) return;
+    try {
+      const next = supportPrompt.afterShare(settings.get('support'));
+      if (!next) return;
+      settings.set('support.shares', next.shares);
+      if (next.ask) sendToRenderer('support:ask', { last: next.ask === 'last' });
+    } catch (error) {
+      console.warn('[stepforge] could not count the export:', error?.message || error);
+    }
+  };
   const h = (channel, fn, opts = {}) => {
     const { maxChars = 2 * 1024 * 1024, validate = null } = opts;
     ipcMain.handle(channel, async (event, args = {}) => {
@@ -988,7 +1003,11 @@ function setupIpc() {
       if (validate && !validate(a)) {
         throw new Error(`${channel}: rejected — arguments failed validation`);
       }
-      return fn(a);
+      if (!SHARE_CHANNELS.has(channel)) return fn(a);
+      const result = await fn(a);
+      // afterExport: the Export dialog's "publish too", already counted by its export.
+      if (!a.afterExport) noteShare(result);
+      return result;
     });
   };
 
@@ -1051,12 +1070,13 @@ function setupIpc() {
       const bytes = fs.readFileSync(thumbnail.file);
       // Draw the annotations, as the editor shows them, and zoom to the focused view (as
       // exports do) at full resolution before the renderer crops and scales. Blurs are
-      // filled before the zoom, so no private pixel leaves.
-      const annotated = thumbnail.annotations.length || thumbnail.focusedView
-        ? encodePng(applyFocusedView(renderAnnotations(decodePng(await rasterToPng(bytes)), thumbnail.annotations), thumbnail.focusedView))
-        : bytes;
-      // A codec request may have yielded while the screenshot or its annotations changed.
-      return currentThumbnail(guideId)?.version === version ? { bytes: annotated } : null;
+      // filled before the zoom, so no private pixel leaves. A worker thread draws it, and
+      // the pixels go back raw: encoding a PNG only to decode it again is the slow part.
+      const card = thumbnail.annotations.length || thumbnail.focusedView
+        ? { pixels: await renderCard({ source: bytes, annotations: thumbnail.annotations, focusedView: thumbnail.focusedView }) }
+        : { bytes };
+      // Drawing yields, so the screenshot or its annotations may have changed meanwhile.
+      return currentThumbnail(guideId)?.version === version ? card : null;
     } catch {
       return null;
     }
@@ -1150,11 +1170,13 @@ function setupIpc() {
     { validate: (a) => c.id(a.guideId) && c.optionalId(a.folderId) });
 
   // guide + steps
-  h('guide:get', ({ guideId }) => {
-    const opened = { guide: store.getGuide(guideId), steps: orderedSteps(guideId) };
+  // With `knownStepIds`, only the steps the editor doesn't have yet (a recording adding them).
+  h('guide:get', ({ guideId, knownStepIds }) => {
+    const guide = store.getGuide(guideId);
+    const steps = knownStepIds ? stepsNotIn(store, guide, knownStepIds) : orderedSteps(guideId);
     warmExportImages(guideId);
-    return opened;
-  }, { validate: (a) => c.id(a.guideId) });
+    return { guide, steps };
+  }, { validate: (a) => c.id(a.guideId) && (a.knownStepIds === undefined || (Array.isArray(a.knownStepIds) && a.knownStepIds.every((id) => c.id(id)))) });
   // What to fix before exporting or publishing (core/quality.js).
   h('guide:quality', ({ guideId }) => runExportInWorker({ language: uiLanguage(), dataDir: store.root, guideId, task: 'quality',
     globals: settings.getGlobalPlaceholders(), reviewDays: exportReviewDays(),
@@ -2312,27 +2334,35 @@ function setupIpc() {
     // every time, and a technician brings the version they want. A Microsoft
     // Store install's notice opens its Store page.
     checkUpdatesOnStart: !devBuild && !portable && settings.get('updates.checkOnStart') !== false,
+    // Only a Microsoft Store install has somewhere to leave a review.
+    storeReview: windowsStore.isStoreInstall() && Boolean(windowsStore.storeReviewUrl(PACKAGE_JSON.microsoftStore?.productId)),
   }));
+  h('app:reviewStore', async () => {
+    const url = windowsStore.isStoreInstall() && windowsStore.storeReviewUrl(PACKAGE_JSON.microsoftStore?.productId);
+    if (!url) return { ok: false, reason: 'not a Microsoft Store install' };
+    await shell.openExternal(url);
+    return { ok: true };
+  }, { validate: (a) => Object.keys(a).length === 0 });
   // Settings → About "Check for updates", and the check at startup
   // (checkUpdatesOnStart above): one request to GitHub's latest-release endpoint,
-  // nothing else. The result is kept so Update now installs the version this
-  // check found.
-  let lastUpdateCheck = null;
+  // nothing else.
   h('app:checkForUpdates', async () => {
     const store = windowsStore.isStoreInstall();
-    lastUpdateCheck = await require('./update-check').checkForUpdates({
+    const { platform } = process;
+    let manager = null;
+    if (platform === 'linux') manager = require('./linux-update').linuxPackageManager();
+    // A Chocolatey install on the PC isn't the portable build: its
+    // command would upgrade that one.
+    else if (!portable && require('./windows-update').updatedByChocolatey({ platform, packaged: app.isPackaged, store })) manager = 'chocolatey';
+    // brew keeps each installed cask in its Caskroom (Apple silicon, then Intel).
+    else if (platform === 'darwin' && ['/opt/homebrew', '/usr/local'].some((prefix) => fs.existsSync(path.join(prefix, 'Caskroom', 'stepforge')))) manager = 'homebrew';
+    return require('./update-check').checkForUpdates({
       currentVersion: PACKAGE_JSON.buildVersion || app.getVersion(),
-      platform: process.platform,
-      hasCommand: (name) => ['/usr/bin', '/bin', '/usr/local/bin'].some((dir) => fs.existsSync(path.join(dir, name))),
-      // A Chocolatey install on the PC isn't the portable build: Update now
-      // would upgrade that one.
-      chocolatey: !portable && require('./windows-update').updateNowAvailable({ platform: process.platform, packaged: app.isPackaged, store }),
+      platform,
+      manager,
       store,
-      // brew keeps each installed cask in its Caskroom (Apple silicon, then Intel).
-      homebrew: process.platform === 'darwin' && ['/opt/homebrew', '/usr/local'].some((prefix) => fs.existsSync(path.join(prefix, 'Caskroom', 'stepforge'))),
       productId: PACKAGE_JSON.microsoftStore?.productId,
     });
-    return lastUpdateCheck;
   });
   // Settings → General → Language. Saves the choice and, when the shown
   // language changes, reloads the window in it. The renderer saves open
@@ -2349,22 +2379,6 @@ function setupIpc() {
     if (!windowsStore.isStoreInstall()) return { ok: false, reason: 'not a Microsoft Store install' };
     await shell.openExternal(windowsStore.storeUpdateUrl(PACKAGE_JSON.microsoftStore?.productId));
     return { ok: true };
-  }, { validate: (a) => Object.keys(a).length === 0 });
-  // Settings → About "Update now" (Windows, registered with Chocolatey). Takes
-  // no arguments: app/windows-update.js re-checks everything and builds the
-  // elevated command from this process's own PID and paths. Once the elevated
-  // window has started, StepForge quits normally so before-quit can drain
-  // pending writes; the window waits for that, then runs the upgrade.
-  h('app:updateNow', async () => {
-    if (portable) return { ok: false, reason: 'the portable version does not update itself' };
-    const result = await require('./windows-update').updateNow({
-      platform: process.platform,
-      packaged: app.isPackaged,
-      store: windowsStore.isStoreInstall(),
-      lastCheck: lastUpdateCheck,
-    });
-    if (result.ok) setTimeout(() => app.quit(), 250);
-    return result;
   }, { validate: (a) => Object.keys(a).length === 0 });
   // Platform capture-capability profile (session type, portal/PipeWire,
   // xinput, click source, actionable messages) for the diagnostics UI, plus
@@ -2625,8 +2639,9 @@ if (!gotLock) {
               blocker = powerSaveBlocker.start('prevent-app-suspension');
             }
             keepResponsive();
-          } else if (powerSaveBlocker.isStarted(blocker)) {
-            powerSaveBlocker.stop(blocker);
+          } else {
+            if (powerSaveBlocker.isStarted(blocker)) powerSaveBlocker.stop(blocker);
+            restorePriorities();
           }
         },
       };

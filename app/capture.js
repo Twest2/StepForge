@@ -18,9 +18,10 @@ const {
   DEFAULT_MAX_AGE_MS,
   DEFAULT_START_SLACK_MS,
 } = require('./click-frames');
-const { HookShots, clearStaleShotDirs } = require('./hook-shots');
+const { HookShots, clearStaleShotDirs, clickArea } = require('./hook-shots');
 const { physicalToDip, physicalRectToDip, displayForDipPoint, cropGeometry } = require('./coords');
-const { WINDOW_BOUNDS_CS, parseWindowBounds, readActiveWindow } = require('./platform/windows/window-bounds');
+const { parseWindowBounds, readActiveWindow } = require('./platform/windows/window-bounds');
+const { windowsHelperPath } = require('./platform/windows/helpers');
 const { defaultCaptureTitle, mouseButtonKey } = require('../core/text-intel');
 const { t, tn, uiLanguage } = require('../core/ui-text');
 
@@ -293,9 +294,6 @@ class CaptureService {
     this.linuxEvent = null; // event block currently being parsed
     this.pendingRawClick = null; // raw press waiting for its coordinate twin
     this.pendingClickOsPoint = null;
-    this._keyBuffer = '';     // printable chars typed since last capture
-    this._lastShortcut = '';  // last Ctrl+X / Alt+X combination
-    this._keyLastAt = 0;      // timestamp of last key event
     this._pendingWindowContext = null; // buffered CTX+ELEM from click watcher, consumed on CLICK
     this._pendingClickWindow = undefined; // WIN line from the Windows hook, consumed by its CLICK
     this.pendingClickWindow = undefined; // that window's DIP bounds (null: none), for enqueueClickCapture
@@ -322,7 +320,7 @@ class CaptureService {
    * held iff a session exists and is not paused. Idempotent.
    */
   syncPower() {
-    this.armHookShots();
+    this.syncWindowsHook();
     const recording = Boolean(this.session && !this.session.paused);
     if (recording === this._recordingPower) return;
     this._recordingPower = recording;
@@ -333,16 +331,13 @@ class CaptureService {
     }
   }
 
-  /** The Windows hook takes screenshots only while the `armed` file exists: while recording runs, not paused. */
-  armHookShots() {
-    if (!this.hookShotDir) return;
-    const flag = path.join(this.hookShotDir, 'armed');
-    try {
-      if (this.session && !this.session.paused) fs.writeFileSync(flag, '');
-      else fs.rmSync(flag, { force: true });
-    } catch {
-      // Without it clicks keep using the stream frame.
-    }
+  /**
+   * The Windows helper only has its hooks installed while recording runs. While
+   * paused it sees no clicks or keys and takes no screenshots.
+   */
+  syncWindowsHook() {
+    if (this.clickSource !== 'windows-hook' || !this.clickWatcher) return;
+    this.clickWatcher.stdin.write(this.session && !this.session.paused ? 'record\n' : 'pause\n');
   }
 
   /**
@@ -439,7 +434,7 @@ class CaptureService {
       //    cursor position on Wayland — used for per-click capture there (no
       //    marker). Requires the user to be in the `input` group.
       //  - macOS: the event-tap helper (position + timing), like Windows.
-      this._clickAvail = process.platform === 'win32'
+      this._clickAvail = (process.platform === 'win32' && Boolean(windowsHelperPath('stepforge-hook')))
         || (process.platform === 'darwin' && Boolean(macHookPath()))
         || (process.platform === 'linux' && !this.onWayland() && hasBinary('xinput'))
         || (process.platform === 'linux' && readableEvdevMouseNodes().length > 0);
@@ -1205,19 +1200,25 @@ class CaptureService {
 
   /** A hook screenshot (one monitor, raw BGRA in physical pixels) as a frame, or null if it is not the clicked display. */
   async hookShotFrame(shot, clickPos, clickAt) {
-    let bitmap;
+    let file;
     try {
-      bitmap = await fs.promises.readFile(shot.file);
+      file = await fs.promises.readFile(shot.file);
     } finally {
       await fs.promises.unlink(shot.file).catch(() => {});
     }
     const display = this.screen.getDisplayNearestPoint(clickPos);
     const scale = display.scaleFactor || 1;
-    if (bitmap.length !== shot.width * shot.height * 4
+    const { under } = shot;
+    const bytes = shot.width * shot.height * 4;
+    const bitmap = file.subarray(0, bytes);
+    if (file.length !== bytes + (under ? under.width * under.height * 4 : 0)
       || Math.abs(display.bounds.width * scale - shot.width) > 2
       || Math.abs(display.bounds.height * scale - shot.height) > 2) return null;
     for (let i = 3; i < bitmap.length; i += 4) bitmap[i] = 255; // GDI leaves alpha at 0
     const size = { width: shot.width, height: shot.height };
+    // What the step's title is read from, without the pointer over the words.
+    const area = under && clickArea(bitmap, size, { ...under, pixels: file.subarray(bytes) },
+      { x: (clickPos.x - display.bounds.x) * scale, y: (clickPos.y - display.bounds.y) * scale }, scale);
     return {
       mode: 'fullscreen',
       image: this.imageFromBitmap(bitmap, size),
@@ -1227,6 +1228,7 @@ class CaptureService {
       startedAt: clickAt,
       capturedAt: clickAt,
       source: 'hook',
+      ...(area ? { clickArea: { ...area, image: this.imageFromBitmap(area.bitmap, area.size) } } : {}),
     };
   }
 
@@ -1478,540 +1480,12 @@ class CaptureService {
         // above, which does carry root coordinates for the marker.)
         this.startEvdevWatcher();
       } else if (process.platform === 'win32') {
-        // Use a low-level Windows mouse hook instead of polling
-        // GetAsyncKeyState. The low bit from GetAsyncKeyState can be consumed
-        // by other processes and a polling loop can miss short clicks under
-        // load; WH_MOUSE_LL gives us one event for each button-down, with the
-        // hook-time cursor position and timestamp.
-        //
-        // Raw typed-text capture is a keylogging surface, so the hook only
-        // emits printable CHAR events when the user explicitly opted in; by
-        // default the characters never even cross the process boundary.
-        const captureTypedText = this.settings.get('capture.captureTypedText') ? 'true' : 'false';
-        const ps = `
-$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase
-$refs = @('System.dll', 'System.Core.dll', [System.Windows.Automation.AutomationElement].Assembly.Location, [System.Windows.Automation.ControlType].Assembly.Location, [System.Windows.Point].Assembly.Location)
-Add-Type -ReferencedAssemblies $refs -TypeDefinition @'
-using System;
-using System.Collections.Concurrent;
-using System.Runtime.InteropServices;
-using System.Threading;
-using System.Windows.Automation;
-
-public static class SFHook {
-  private const int WH_MOUSE_LL = 14;
-  private const int WH_KEYBOARD_LL = 13;
-  private const int WM_LBUTTONDOWN = 0x0201;
-  private const int WM_RBUTTONDOWN = 0x0204;
-  private const int WM_MBUTTONDOWN = 0x0207;
-  private const int WM_XBUTTONDOWN = 0x020B;
-  private const int WM_KEYDOWN = 0x0100;
-  private const int WM_SYSKEYDOWN = 0x0104;
-  private const long UnixEpochMilliseconds = 62135596800000L;
-  // Opting this process out of Windows Power Throttling (EcoQoS). In a
-  // power-saving plan the OS CPU-starves background processes; a starved
-  // low-level mouse hook whose callback exceeds LowLevelHooksTimeout is
-  // silently skipped by Windows (events stop arriving) while the process
-  // stays alive, so clicks are missed with no error — the "only the first
-  // couple of clicks were captured" symptom.
-  private const int ProcessPowerThrottling = 4;
-  private const uint PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1;
-  private const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
-  private const uint HIGH_PRIORITY_CLASS = 0x00000080;
-
-  private static readonly uint AppProcessId = ${process.pid};
-  private static readonly bool CaptureTypedText = ${captureTypedText};
-  private static IntPtr hook = IntPtr.Zero;
-  private static IntPtr keyHook = IntPtr.Zero;
-  private static LowLevelMouseProc proc = MouseHookCallback;
-  private static LowLevelKeyboardProc keyProc = KeyboardHookCallback;
-  private static readonly ConcurrentQueue<string> queue = new ConcurrentQueue<string>();
-  private static readonly AutoResetEvent signal = new AutoResetEvent(false);
-  private static readonly string ShotDir = Environment.GetEnvironmentVariable("STEPFORGE_SHOT_DIR");
-  private static readonly ConcurrentQueue<long[]> shotQueue = new ConcurrentQueue<long[]>();
-  private static readonly AutoResetEvent shotSignal = new AutoResetEvent(false);
-  private static int shotCount;
-
-  [StructLayout(LayoutKind.Sequential)]
-  private struct RECT { public int left, top, right, bottom; }
-  [StructLayout(LayoutKind.Sequential)]
-  private struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
-  [StructLayout(LayoutKind.Sequential)]
-  private struct BITMAPINFOHEADER {
-    public int biSize, biWidth, biHeight; public short biPlanes, biBitCount;
-    public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant;
-  }
-  [StructLayout(LayoutKind.Sequential)]
-  private struct CURSORINFO { public int cbSize, flags; public IntPtr hCursor; public POINT pt; }
-  [StructLayout(LayoutKind.Sequential)]
-  private struct ICONINFO { public bool fIcon; public int xHotspot, yHotspot; public IntPtr hbmMask, hbmColor; }
-
-  [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
-  [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
-  [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
-  [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
-  [DllImport("user32.dll")] private static extern bool GetCursorInfo(ref CURSORINFO info);
-  [DllImport("user32.dll")] private static extern bool GetIconInfo(IntPtr icon, out ICONINFO info);
-  [DllImport("user32.dll")] private static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr icon, int w, int h, uint step, IntPtr brush, uint flags);
-  [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
-  [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
-  [DllImport("gdi32.dll")] private static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFOHEADER info, uint usage, out IntPtr bits, IntPtr section, uint offset);
-  [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
-  [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
-  [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
-
-  [StructLayout(LayoutKind.Sequential)]
-  private struct POINT {
-    public int x;
-    public int y;
-  }
-
-  [StructLayout(LayoutKind.Sequential)]
-  private struct MSLLHOOKSTRUCT {
-    public POINT pt;
-    public uint mouseData;
-    public uint flags;
-    public uint time;
-    public UIntPtr dwExtraInfo;
-  }
-
-  [StructLayout(LayoutKind.Sequential)]
-  private struct MSG {
-    public IntPtr hwnd;
-    public uint message;
-    public UIntPtr wParam;
-    public IntPtr lParam;
-    public uint time;
-    public POINT pt;
-  }
-
-  [StructLayout(LayoutKind.Sequential)]
-  private struct PROCESS_POWER_THROTTLING_STATE {
-    public uint Version;
-    public uint ControlMask;
-    public uint StateMask;
-  }
-
-  [StructLayout(LayoutKind.Sequential)]
-  private struct KBDLLHOOKSTRUCT {
-    public uint vkCode;
-    public uint scanCode;
-    public uint flags;
-    public uint time;
-    public UIntPtr dwExtraInfo;
-  }
-
-  private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
-  private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
-
-  [DllImport("user32.dll", SetLastError = true)]
-  private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
-
-  [DllImport("user32.dll", SetLastError = true)]
-  private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
-
-  [DllImport("user32.dll")]
-  private static extern short GetKeyState(int nVirtKey);
-
-  [DllImport("user32.dll")]
-  private static extern bool GetKeyboardState([Out] byte[] lpKeyState);
-
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-  private static extern int ToUnicode(uint wVirtKey, uint wScanCode, byte[] lpKeyState,
-      System.Text.StringBuilder pwszBuff, int cchBuff, uint wFlags);
-
-  [DllImport("user32.dll", SetLastError = true)]
-  private static extern bool UnhookWindowsHookEx(IntPtr hhk);
-
-  [DllImport("user32.dll")]
-  private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-
-  [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-  private static extern IntPtr GetModuleHandle(string lpModuleName);
-
-  [DllImport("user32.dll")]
-  private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
-
-  [DllImport("user32.dll")]
-  private static extern bool TranslateMessage(ref MSG lpMsg);
-
-  [DllImport("user32.dll")]
-  private static extern IntPtr DispatchMessage(ref MSG lpMsg);
-
-  [DllImport("user32.dll")]
-  private static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-
-  [DllImport("kernel32.dll", SetLastError = true)]
-  private static extern bool SetProcessInformation(IntPtr hProcess, int ProcessInformationClass, ref PROCESS_POWER_THROTTLING_STATE ProcessInformation, uint ProcessInformationSize);
-
-  [DllImport("kernel32.dll")]
-  private static extern IntPtr GetCurrentProcess();
-
-  [DllImport("kernel32.dll")]
-  private static extern bool SetPriorityClass(IntPtr hProcess, uint dwPriorityClass);
-
-  [DllImport("user32.dll")]
-  private static extern IntPtr GetForegroundWindow();
-
-  [DllImport("user32.dll")]
-  private static extern IntPtr WindowFromPoint(POINT point);
-
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-  private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int count);
-
-  [DllImport("user32.dll")]
-  private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
-
-  [DllImport("kernel32.dll", SetLastError = true)]
-  private static extern IntPtr OpenProcess(uint processAccess, bool bInheritHandle, uint processId);
-
-  [DllImport("kernel32.dll", SetLastError = true)]
-  private static extern bool CloseHandle(IntPtr hObject);
-
-  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-  private static extern bool QueryFullProcessImageName(IntPtr hProcess, uint dwFlags, System.Text.StringBuilder lpExeName, ref uint lpdwSize);
-
-  private static string GetFwTitle(IntPtr hwnd) {
-    try {
-      if (hwnd == IntPtr.Zero) return "";
-      var sb = new System.Text.StringBuilder(512);
-      GetWindowText(hwnd, sb, sb.Capacity);
-      return sb.ToString();
-    } catch { return ""; }
-  }
-
-  private static string GetFwApp(IntPtr hwnd) {
-    try {
-      if (hwnd == IntPtr.Zero) return "";
-      uint pid = 0;
-      GetWindowThreadProcessId(hwnd, out pid);
-      if (pid == 0) return "";
-      IntPtr hProc = OpenProcess(0x1000u, false, pid);
-      if (hProc == IntPtr.Zero) return "";
-      var sb = new System.Text.StringBuilder(260);
-      uint sz = (uint)sb.Capacity;
-      QueryFullProcessImageName(hProc, 0u, sb, ref sz);
-      CloseHandle(hProc);
-      string path = sb.ToString();
-      return string.IsNullOrEmpty(path) ? "" : System.IO.Path.GetFileNameWithoutExtension(path);
-    } catch { return ""; }
-  }
-
-  // Base64-encodes a string for safe line-protocol transmission; "-" for empty.
-  private static string B64(string s) {
-    if (string.IsNullOrEmpty(s)) return "-";
-    try { return Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s)); } catch { return "-"; }
-  }
-
-  private sealed class ElementSnapshot {
-    public int X, Y, Generation;
-    public long At;
-    public IntPtr Window;
-    public string Line;
-  }
-  private static volatile ElementSnapshot hoveredElement;
-  private static int elementGeneration;
-  [DllImport("user32.dll")]
-  private static extern bool GetCursorPos(out POINT point);
-
-  // UIA can block on another application's process. Keep it off the hook
-  // thread and use only a fresh snapshot at the exact click position.
-  private static void ElementLoop() {
-    while (true) {
-      try {
-        POINT point;
-        if (GetCursorPos(out point)) {
-          int generation = elementGeneration;
-          long started = DateTime.UtcNow.Ticks;
-          IntPtr window = GetForegroundWindow();
-          var element = AutomationElement.FromPoint(new System.Windows.Point(point.x, point.y));
-          var current = element.Current;
-          string tab = "";
-          bool titleBar = false;
-          var parent = element;
-          for (int depth = 0; depth < 6; depth++) {
-            parent = TreeWalker.ControlViewWalker.GetParent(parent);
-            if (parent == null) break;
-            var info = parent.Current;
-            if (info.ControlType == ControlType.TabItem) { tab = info.Name; break; }
-            if (info.ControlType == ControlType.TitleBar) { titleBar = true; break; }
-            if (info.ControlType == ControlType.Window) break;
-          }
-          string app = "";
-          try {
-            using (var process = System.Diagnostics.Process.GetProcessById(current.ProcessId)) { app = process.ProcessName; }
-          } catch { }
-          POINT after;
-          if (GetCursorPos(out after) && after.x == point.x && after.y == point.y && window == GetForegroundWindow()) {
-            string role = System.Text.RegularExpressions.Regex.Replace(current.ControlType.ProgrammaticName.Replace("ControlType.", ""), "([a-z])([A-Z])", "$1 $2").ToLowerInvariant();
-            hoveredElement = new ElementSnapshot {
-              X = point.x, Y = point.y, At = started, Window = window, Generation = generation,
-              Line = "ELEM " + B64(current.IsPassword ? "Password" : current.Name) + " " + B64(role) + " " +
-                B64(current.AutomationId) + " " + B64(tab) + " " + (titleBar ? "1" : "0") + " " + (current.IsPassword ? "1" : "0") + " " + B64(app)
-            };
-          } else { hoveredElement = null; }
-        }
-      } catch { hoveredElement = null; }
-      Thread.Sleep(75);
-    }
-  }
-
-  // Force this process to run at full CPU speed regardless of the power plan,
-  // so the mouse-hook callback never trips LowLevelHooksTimeout and clicks
-  // keep being delivered while the laptop is in eco / power-saving mode.
-  private static void KeepProcessResponsive() {
-    try {
-      PROCESS_POWER_THROTTLING_STATE state = new PROCESS_POWER_THROTTLING_STATE();
-      state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
-      // Control EXECUTION_SPEED and set its state bit to 0 => throttling off
-      // (the documented way to opt a process out of EcoQoS).
-      state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
-      state.StateMask = 0;
-      SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, ref state, (uint)Marshal.SizeOf(state));
-    } catch { }
-    try { SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS); } catch { }
-  }
-
-  public static void Run() {
-    KeepProcessResponsive();
-    try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { }
-
-    Thread writer = new Thread(WriterLoop);
-    writer.IsBackground = true;
-    writer.Start();
-    Thread elements = new Thread(ElementLoop);
-    elements.IsBackground = true;
-    elements.SetApartmentState(ApartmentState.MTA);
-    elements.Start();
-    if (ShotDir != null) {
-      Thread shooter = new Thread(ShotLoop);
-      shooter.IsBackground = true;
-      shooter.Priority = ThreadPriority.Highest;
-      shooter.Start();
-    }
-
-    hook = SetWindowsHookEx(WH_MOUSE_LL, proc, GetModuleHandle(null), 0);
-    if (hook == IntPtr.Zero) {
-      throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-    }
-    // Keyboard hook is optional — if it fails we still get click titles.
-    try { keyHook = SetWindowsHookEx(WH_KEYBOARD_LL, keyProc, GetModuleHandle(null), 0); } catch { }
-
-    Console.Out.WriteLine("READY");
-    Console.Out.Flush();
-
-    MSG msg;
-    while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) {
-      TranslateMessage(ref msg);
-      DispatchMessage(ref msg);
-    }
-
-    UnhookWindowsHookEx(hook);
-    if (keyHook != IntPtr.Zero) UnhookWindowsHookEx(keyHook);
-  }
-
-  private static void WriterLoop() {
-    while (true) {
-      signal.WaitOne();
-      string line;
-      while (queue.TryDequeue(out line)) {
-        Console.Out.WriteLine(line);
-      }
-      Console.Out.Flush();
-    }
-  }
-
-  // Off the hook thread: Windows drops a hook whose callback is slow.
-  private static void ShotLoop() {
-    while (true) {
-      shotSignal.WaitOne();
-      long[] r;
-      while (shotQueue.TryDequeue(out r)) {
-        if (!System.IO.File.Exists(System.IO.Path.Combine(ShotDir, "armed"))) continue;
-        string result = "-";
-        try { result = Shot((int)r[0], (int)r[1], r[2]); } catch { }
-        queue.Enqueue("SHOT " + r[2] + " " + result);
-        signal.Set();
-      }
-    }
-  }
-
-  // The clicked monitor as raw top-down BGRA in ShotDir. A GDI copy of the
-  // screen never has the pointer in it, so the one showing now is drawn with
-  // its hotspot exactly on the click. Returns "left top width height file".
-  public static string Shot(int x, int y, long at) {
-    POINT pt; pt.x = x; pt.y = y;
-    var mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
-    if (!GetMonitorInfo(MonitorFromPoint(pt, 2), ref mi)) return "-";
-    RECT m = mi.rcMonitor;
-    int w = m.right - m.left, h = m.bottom - m.top;
-    var bi = new BITMAPINFOHEADER(); bi.biSize = 40; bi.biWidth = w; bi.biHeight = -h; bi.biPlanes = 1; bi.biBitCount = 32;
-    IntPtr screen = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(screen), bits;
-    IntPtr dib = CreateDIBSection(screen, ref bi, 0, out bits, IntPtr.Zero, 0);
-    IntPtr old = SelectObject(mem, dib);
-    try {
-      if (dib == IntPtr.Zero || !BitBlt(mem, 0, 0, w, h, screen, m.left, m.top, 0x40CC0020)) return "-";
-      var ci = new CURSORINFO(); ci.cbSize = Marshal.SizeOf(typeof(CURSORINFO));
-      ICONINFO ii;
-      if (Environment.GetEnvironmentVariable("STEPFORGE_HIDE_CURSOR") == null
-          && GetCursorInfo(ref ci) && (ci.flags & 1) != 0 && GetIconInfo(ci.hCursor, out ii)) {
-        DrawIconEx(mem, x - m.left - ii.xHotspot, y - m.top - ii.yHotspot, ci.hCursor, 0, 0, 0, IntPtr.Zero, 3);
-        DeleteObject(ii.hbmMask);
-        DeleteObject(ii.hbmColor);
-      }
-      string name = at + "-" + Interlocked.Increment(ref shotCount) + ".bgra";
-      int rowBytes = w * 4;
-      var buffer = new byte[rowBytes * 64];
-      using (var file = new System.IO.FileStream(System.IO.Path.Combine(ShotDir, name), System.IO.FileMode.CreateNew)) {
-        for (int row = 0; row < h; row += 64) {
-          int n = Math.Min(64, h - row) * rowBytes;
-          Marshal.Copy(new IntPtr(bits.ToInt64() + (long)row * rowBytes), buffer, 0, n);
-          file.Write(buffer, 0, n);
-        }
-      }
-      return m.left + " " + m.top + " " + w + " " + h + " " + name;
-    } finally {
-      SelectObject(mem, old);
-      DeleteObject(dib);
-      DeleteDC(mem);
-      ReleaseDC(IntPtr.Zero, screen);
-    }
-  }
-
-  private static IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam) {
-    if (nCode >= 0) {
-      int message = wParam.ToInt32();
-      string button = ButtonName(message, lParam);
-      if (button != null) {
-        MSLLHOOKSTRUCT data = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MSLLHOOKSTRUCT));
-        // Reject our windows at hook time, before a drag can move the bar
-        // away from the press or the renderer can finish the session.
-        uint targetPid;
-        GetWindowThreadProcessId(WindowFromPoint(data.pt), out targetPid);
-        if (targetPid == AppProcessId) return CallNextHookEx(hook, nCode, wParam, lParam);
-        long unixMs = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond - UnixEpochMilliseconds;
-        // First, so the shot runs while the work below still holds the click.
-        if (ShotDir != null) {
-          shotQueue.Enqueue(new long[] { data.pt.x, data.pt.y, unixMs });
-          shotSignal.Set();
-        }
-        // The window under the click, not the foreground one: this hook runs
-        // before Windows activates the clicked window, so on the first click
-        // into another app the foreground window is still the previous app.
-        // All synchronous Win32 reads (no messages to other processes).
-        IntPtr clicked = IntPtr.Zero;
-        string area = "-";
-        try { area = SFWindows.ForClick(data.pt.x, data.pt.y, out clicked); } catch { }
-        try {
-          IntPtr titled = clicked != IntPtr.Zero ? clicked : GetForegroundWindow();
-          string t = GetFwTitle(titled), a = GetFwApp(titled);
-          queue.Enqueue("CTX " + B64(t) + " " + B64(a) + " " + unixMs);
-        } catch { }
-        queue.Enqueue("WIN " + area);
-        var target = hoveredElement;
-        if (target != null && target.Generation == elementGeneration && target.X == data.pt.x && target.Y == data.pt.y &&
-            target.Window == GetForegroundWindow() && DateTime.UtcNow.Ticks - target.At < TimeSpan.TicksPerMillisecond * 300) {
-          queue.Enqueue(target.Line);
-        }
-        Interlocked.Increment(ref elementGeneration);
-        hoveredElement = null;
-        queue.Enqueue("CLICK " + data.pt.x + " " + data.pt.y + " " + button + " " + unixMs);
-        signal.Set();
-      }
-    }
-    return CallNextHookEx(hook, nCode, wParam, lParam);
-  }
-
-  private static IntPtr KeyboardHookCallback(int nCode, IntPtr wParam, IntPtr lParam) {
-    if (nCode >= 0 && (wParam.ToInt32() == WM_KEYDOWN || wParam.ToInt32() == WM_SYSKEYDOWN)) {
-      try {
-        KBDLLHOOKSTRUCT kb = (KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(KBDLLHOOKSTRUCT));
-        int vk = (int)kb.vkCode;
-        bool ctrl = (GetKeyState(0x11) & 0x8000) != 0;
-        bool alt  = (GetKeyState(0x12) & 0x8000) != 0;
-        bool shift = (GetKeyState(0x10) & 0x8000) != 0;
-        // Skip standalone modifier keys.
-        bool isMod = vk == 0x10 || vk == 0x11 || vk == 0x12 || vk == 0x5B || vk == 0x5C;
-        if (!isMod) {
-          long unixMs = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond - UnixEpochMilliseconds;
-          if (ctrl || alt) {
-            // Emit shortcut: "KEY Ctrl+T 123456"
-            string name = VkName(vk);
-            if (name != null) {
-              string mods = (ctrl ? "Ctrl" : "") + (ctrl && (alt || shift) ? "+" : "") +
-                            (alt ? "Alt" : "") + ((alt || ctrl) && shift ? "+" : "") +
-                            (shift ? "Shift" : "");
-              queue.Enqueue("KEY " + mods + "+" + name + " " + unixMs);
-              signal.Set();
-            }
-          } else if (vk == 0x08) {
-            queue.Enqueue("KEY Backspace " + unixMs); signal.Set();
-          } else if (vk == 0x1B) {
-            queue.Enqueue("KEY Escape " + unixMs); signal.Set();
-          } else if (vk == 0x0D) {
-            queue.Enqueue("KEY Enter " + unixMs); signal.Set();
-          } else if (CaptureTypedText) {
-            // Map to Unicode character using current keyboard layout + shift
-            // state. Only reached when the user opted into typed-text capture;
-            // otherwise raw characters are never read or emitted.
-            byte[] ks = new byte[256];
-            GetKeyboardState(ks);
-            var sb = new System.Text.StringBuilder(4);
-            int res = ToUnicode(kb.vkCode, kb.scanCode, ks, sb, 4, 0);
-            if (res > 0) {
-              char ch = sb[0];
-              if (ch >= 0x20 && ch < 0x7F) {
-                queue.Enqueue("CHAR " + (int)ch + " " + unixMs);
-                signal.Set();
-              }
-            }
-          }
-        }
-      } catch { }
-    }
-    return CallNextHookEx(keyHook, nCode, wParam, lParam);
-  }
-
-  private static string VkName(int vk) {
-    if (vk >= 0x41 && vk <= 0x5A) return ((char)vk).ToString(); // A-Z
-    if (vk >= 0x30 && vk <= 0x39) return ((char)vk).ToString(); // 0-9
-    if (vk >= 0x70 && vk <= 0x87) return "F" + (vk - 0x6F);    // F1-F24
-    switch (vk) {
-      case 0x09: return "Tab";
-      case 0x0D: return "Enter";
-      case 0x1B: return "Escape";
-      case 0x20: return "Space";
-      case 0x21: return "PageUp";    case 0x22: return "PageDown";
-      case 0x23: return "End";       case 0x24: return "Home";
-      case 0x25: return "Left";      case 0x26: return "Up";
-      case 0x27: return "Right";     case 0x28: return "Down";
-      case 0x2E: return "Delete";
-      case 0x6B: case 0xBB: return "Plus";
-      case 0x6D: case 0xBD: return "Minus";
-      case 0xBE: return "Period";    case 0xBF: return "Slash";
-      default: return null;
-    }
-  }
-
-  private static string ButtonName(int message, IntPtr lParam) {
-    if (message == WM_LBUTTONDOWN) return "left";
-    if (message == WM_RBUTTONDOWN) return "right";
-    if (message == WM_MBUTTONDOWN) return "middle";
-    if (message == WM_XBUTTONDOWN) {
-      MSLLHOOKSTRUCT data = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MSLLHOOKSTRUCT));
-      uint xButton = (data.mouseData >> 16) & 0xffff;
-      return xButton == 1 ? "x1" : "x2";
-    }
-    return null;
-  }
-}
-${WINDOW_BOUNDS_CS}
-'@
-[SFHook]::Run()
-`;
+        // stepforge-hook.exe watches the mouse and prints one line per click
+        // with the hook-time cursor position and timestamp.
+        const helper = windowsHelperPath('stepforge-hook');
+        if (!helper) throw new Error('stepforge-hook.exe is missing');
         // The hook screenshots each click into this folder while recording
-        // runs (see armHookShots); without it clicks use the stream frame.
+        // runs; without it clicks use the stream frame.
         const shotDir = path.join(os.tmpdir(), `stepforge-shots-${process.pid}`);
         clearStaleShotDirs(os.tmpdir());
         try {
@@ -2022,8 +1496,8 @@ ${WINDOW_BOUNDS_CS}
         } catch {
           this.hookShotDir = null;
         }
-        this.clickWatcher = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
-          stdio: ['ignore', 'pipe', 'pipe'],
+        this.clickWatcher = spawn(helper, ['watch', String(process.pid)], {
+          stdio: ['pipe', 'pipe', 'pipe'],
           windowsHide: true,
           env: {
             ...process.env,
@@ -2031,17 +1505,23 @@ ${WINDOW_BOUNDS_CS}
             ...(this.settings.get('capture.hideCursor') ? { STEPFORGE_HIDE_CURSOR: '1' } : {}),
           },
         });
-        this.armHookShots();
+        // Without a listener, a spawn that failed for lack of handles would
+        // crash StepForge: it has no stdin, so the next line throws.
+        this.clickWatcher.on('error', () => {});
+        // It can exit before a command reaches it; 'exit' below reports that.
+        this.clickWatcher.stdin.on('error', () => {});
         this.clickSource = 'windows-hook';
-        this.clickWatcher.stdout.on('data', (chunk) => {
-          this.ingestClickWatcherChunk(chunk.toString(), 'win32');
+        this.syncWindowsHook();
+        const hook = this.clickWatcher;
+        hook.stdout.on('data', (chunk) => {
+          // Lines still in the pipe after a stop belong to no session.
+          if (this.clickWatcher === hook) this.ingestClickWatcherChunk(chunk.toString(), 'win32');
         });
       } else if (process.platform === 'darwin' && macHookPath()) {
         // The event-tap helper prints the Windows hook's lines. Element names
         // need Accessibility: ask once, macOS shows its own prompt.
         try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* clicks still work */ }
-        const args = this.settings.get('capture.captureTypedText') ? ['--typed-text'] : [];
-        this.clickWatcher = spawn(macHookPath(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
+        this.clickWatcher = spawn(macHookPath(), [], { stdio: ['ignore', 'pipe', 'pipe'] });
         this.clickSource = 'macos-tap';
         this.clickWatcher.stdout.on('data', (chunk) => {
           this.ingestClickWatcherChunk(chunk.toString(), 'darwin');
@@ -2063,17 +1543,20 @@ ${WINDOW_BOUNDS_CS}
         child.on('error', (err) => lost(err && err.message));
         child.on('exit', (code) => lost(`exited with code ${code}`));
       }
-    } catch {
+    } catch (err) {
+      // Windows throws here when a policy blocks the helper.
       this.clickWatcher = null;
+      this.handleClickWatcherLoss(err && err.message);
     }
   }
 
   /**
-   * The watcher process died mid-session (crashed X server, PowerShell
+   * The watcher process died mid-session (crashed X server, helper
    * blocked by policy, …). Captures must not silently stop: log why, switch
    * the session to interval captures, and tell the UI.
    */
   handleClickWatcherLoss(reason) {
+    this.clickSource = 'unavailable';
     this.linuxEvent = null;
     this.discardPendingRawClick();
     const detail = [reason, this.clickWatcherErrTail].filter(Boolean).join(' — ');
@@ -2084,6 +1567,17 @@ ${WINDOW_BOUNDS_CS}
         ? 0
         : this.fallbackIntervalSec();
       this.applyInterval();
+    }
+    if (process.platform === 'win32') {
+      // The window is hidden during a recording, even a paused one, so
+      // nobody would see the notice.
+      if (!this.session.paused) this.togglePause(true);
+      this.showWindow();
+      this.notify('capture:diagnostic', {
+        kind: 'click-helper-blocked',
+        guideId: this.session.guideId,
+        reason: t('StepForge can’t detect clicks because stepforge-hook.exe didn’t run. Security software may have blocked it. Until it’s allowed, take each step with the capture shortcut.'),
+      });
     }
     this.notify('capture:state', this.state());
   }
@@ -2262,11 +1756,13 @@ ${WINDOW_BOUNDS_CS}
         // physical pixels, or "-" when there is no window to show.
         // SHOT follows its CLICK: the hook's screenshot of that click (see
         // SFHook.Shot), or "-" when it could not take one.
-        const shotM = /^SHOT\s+(\d+)\s+(?:-?\d+\s+-?\d+\s+(\d+)\s+(\d+)\s+(\d+-\d+\.bgra)|-)$/.exec(trimmed);
+        const shotM = /^SHOT\s+(\d+)\s+(?:-?\d+\s+-?\d+\s+(\d+)\s+(\d+)\s+(\d+-\d+\.bgra)(?:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+))?|-)$/.exec(trimmed);
         if (shotM) {
           if (this.hookShots) {
             this.hookShots.deliver(Number(shotM[1]), shotM[4]
-              ? { file: path.join(this.hookShotDir, shotM[4]), width: Number(shotM[2]), height: Number(shotM[3]) }
+              ? { file: path.join(this.hookShotDir, shotM[4]), width: Number(shotM[2]), height: Number(shotM[3]),
+                // The part under the pointer, whose own pixels follow the picture.
+                under: shotM[5] ? { x: Number(shotM[5]), y: Number(shotM[6]), width: Number(shotM[7]), height: Number(shotM[8]) } : null }
               : null);
           }
           continue;
@@ -2274,16 +1770,6 @@ ${WINDOW_BOUNDS_CS}
         const winM = /^WIN\s+(.+)$/.exec(trimmed);
         if (winM) {
           this._pendingClickWindow = parseWindowBounds(winM[1]);
-          continue;
-        }
-        const keyM = /^KEY\s+(\S+)\s+(\d+)\s*$/.exec(trimmed);
-        if (keyM) {
-          this.onKeyboardEvent('KEY', keyM[1], Number(keyM[2]));
-          continue;
-        }
-        const charM = /^CHAR\s+(\d+)\s+(\d+)\s*$/.exec(trimmed);
-        if (charM) {
-          this.onKeyboardEvent('CHAR', Number(charM[1]), Number(charM[2]));
           continue;
         }
         const elementMatch = /^ELEM\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+([01])\s+([01])\s+(\S+)$/.exec(trimmed);
@@ -2580,8 +2066,6 @@ ${WINDOW_BOUNDS_CS}
     // DIP bounds of the clicked window, for Window mode on Windows.
     if (this.pendingClickWindow !== undefined) clickMeta.windowBounds = this.pendingClickWindow;
     this.pendingClickWindow = undefined;
-    // Snapshot keyboard context accumulated since the last capture.
-    clickMeta.keyContext = this.snapshotKeyContext();
     // Attach the window + element context emitted by the click watcher.
     if (this._pendingWindowContext) {
       clickMeta.windowContext = this._pendingWindowContext;
@@ -2630,51 +2114,6 @@ ${WINDOW_BOUNDS_CS}
     if (this.recordingControls) this.recordingControls.update();
     this.notify('capture:state', this.state());
     if (this.rebuildTrayMenu) this.rebuildTrayMenu();
-  }
-
-  // --- Keyboard context tracking -------------------------------------------
-
-  onKeyboardEvent(type, data, eventAt) {
-    const now = Number.isFinite(eventAt) ? eventAt : Date.now();
-    // Discard stale typing that happened more than 8 seconds ago (user moved on).
-    if (now - this._keyLastAt > 8000) {
-      this._keyBuffer = '';
-    }
-    this._keyLastAt = now;
-
-    if (type === 'CHAR') {
-      // Raw typed-text capture is off by default: it can record passwords or
-      // other secrets. Only buffer printable characters when the user has
-      // explicitly opted in via capture.captureTypedText. Shortcut/navigation
-      // keys below are unaffected.
-      if (!this.settings.get('capture.captureTypedText')) return;
-      const ch = typeof data === 'number' ? String.fromCharCode(data) : String(data);
-      this._keyBuffer = (this._keyBuffer + ch).slice(-200);
-    } else if (type === 'KEY') {
-      const key = String(data);
-      if (key === 'Backspace') {
-        this._keyBuffer = this._keyBuffer.slice(0, -1);
-      } else if (key === 'Escape') {
-        this._keyBuffer = '';
-      } else if (key === 'Enter') {
-        // Keep typed text — Enter often submits what was typed.
-      } else {
-        // It's a modifier+key shortcut (Ctrl+T etc.).
-        this._lastShortcut = key;
-        this._keyBuffer = ''; // a shortcut resets the typed-text buffer
-      }
-    }
-  }
-
-  snapshotKeyContext() {
-    const ctx = {
-      recentTyped: this._keyBuffer.trim(),
-      recentShortcut: this._lastShortcut,
-    };
-    // Reset after snapshot so each step gets its own context.
-    this._keyBuffer = '';
-    this._lastShortcut = '';
-    return ctx;
   }
 
   async captureCurrentFrame(mode, capturePoint = null, startedAt = Date.now()) {

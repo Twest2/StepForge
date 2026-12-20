@@ -109,7 +109,7 @@ every spotlight cut out of it (`spotlightAreas` in
 ```text
 guide.json + step.json + settings
         │ core/renderast.js  (placeholder expansion, numbering, filtering
-        ▼                     hidden/skipped, focused-view geometry)
+        ▼                     hidden steps, focused-view geometry)
    Render AST  ──► exporters/json.js        .json + steps-<title>/ images
                ──► exporters/markdown.js    .md  + steps-<title>/ images
                ──► exporters/wikijs.js      Wiki.js 2 .md + steps-<title>/ images
@@ -182,10 +182,13 @@ and the model installed.
 `stepforge --mcp` runs an MCP server over stdio for agents such as Claude Code
 and Codex, gated by `ai.agents` (re-read on every request).
 
-- Guide tools live in `core/agent-tools.js`. Each tool that deletes, moves or
-  replaces something first calls `createAgentSnapshot` (`core/snapshots.js`).
-  Text rewrites, substep changes through `update_step`, new placeholders and
-  drawn annotations don't snapshot.
+- Guide tools live in `core/agent-tools.js`. Every change to a guide
+  calls `snapshotBefore` first and `changed` after. That takes one
+  `createAgentSnapshot` (`core/snapshots.js`) for a run of changes, and another
+  only when the guide's revision shows something else saved it since.
+- The click marker isn't tagged in `step.json`. `clickForAgent` finds it by
+  its shape (a circle, 4 px line, no fill), so keep the two in step when
+  changing how `app/capture.js` draws it.
 - Agents can't delete blurs or existing placeholders. A screenshot an agent
   imports must come from outside the library, so raw originals, Trash and
   snapshot files can't be used to get around blurs, and a replaced screenshot
@@ -244,9 +247,8 @@ older Windows treats it as `WDA_MONITOR` (a black rectangle in captures).
 and desktop composition is enabled; a failed check, timeout, or renderer
 failure logs why and falls back to the tray. Electron's
 `isContentProtected()` alone cannot confirm that Windows applied exclusion.
-The check compiles C# through PowerShell, so it gets 15 seconds (antivirus
-scans and the click hook's own compile can slow the first run), and a
-success is remembered for the rest of the process: later recordings show the
+The check runs `stepforge-hook.exe capture-excluded`. It gets 15 seconds
+(an antivirus scan can slow the helper's first run), and a success is remembered for the rest of the process: later recordings show the
 bar at once. Quitting calls `closeRecordingControls()` first, so the bar
 closing with every other window is not mistaken for a failure.
 
@@ -277,15 +279,15 @@ Workflow recording must behave like one click → one step, with the
 screenshot showing the screen *at* the click and the marker on the exact
 click position. Three pieces make that hold:
 
-1. **OS click events** (`app/capture.js`): a low-level mouse hook on Windows
+1. **OS click events** (`app/capture.js`): a low-level mouse hook on Windows,
+   in `stepforge-hook.exe` (see [Windows helpers](#windows-helpers))
    (`CLICK x y button unixMs` lines, each after a `WIN` line naming the
    clicked window's area), an `xinput test-xi2 --root` watcher on
    X11, and on macOS an event tap (`packaging/macos/stepforge-hook.swift`,
    built by `scripts/build-macos-hook.sh` and shipped in the app's
-   Resources) that prints the Windows hook's `CTX`/`ELEM`/`CLICK`/`KEY`
+   Resources) that prints the Windows hook's `CTX`/`ELEM`/`CLICK`
    lines without `WIN` and `SHOT`. Its coordinates are already display
-   points, so `osPointToDip` passes them through. Command shortcuts are
-   reported as `Ctrl+…` so the shortcut titles apply unchanged. The legacy Linux/X11 parser carries event-time `root:` coordinates and merges
+   points, so `osPointToDip` passes them through. The legacy Linux/X11 parser carries event-time `root:` coordinates and merges
    raw/regular twin blocks structurally — there is no time-based debounce
    that could drop fast clicks, only suppression of identical duplicate
    deliveries. Physical coordinates convert to DIP via
@@ -340,12 +342,22 @@ click position. Three pieces make that hold:
    button-down (`SFHook.Shot`): a GDI copy has no pointer, so the cursor
    showing is drawn with its hotspot on the click. The raw BGRA goes through
    a temp file named by a `SHOT unixMs left top width height file` line after
-   the `CLICK` (`app/hook-shots.js` pairs them); the hook only shoots while
-   the `armed` file exists (recording, not paused), and a click without a
+   the `CLICK` (`app/hook-shots.js` pairs them); the hook is only
+   installed while recording runs, not paused, and a click without a
    usable shot takes the stream frame. The GNOME/KDE portal stream hides the
    pointer and `portal_capture.py` draws an arrow on the frame request's
    `pointer` (the click, or the mouse for a plain capture; none for a region).
    X11 and other Wayland sessions keep the stream's own pointer.
+
+5. **The title names what was clicked, or says where the click was.** The
+   accessibility name comes first: on Windows `SFElement` goes from the text or
+   icon under the click up to its button, link, field or row, and a field is
+   never named after its text. Without a name, `ocrAroundClick`
+   (`app/text-intel.js`) reads a small area at the click and `textAtPoint`
+   (`core/text-intel.js`) takes only the words under or beside it. The Windows
+   `SHOT` file also holds the pixels under the pointer, and the line ends with
+   their `x y width height`, so this text is read without the pointer over it.
+   An empty spot gives *Click in "<window>"*.
 
 Reliability rules that keep "one click → one step" true under load:
 
@@ -392,7 +404,7 @@ click.
   toolbar) stands for the active window instead. Bounds are DWM's extended
   frame bounds in physical pixels, converted to DIP around the click so the
   crop and the marker agree. Captures without a click (Capture window,
-  Retake, the hotkey) read the active window with a one-off PowerShell call
+  Retake, the hotkey) read the active window with `stepforge-hook.exe active-window`
   after StepForge hides itself. Asking `desktopCapturer` for "the window"
   returned the top of the window stack, which is any always-on-top window,
   such as an input method's toolbar (#203).
@@ -402,6 +414,25 @@ click.
 When there's no window to show (a click on the desktop or taskbar, or the
 active window can't be read), the step keeps the full screen and the user
 is told once per recording.
+
+## Windows helpers
+
+Node can't call the Windows APIs that recording needs, so two small C# programs
+do. `scripts/build-windows-helpers.js` builds them with the compiler that is
+part of Windows, and every Windows package ships them in `resources`.
+
+| Helper | Source | Started by |
+| --- | --- | --- |
+| `stepforge-hook.exe` | `packaging/windows/stepforge-hook.cs` | `capture.js`, `win-power.js`, `windows-capture-exclusion.js`, `platform/windows/` |
+| `stepforge-vault.exe` | `packaging/windows/stepforge-vault.cs` | `credential-vault.js` |
+
+StepForge used to compile this code through PowerShell while recording, which
+security software reports. Don't add a PowerShell fallback. The vault is a
+separate program so that nothing both watches input and reads sign-ins. Neither
+hook reads the keyboard, because security software treats that as a keylogger.
+
+`capture.js` writes `record` and `pause` to the hook's stdin. It exits when
+stdin closes, which also happens if StepForge crashes.
 
 ## Network Boundary
 
@@ -416,13 +447,13 @@ user-initiated or opt-in and off by default:
   when the user presses the button in Settings → About: one GET to GitHub's latest-release
   API with redirects refused, a 10-second deadline, and a 1 MB response cap.
   Only a release URL under the StepForge releases page is ever offered to the
-  user. On Windows installs registered with Chocolatey, **Update now**
-  (`app/windows-update.js`) makes no request itself: it starts one elevated
-  PowerShell window, after a UAC prompt, that waits for StepForge to quit and
-  runs `choco upgrade stepforge -y`. The script is built in the main process
-  from StepForge's own PID and paths, never from renderer input, and passed
-  with `-EncodedCommand` rather than as a file. A Microsoft Store install
-  (`app/windows-store.js`) never offers Update now: the Store updates it, and
+  user. On Windows installs registered with Chocolatey
+  (`app/windows-update.js`) the notice shows `choco upgrade stepforge -y` to
+  copy. StepForge never runs it, because an app that starts an administrator
+  PowerShell gets reported by security software. The `.deb`, the `.rpm`
+  (`app/linux-update.js`) and the Homebrew cask get their own command the same
+  way. A Microsoft Store install
+  (`app/windows-store.js`) doesn't get the command: the Store updates it, and
   **Open Microsoft Store** opens an `ms-windows-store:` URL built in the main
   process.
 
@@ -583,7 +614,8 @@ checked before retiring old files. PNG-only guides remain supported. Cloud sync
 transfers stored bytes unchanged. Long Windows preview paths use content-typed
 data URLs to avoid the Chromium file decoder path limit.
 
-On Linux Electron, image operations use `/usr/bin/node` through a bounded
-stdin/stdout helper (`core/image-codec-worker.js`). This isolates libvips from
+On Linux Electron, image operations use one `/usr/bin/node` helper per process
+(`core/image-codec-worker.js`, over Node IPC). It starts on demand, is replaced
+if it crashes, and exits after a minute without work. This isolates libvips from
 Electron GLib symbol collisions. Linux packages require Node >=22.12.0. Plain
 Node MCP/tests and Windows Electron use the native module directly.

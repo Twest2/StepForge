@@ -9,6 +9,7 @@ const { makeTmpDir, rmrf } = require('./helpers');
 const { createStep } = require('../../core/schema');
 const {
   buildCaptureTitle,
+  textAtPoint,
   clickKindOf,
   normalizeMouseButton,
   buildAiPrompt,
@@ -108,22 +109,11 @@ test('browser window title strips browser name and falls back to page title', ()
   assert.ok(title.toLowerCase().includes('oracle') || title.toLowerCase().includes('cloud'), `Expected oracle/cloud in title, got: ${title}`);
 });
 
-test('search query is extracted when user was typing (search step)', () => {
+test('search results window title produces select-result title', () => {
   const title = buildCaptureTitle({
     mode: 'fullscreen',
     metadata: { windowTitle: 'oracle - Google Search - Google Chrome', appName: 'chrome' },
     ocrText: '',
-    recentTyped: 'oracle',   // user was typing → this IS the search step
-  });
-  assert.equal(title, 'Search for Oracle in Chrome');
-});
-
-test('search results window title produces select-result title when no typing (click on results page)', () => {
-  const title = buildCaptureTitle({
-    mode: 'fullscreen',
-    metadata: { windowTitle: 'oracle - Google Search - Google Chrome', appName: 'chrome' },
-    ocrText: '',
-    recentTyped: '',         // no recent typing → user is clicking a result, not searching
   });
   assert.equal(title, 'Select a Oracle result in Chrome');
 });
@@ -155,42 +145,11 @@ test('search box element role uses Search for verb', () => {
   assert.equal(title, 'Search for Oracle');
 });
 
-test('keyboard shortcut produces action title qualified with app', () => {
-  const title = buildCaptureTitle({
-    mode: 'fullscreen',
-    metadata: { appName: 'chrome' },
-    ocrText: '',
-    recentShortcut: 'Ctrl+T',
-  });
-  assert.equal(title, 'Open new tab in Chrome');
-});
-
-test('keyboard shortcut title without app name', () => {
-  const title = buildCaptureTitle({
-    mode: 'fullscreen',
-    metadata: {},
-    ocrText: '',
-    recentShortcut: 'Ctrl+S',
-  });
-  assert.equal(title, 'Save');
-});
-
-test('typed text with search input role produces Search for title', () => {
-  const title = buildCaptureTitle({
-    mode: 'fullscreen',
-    metadata: { elementRole: 'search box', appName: 'chrome' },
-    ocrText: '',
-    recentTyped: 'oracle',
-  });
-  assert.equal(title, 'Search for "oracle" in Chrome');
-});
-
-test('existing field values and keyboard text are not copied into input titles', () => {
+test('existing field values are not copied into input titles', () => {
   const title = buildCaptureTitle({
     mode: 'fullscreen',
     metadata: { elementRole: 'edit', elementValue: 'oracle', appName: 'chrome' },
     ocrText: '',
-    recentTyped: 'ignored',
   });
   assert.equal(title, 'Enter text in Chrome');
 });
@@ -219,13 +178,13 @@ test('input titles describe fields without copying values or adjacent OCR', () =
     { elementLabel: 'Username', elementRole: 'edit', elementValue: 'private-user' },
     { elementLabel: 'Username', elementRole: 'text box' },
   ]) {
-    assert.equal(buildCaptureTitle({ metadata, recentTyped: 'private-user', ocrText: 'Continue' }), 'Enter Username');
+    assert.equal(buildCaptureTitle({ metadata, ocrText: 'Continue' }), 'Enter Username');
   }
   for (const metadata of [
     { elementLabel: 'Password', elementRole: 'edit' },
     { elementLabel: 'Secret', elementRole: 'edit', elementIsPassword: true },
   ]) {
-    assert.equal(buildCaptureTitle({ metadata: { ...metadata, elementValue: 'secret' }, recentTyped: 'secret', ocrText: 'secret' }), 'Enter password');
+    assert.equal(buildCaptureTitle({ metadata: { ...metadata, elementValue: 'secret' }, ocrText: 'secret' }), 'Enter password');
   }
   assert.equal(buildCaptureTitle({ metadata: { elementLabel: 'Reset password', elementRole: 'button' } }), 'Click Reset password');
 });
@@ -245,13 +204,16 @@ test('capture context carries accessible targets and removes password text befor
   const password = await service.buildCaptureContext({
     mode: 'fullscreen', clickMeta: {
       windowContext: { elementLabel: 'Password', elementRole: 'edit', elementIsPassword: true, elementValue: 'secret' },
-      keyContext: { recentTyped: 'secret' },
     },
   });
   assert.equal(password.title, 'Enter password');
   assert.equal(password.captureMetadata.ocrText, '');
-  assert.equal(password.captureMetadata.recentTyped, '');
-  assert.equal(password.captureMetadata.elementValue, '');
+  assert.equal('elementValue' in password.captureMetadata, false, 'text in a field is never stored');
+  const field = await service.buildCaptureContext({
+    mode: 'fullscreen', clickMeta: { windowContext: { elementLabel: 'Comment', elementRole: 'edit' } },
+  });
+  assert.equal(field.title, 'Enter Comment');
+  assert.equal(field.captureMetadata.ocrText, '', 'text in a field is what someone typed');
   const tab = await service.buildCaptureContext({
     mode: 'fullscreen', clickMeta: {
       windowContext: { elementLabel: 'Close', elementRole: 'button', parentTabTitle: 'Docs', appName: 'chrome' },
@@ -295,10 +257,6 @@ test('role verbs and short OCR labels become click verbs only for non-plain clic
   assert.equal(buildCaptureTitle({ ocrText: 'Report.xlsx' }), 'Click Report.xlsx');
   assert.equal(buildCaptureTitle({ ocrText: 'Report.xlsx', clickKind: 'right' }), 'Right-click Report.xlsx');
   assert.equal(buildCaptureTitle({ ocrText: 'Report.xlsx', clickKind: 'double' }), 'Double-click Report.xlsx');
-  // Not a click on a control: untouched.
-  assert.equal(buildCaptureTitle({ recentShortcut: 'Ctrl+S', clickKind: 'right' }), buildCaptureTitle({ recentShortcut: 'Ctrl+S' }));
-  assert.equal(buildCaptureTitle({ metadata: { elementLabel: 'Query', elementRole: 'search box' }, recentTyped: 'cats', clickKind: 'right' }),
-    'Search for "cats"');
 });
 
 test('right-clicking a field is not "entering" it', () => {
@@ -368,12 +326,12 @@ test('ocr crop rectangles clamp to the image bounds', (t) => {
     display: { bounds: { x: 0, y: 0, width: 1000, height: 500 } },
   };
 
-  const topLeft = service.cropRectForPoint(frame, { x: 5, y: 5 });
+  const topLeft = service.cropRectForPoint(frame, { x: 5, y: 5 }, { width: 420, height: 220 });
   assert.deepEqual(topLeft, { x: 0, y: 0, width: 420, height: 220 });
 
-  const bottomRight = service.cropRectForPoint(frame, { x: 995, y: 495 });
+  const bottomRight = service.cropRectForPoint(frame, { x: 995, y: 495 }, { width: 420, height: 220 });
   assert.deepEqual(bottomRight, { x: 580, y: 280, width: 420, height: 220 });
-  assert.deepEqual(service.cropRectForPoint({ size: frame.size, display: null }, null),
+  assert.deepEqual(service.cropRectForPoint({ size: frame.size, display: null }, null, { width: 420, height: 220 }),
     { x: 290, y: 140, width: 420, height: 220 }, 'a Spectacle region has no display origin');
 });
 
@@ -397,7 +355,91 @@ test('ocr failures fall back to empty text instead of crashing', async (t) => {
     display: { bounds: { x: 0, y: 0, width: 100, height: 100 } },
   }, { x: 50, y: 50 });
 
-  assert.deepEqual(result, { text: '', confidence: null });
+  assert.deepEqual(result, { text: '' });
+});
+
+const word = (text, x0, y0, x1, y1, confidence = 95) => ({ text, confidence, bbox: { x0, y0, x1, y1 } });
+
+test('only the text under or beside the click is read, not the rest of its row', () => {
+  const lines = [
+    { words: [word('Code', 20, 10, 60, 26), word('Pull', 90, 10, 115, 26), word('requests', 119, 10, 180, 26), word('Actions', 210, 10, 265, 26)] },
+    { words: [word('Release', 900, 10, 960, 26), word('notes', 964, 10, 1000, 26)] },
+    { words: [word('Below', 90, 40, 140, 56)] },
+  ];
+  const at = (x, y, options) => textAtPoint(lines, { x, y }, options);
+  assert.deepEqual(at(130, 18, { width: 400 }), { text: 'Pull requests', confidence: 95, cut: false });
+  assert.equal(at(40, 18).text, 'Code');
+  assert.equal(at(110, 45).text, 'Below');
+  assert.deepEqual(at(500, 18), { text: '', confidence: 0, cut: false }, 'an empty part of the page has no text, however wide the row');
+  assert.equal(at(500, 18, { scale: 10 }).text, 'Actions', 'reach is in screen points, not pixels');
+  assert.equal(at(250, 18, { width: 270 }).cut, true, 'the text may go on past the picture');
+});
+
+test('a button border, an unsure word and the window behind do not change the text', () => {
+  const at = (words, options) => textAtPoint([{ words }], { x: 60, y: 10 }, options);
+  // Tesseract counted the border around the button as part of "changes".
+  assert.equal(at([word('Save', 30, 0, 56, 30), word('changes', 20, 0, 120, 30), word('1', 122, 0, 123, 30)]).text, 'Save changes');
+  const unsure = at([word('Budget', 30, 4, 70, 18), word('2O26.d0cx', 74, 4, 130, 18, 20)]);
+  assert.deepEqual([unsure.text, unsure.confidence], ['Budget', 20], 'another reading may have all of it');
+  assert.equal(at([word('behind', 2, 4, 38, 18), word('Remember', 42, 4, 100, 18)], { within: { x0: 30, x1: 400 } }).text, 'Remember');
+});
+
+test('icons and the mouse pointer read as letters are not a title', () => {
+  const at = (...words) => textAtPoint([{ words }], { x: 10, y: 10 }).text;
+  assert.equal(at(word('[3', 1, 2, 17, 26)), '');
+  assert.equal(at(word('HHH', 1, 2, 17, 26, 40)), '', 'the reader was unsure');
+  assert.equal(at(word('am', 1, 2, 17, 26, 70)), '');
+  assert.equal(at(word('OK', 1, 2, 17, 26)), 'OK');
+  assert.equal(at(word('=', 0, 2, 8, 20), word('Save', 12, 2, 50, 20)), 'Save');
+});
+
+test('a click on an empty spot says where it was instead of guessing', () => {
+  const metadata = { windowTitle: 'Release v1.8.8 by Sam · Pull Request #464 - Google Chrome', appName: 'chrome', elementRole: 'group' };
+  const title = (clickKind) => buildCaptureTitle({ metadata, ocrText: '', clickKind });
+  assert.equal(title('left'), 'Click in "Release v1.8.8 by Sam" in Chrome');
+  assert.equal(title('double'), 'Double-click in "Release v1.8.8 by Sam" in Chrome');
+  assert.equal(title('right'), 'Right-click in "Release v1.8.8 by Sam" in Chrome');
+});
+
+test('clicked names are tidied: shortcuts, icon glyphs and whole paragraphs', () => {
+  const title = (elementLabel, elementRole = 'button') => buildCaptureTitle({ metadata: { elementLabel, elementRole }, clickKind: 'left' });
+  assert.equal(title('Explorer (Ctrl+Shift+E)'), 'Click Explorer');
+  assert.equal(title('Save Ctrl+S'), 'Click Save');
+  assert.equal(title('\ue74e Save as...'), 'Click Save as');
+  assert.equal(title('Inbox (3)'), 'Click Inbox (3)');
+  assert.equal(title('Forgot your password?', 'hyperlink'), 'Select Forgot your password?');
+  assert.equal(title('Typescript settings for this project', 'text'), 'Click Typescript settings for this project');
+  assert.equal(title('After your first export, StepForge asks once if you would like to leave a Store review', 'text'),
+    'Click After your first export, StepForge asks once if you would like to…');
+  assert.equal(buildCaptureTitle({ ocrText: 'Read the install guide', clickKind: 'left' }), 'Click Read the install guide');
+});
+
+test('text that runs past the small area around the click is read again wider', async (t) => {
+  const root = makeTmpDir('text-intel-wide');
+  t.after(() => rmrf(root));
+  const service = new TextIntelService({ store: { settingsDir: root }, settings: makeSettings(), dataDir: root });
+  const asked = [];
+  const picture = (rect) => ({ crop: (r) => picture(r), resize: ({ width }) => ({ toPNG: () => ({ ...rect, zoom: width / rect.width }) }), toPNG: () => ({ ...rect, zoom: 1 }) });
+  // A reader that sees "Read the installation guide" at x 480-660 on the screen, as far as the picture shows it.
+  const words = [['Read', 480, 510], ['the', 515, 535], ['installation', 540, 610], ['guide', 615, 660]];
+  service.clickReaders.run = async (job) => job({ setParameters: async () => {}, recognize: async (png) => {
+    asked.push(png.width);
+    const seen = words.filter(([, x0, x1]) => x0 >= png.x && x1 <= png.x + png.width);
+    return { data: { blocks: [{ paragraphs: [{ lines: [{ words: seen.map(([text, x0, x1]) => word(text,
+      (x0 - png.x) * png.zoom, (292 - png.y) * png.zoom, (x1 - png.x) * png.zoom, (308 - png.y) * png.zoom)) }] }] }] } };
+  } });
+  const frame = { image: picture({}), size: { width: 1600, height: 900 }, display: { bounds: { x: 0, y: 0, width: 1600, height: 900 } } };
+  assert.equal((await service.ocrAroundClick(frame, { x: 500, y: 300 })).text, 'Read the installation guide');
+  assert.deepEqual(asked, [200, 900]);
+  assert.equal((await service.ocrAroundClick(frame, { x: 1200, y: 300 })).text, '');
+
+  // The hook's pointer-free picture is read when there is one, at the click's place in it.
+  const clickArea = { image: picture({}), size: { width: 900, height: 60 }, x: 500, y: 300 - 270, scale: 1 };
+  words.splice(0, words.length, ['Save', 480, 520]);
+  const bottom = service.clickReaders.run;
+  service.clickReaders.run = (job) => bottom((worker) => job({ ...worker, recognize: (png) => worker.recognize({ ...png, y: png.y + 270 }) }));
+  assert.equal((await service.ocrAroundClick({ ...frame, image: null, clickArea }, { x: 9999, y: 9999 })).text, 'Save');
+  assert.equal((await service.ocrAroundClick(frame, null)).text, '', 'no click, nothing clicked');
 });
 
 test('ai response normalization and application keeps fields structured', () => {

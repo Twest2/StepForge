@@ -634,7 +634,7 @@ function accentBar(ctx, nextId) {
 
 /** The step's full text for its speaker notes. */
 function notesText(ctx, step, items) {
-  const lines = [`${step.number}. ${step.title || ctx.t('Untitled step')}`];
+  const lines = [`${step.number}. ${step.title || ctx.t('Untitled step')}${step.skipped ? ` ${ctx.t('(skipped)')}` : ''}`];
   for (const item of items) {
     if (item.kind === 'para') lines.push(markedText(item));
     else if (item.kind === 'callout') {
@@ -940,7 +940,7 @@ function stepSlides(ctx, step, tpl) {
   const chart = (step.blocks || []).some((b) => b.kind === 'flowchart') ? ctx.images.get(flowchartImageKey(step.stepId)) : null;
   if (chart) pics.push({ img: chart, alt: flowchartAlt(step, ctx.ast) });
 
-  const title = step.title || t('Untitled step');
+  const title = `${step.title || t('Untitled step')}${step.skipped ? ` ${t('(skipped)')}` : ''}`;
   const header = planHeader(ctx, step.number, title, { titleRight: ctx.titleRight });
   const area = { x: MARGIN_X, y: header.bottom + HEADER_GAP, w: SLIDE_W - MARGIN_X * 2 };
   area.h = ctx.bottomLimit - area.y;

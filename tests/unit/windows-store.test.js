@@ -96,7 +96,7 @@ test('Settings → About opens StepForge in the Store, or the Store updates page
 test('the Store IPC reports success only after Windows opens the Store and propagates launch failures', async () => {
   const main = fs.readFileSync(path.join(__dirname, '../../app/main.js'), 'utf8');
   const start = main.indexOf("  h('app:openStore',");
-  const end = main.indexOf('\n  // Settings → About "Update now"', start);
+  const end = main.indexOf('\n  // Platform capture-capability profile', start);
   assert.ok(start >= 0 && end > start);
   let handler, finish;
   let launch = () => new Promise((resolve) => { finish = resolve; });

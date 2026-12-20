@@ -9,7 +9,8 @@ const path = require('node:path');
 const { GuideStore } = require('../core/store');
 const { Settings } = require('../core/settings');
 const { createMcpServer, serveStdio } = require('../core/mcp-server');
-const { createAgentTools, INSTRUCTIONS } = require('../core/agent-tools');
+const { createAgentTools, instructionsFor } = require('../core/agent-tools');
+const { resolveLanguage } = require('../core/i18n');
 const { recordAgentChange, recordBrandingChange } = require('../core/agent-changes');
 const { libraryLocationFor } = require('./data-dir');
 const pkg = require('../package.json');
@@ -51,7 +52,10 @@ async function main() {
     onChange: (guideId) => recordAgentChange(store.libraryDir, guideId),
     onBrandingChange: (change) => recordBrandingChange(store.libraryDir, change),
   });
-  await serveStdio(createMcpServer({ name: 'stepforge', version: pkg.version, instructions: INSTRUCTIONS, tools }));
+  // Plain Node (how Windows runs this) can't ask for the preferred languages, only the locale.
+  const locales = [...(app ? app.getPreferredSystemLanguages() : []), Intl.DateTimeFormat().resolvedOptions().locale];
+  const instructions = instructionsFor(resolveLanguage(new Settings(store.settingsDir).get('language'), locales));
+  await serveStdio(createMcpServer({ name: 'stepforge', version: pkg.version, instructions, tools }));
   if (app) app.exit(0);
   else process.exit(0);
 }

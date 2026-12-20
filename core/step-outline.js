@@ -257,7 +257,7 @@
 
   /**
    * The number the step list shows for each step ("2", "2.1"), by stepId.
-   * Hidden and skipped steps are counted, unlike in exports.
+   * Hidden steps are counted, unlike in exports.
    */
   function stepNumberMap(steps) {
     const numbers = new Map();

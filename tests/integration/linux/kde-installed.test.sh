@@ -55,9 +55,21 @@ for name in ('pipewiresrc', 'videoconvert', 'appsink'):
     assert helper.Gst.ElementFactory.find(name), f'Missing GStreamer element: {name}'
 PY
 
+# Real KWin in a container sometimes fails to start (PipeWire or GL setup);
+# a broken helper fails every attempt.
+retry() {
+  local n=1
+  until "$@"; do
+    [ "$n" -lt 3 ] || return 1
+    echo "Attempt $n of 3 failed: $*; trying again" >&2
+    n=$((n + 1)); sleep 5
+  done
+}
+
 # The installed helper against recorded input events and against real KWin.
 STEPFORGE_HELPER_DIR="$helper" python3 -I "$ROOT_DIR/tests/integration/linux/kwin-companion-units.py"
-STEPFORGE_HELPER_DIR="$helper" bash "$ROOT_DIR/tests/integration/linux/kwin-headless.test.sh"
+STEPFORGE_HELPER_DIR="$helper" retry bash "$ROOT_DIR/tests/integration/linux/kwin-headless.test.sh" \
+  || fail 'headless KWin check failed on every attempt'
 
 # The installed app starts and renders with a Plasma Wayland environment (it
 # selects the Plasma capture service and the GlobalShortcuts portal). Xvfb

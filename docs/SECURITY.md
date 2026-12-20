@@ -39,6 +39,10 @@ Rich text in guides is sanitized against an allowlist of tags and attributes
 when it's displayed or exported. Exports contain no remote fonts, scripts, or
 CDN references.
 
+On Windows, two helper programs watch clicks while you record and encrypt saved
+sign-ins. [StepForge and security software](windows/security-software.md) lists
+what each one does.
+
 On Linux, StepForge refuses to start without the Chromium sandbox rather than
 silently running unprotected.
 

@@ -182,8 +182,8 @@ test('the Store tiles are committed at the sizes the manifest names', () => {
 
 test('npm scripts and the release workflow build the Store package', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.scripts['package:windows:store'], 'node scripts/package-windows-store.js');
-  assert.equal(pkg.scripts['package:windows:store:test'], 'node scripts/package-windows-store.js --test-identity');
+  assert.equal(pkg.scripts['package:windows:store'], 'node scripts/build-windows-helpers.js && node scripts/package-windows-store.js');
+  assert.equal(pkg.scripts['package:windows:store:test'], 'node scripts/build-windows-helpers.js && node scripts/package-windows-store.js --test-identity');
   const workflow = read('.github/workflows/release.yml');
   // Its own job, so it builds alongside the installer instead of after it.
   const job = workflow.split('  build-windows-store:')[1].split('\n  build-linux:')[0];

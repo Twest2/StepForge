@@ -99,4 +99,31 @@ function clearStaleShotDirs(tmp, isRunning = pidRunning) {
   }
 }
 
-module.exports = { HookShots, clearStaleShotDirs };
+// As much of the screen as a title is read from (app/text-intel.js), in screen points.
+const CLICK_AREA = { width: 900, height: 60 };
+
+/**
+ * The part of a screenshot around the click, with the pointer taken off:
+ * { bitmap, size, x, y, scale }, where x and y are the click in it. `bitmap`
+ * is BGRA; `under` is the pointer's rectangle with the `pixels` it covers.
+ */
+function clickArea(bitmap, size, under, click, scale) {
+  const width = Math.min(size.width, Math.round(CLICK_AREA.width * scale));
+  const height = Math.min(size.height, Math.round(CLICK_AREA.height * scale));
+  const left = Math.max(0, Math.min(size.width - width, Math.round(click.x - width / 2)));
+  const top = Math.max(0, Math.min(size.height - height, Math.round(click.y - height / 2)));
+  const out = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const from = ((top + y) * size.width + left) * 4;
+    bitmap.copy(out, y * width * 4, from, from + width * 4);
+    const row = top + y - under.y;
+    const x0 = Math.max(left, under.x);
+    const x1 = Math.min(left + width, under.x + under.width);
+    if (row < 0 || row >= under.height || x1 <= x0) continue;
+    under.pixels.copy(out, (y * width + x0 - left) * 4, (row * under.width + x0 - under.x) * 4, (row * under.width + x1 - under.x) * 4);
+  }
+  for (let i = 3; i < out.length; i += 4) out[i] = 255;
+  return { bitmap: out, size: { width, height }, x: click.x - left, y: click.y - top, scale };
+}
+
+module.exports = { HookShots, clearStaleShotDirs, clickArea, CLICK_AREA };

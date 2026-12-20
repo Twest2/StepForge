@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { escapeHtml } = require('../core/util');
 const { guideSlug, imagesDirName, writeStepImages, LEVEL_LABEL, levelLabel, stepContentGroups, codeBlockText, flowchartImageKey, flowchartAlt, stepLinkText, goToParts } = require('./common');
-const { exportText } = require('../core/export-text');
+const { exportText, stepHeading } = require('../core/export-text');
 const { markdownFenceLanguage } = require('../core/code-highlight');
 const { htmlToMarkdown, codeFence, collapseBlankLines } = require('./htmlmd');
 const { tocEntries, guideMetaLines, guideSummary } = require('./document-layout');
@@ -210,7 +210,7 @@ function mdxSafe(markdown) {
  * [label](#step-2) becomes [[#2. Title|label]].
  */
 function obsidianHeadingLinks(text, ast, t) {
-  const headings = new Map(ast.steps.map((step) => [anchorFor(step), `${step.number}. ${step.title || t('Untitled step')}`]));
+  const headings = new Map(ast.steps.map((step) => [anchorFor(step), stepHeading(step, t)]));
   // Obsidian can't link to these characters in a heading, and skips them when matching.
   const linkable = (heading) => heading.replace(/[#|^:%[\]\\]/g, ' ').replace(/\s+/g, ' ').trim();
   return text.replace(/\[((?:\\.|[^\]\\])*)\]\(#(step-[\w-]+)\)/g, (link, label, anchor) => {
@@ -305,8 +305,7 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
     };
     if (!headingLinks && (accentBar || withToc || linkTargets.has(step.stepId))) lines.push(`<a id="${anchorFor(step)}"></a>`, '');
     for (const tb of beforeTitle) emit(tb);
-    lines.push(`${heading} ${step.number}. ${step.title || t('Untitled step')}`, '');
-    if (step.skipped) lines.push(`*${t('(skipped)')}*`, '');
+    lines.push(`${heading} ${stepHeading(step, t)}`, '');
     for (const tb of afterTitle) emit(tb);
     for (const tb of beforeDescription) emit(tb);
     if (step.descriptionMarkdown) lines.push(markdownSource(step.descriptionMarkdown), '');

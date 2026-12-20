@@ -50,14 +50,6 @@ The last command must print `Built ...` twice. If it prints `error CS` or
 - [ ] `node --test tests/unit/windows-helpers.test.js` passes, and **the real
   helpers** is not skipped.
 - [ ] `npm test` passes.
-- [ ] The Chocolatey setup script passes on Windows PowerShell 5.1:
-
-  ```powershell
-  $env:STEPFORGE_PWSH = 'powershell'
-  node --test tests/unit/chocolatey-setup-helper.test.js
-  Remove-Item Env:STEPFORGE_PWSH
-  ```
-
 ### 2. Helper files
 
 - [ ] `(Get-Item build\windows\*.exe).VersionInfo | Format-List FileDescription, ProductName, CompanyName, FileVersion`
@@ -231,13 +223,15 @@ Use a packaged build: checkouts don't back up sign-ins.
 - [ ] Watch for PowerShell while this build installs over itself. There is
   none. Installing over v1.8.7 or older still starts it once, because the old
   version's uninstaller runs.
-- [ ] On the **Updates** page, the Chocolatey box is **not** ticked. Leave it
-  off: no administrator prompt appears for it and no PowerShell starts.
-- [ ] Run it again with the box ticked. Chocolatey setup still works.
-- [ ] Silent install works, with and without `/chocolatey`.
+- [ ] The installer has no **Updates** page, and nothing mentions Chocolatey.
+- [ ] Silent install works for one user and for all users.
 - [ ] Silent install and uninstall with StepForge running stop with exit code 2
   after about 10 seconds, and StepForge keeps working.
-- [ ] Uninstall asks you to close StepForge if it's running, then works.
+- [ ] Uninstall asks you to close StepForge if it's running, then works. Without
+  Chocolatey there's no extra administrator prompt.
+- [ ] With a Chocolatey install, uninstall from **Apps & Features**. A visible
+  `choco.exe` window opens after you approve it, and `choco list` no longer shows
+  StepForge. Repeat and decline the prompt: StepForge still uninstalls.
 - [ ] With a Chocolatey install older than the latest release, **Check for
   updates** shows `choco upgrade stepforge -y`. **Copy** copies it, and nothing
   opens. Close StepForge and run it in an administrator PowerShell: it updates.

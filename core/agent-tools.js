@@ -29,7 +29,6 @@ const {
   withPinnedParagraphs,
   normalizeWhitespace,
   isPasswordField,
-  SHORTCUT_TITLES,
 } = require('./text-intel');
 
 /**
@@ -102,9 +101,6 @@ function captureForAgent(meta) {
   };
   if (!isPasswordField(meta)) {
     if (meta.parentTabTitle) out.tab = meta.parentTabTitle;
-    // Only shortcuts StepForge knows by name: AltGr characters are recorded as
-    // Ctrl+Alt+key, so any other one could be part of typed text.
-    if (Object.hasOwn(SHORTCUT_TITLES, meta.recentShortcut)) out.shortcut = meta.recentShortcut;
   }
   return Object.values(out).some(Boolean) ? out : null;
 }

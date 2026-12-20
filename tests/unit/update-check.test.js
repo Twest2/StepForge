@@ -56,23 +56,23 @@ test('a newer release is reported with its link and an install hint for this pla
   assert.equal(result.latestVersion, '1.0');
   assert.equal(result.currentVersion, '0.7.0');
   assert.equal(result.releaseUrl, 'https://github.com/Twest2/StepForge/releases/tag/v1.0');
-  assert.match(result.hint, /Download the new installer/);
-  assert.equal(result.updateNow, false, 'not registered with Chocolatey: download only');
+  assert.match(result.hint, /Download the new version/);
+  assert.equal(result.command, null, 'not registered with Chocolatey: download only');
 });
 
-test('Windows: Update now is offered only for an install registered with Chocolatey', async () => {
+test('Windows: the Chocolatey command is offered only for an install registered with Chocolatey', async () => {
   const registered = await checkForUpdates({ currentVersion: '0.7.0', platform: 'win32', chocolatey: true, fetchImpl: githubReturns(release('v1.0')).fetchImpl });
-  assert.equal(registered.updateNow, true);
-  assert.match(registered.hint, /^Update now installs it with Chocolatey\. StepForge closes while it updates and opens again when it’s done\.$/);
+  assert.equal(registered.command, 'choco upgrade stepforge -y');
+  assert.match(registered.hint, /^Close StepForge, then open PowerShell as administrator/);
 
-  // Linux never gets the button, whatever it is told.
+  // Linux never gets it, whatever it is told.
   const linux = await checkForUpdates({ currentVersion: '0.7.0', platform: 'linux', chocolatey: true, fetchImpl: githubReturns(release('v1.0')).fetchImpl });
-  assert.equal(linux.updateNow, false);
+  assert.equal(linux.command, null);
   assert.match(linux.hint, /Download the new version/);
 
   const current = await checkForUpdates({ currentVersion: '1.0', platform: 'win32', chocolatey: true, fetchImpl: githubReturns(release('v1.0')).fetchImpl });
   assert.equal(current.status, 'up-to-date');
-  assert.equal(current.updateNow, undefined, 'nothing to update');
+  assert.equal(current.command, undefined, 'nothing to update');
 });
 
 // What the Store's public catalog answers, cut down to what the check reads.
@@ -97,7 +97,7 @@ test('a Microsoft Store install asks the Store, and hears only about a version t
   const network = storeReturns(catalog('1.6.800.0', '1.6.700.0'));
   const store = await storeCheck('1.6.7', network);
   assert.equal(store.status, 'update-available');
-  assert.deepEqual([store.latestVersion, store.store, store.updateNow], ['1.6.8', true, false], 'the Store updates it, even beside a Chocolatey-registered copy');
+  assert.deepEqual([store.latestVersion, store.store, store.command], ['1.6.8', true, undefined], 'the Store updates it, even beside a Chocolatey-registered copy');
   assert.equal(store.notes, 'Release notes', 'the notes come from that version’s GitHub release');
   assert.equal(store.releaseUrl, 'https://github.com/Twest2/StepForge/releases/tag/v1.6.8');
   assert.match(store.hint, /^It’s in the Microsoft Store now/);
@@ -143,13 +143,6 @@ test('only a Windows Microsoft Store install asks the Store', async () => {
   const linux = await checkForUpdates({ currentVersion: '0.7.0', platform: 'linux', store: true, fetchImpl: githubReturns(release('v1.0')).fetchImpl });
   assert.equal(linux.store, false, 'only Windows has a Microsoft Store install');
   assert.match(linux.hint, /Download the new version/);
-});
-
-test('the Windows hint without Chocolatey says how to get one-click updates', () => {
-  const hint = installHint('win32');
-  assert.equal(hint, 'Download the new installer from the release page. Run the installer again and keep "Keep StepForge updated with Chocolatey" checked to get one-click updates.');
-  assert.equal(installHint('win32', () => false, { chocolatey: false }), hint);
-  assert.doesNotMatch(installHint('win32', () => false, { chocolatey: true }), /installer/);
 });
 
 test('Linux hints follow the installed package manager', () => {
@@ -250,7 +243,7 @@ test('main.js checks at startup only for installs that should', () => {
 test('a Mac installed with Homebrew is told to run brew upgrade', async () => {
   const brew = await checkForUpdates({ currentVersion: '0.7.0', platform: 'darwin', homebrew: true, fetchImpl: githubReturns(release('v1.0')).fetchImpl });
   assert.equal(brew.hint, 'Run "brew upgrade --cask stepforge" in Terminal.');
-  assert.equal(brew.updateNow, false);
+  assert.equal(brew.command, null);
   assert.match(installHint('darwin'), /Download the new version/);
   assert.match(installHint('linux', () => false, { homebrew: true }), /Download the new version/);
 });

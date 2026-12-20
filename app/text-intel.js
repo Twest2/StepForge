@@ -329,11 +329,8 @@ class TextIntelService {
   }
 
   async buildCaptureContext({ mode, frame, clickPos, clickMeta = null }) {
-    const keyContext = clickMeta?.keyContext || {};
-    const recentTyped = keyContext.recentTyped || '';
-    const recentShortcut = keyContext.recentShortcut || '';
     // Use window context pre-captured by the click watcher when available.
-    // This avoids a costly PowerShell cold-start (1–3 s) on every capture.
+    // This avoids starting the Windows helper for every capture.
     const fastContext = clickMeta?.windowContext || null;
     const [metadata, ocr] = await Promise.all([
       fastContext
@@ -343,9 +340,8 @@ class TextIntelService {
     ]);
     const isPassword = isPasswordField(metadata);
     const safeOcr = isPassword ? '' : (ocr.text || '');
-    const safeTyped = isPassword ? '' : recentTyped;
     const clickKind = clickKindOf(clickMeta);
-    const title = buildCaptureTitle({ mode, metadata, ocrText: safeOcr, recentTyped: safeTyped, recentShortcut, clickKind, t: this.translate });
+    const title = buildCaptureTitle({ mode, metadata, ocrText: safeOcr, clickKind, t: this.translate });
     return {
       title,
       captureMetadata: {
@@ -354,13 +350,10 @@ class TextIntelService {
         appName: metadata.appName || '',
         elementLabel: isPassword ? 'Password' : (metadata.elementLabel || ''),
         elementRole: metadata.elementRole || '',
-        elementValue: isPassword ? '' : (metadata.elementValue || ''),
         elementIsPassword: Boolean(isPassword),
         parentTabTitle: metadata.parentTabTitle || '',
         inTitleBar: Boolean(metadata.inTitleBar),
         elementAutomationId: metadata.elementAutomationId || '',
-        recentTyped: safeTyped,
-        recentShortcut,
         clickKind,
         mode,
       },
@@ -651,11 +644,8 @@ class TextIntelService {
             appName: step.captureMetadata.appName,
             elementLabel: step.captureMetadata.elementLabel,
             elementRole: step.captureMetadata.elementRole,
-            elementValue: step.captureMetadata.elementValue,
           },
           ocrText: step.captureMetadata.ocrText,
-          recentTyped: step.captureMetadata.recentTyped,
-          recentShortcut: step.captureMetadata.recentShortcut,
           t: this.translate,
         });
         captureContext = {

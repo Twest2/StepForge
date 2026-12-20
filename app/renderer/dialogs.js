@@ -511,43 +511,19 @@ function showFindReplace({ stepNumbers = {}, find, replace } = {}) {
 /**
  * What an available update offers: the version, how to install it on this
  * computer, and its buttons. On Windows installs registered with Chocolatey
- * that is "Update now" (decided and run by the main process,
- * app/windows-update.js); a Microsoft Store install gets its Store page
+ * that is a command to copy; a Microsoft Store install gets its Store page
  * instead of a download. Settings → About and the "Update available" dialog
- * both show it. `flushEdits` saves the open guide before StepForge closes for
- * the update and resolves false if that failed.
+ * both show it.
  */
-function updateAvailableContent(api, result, { openLink, flushEdits = null }) {
-  const updateNowButton = () => {
-    const button = el('button.primary', { type: 'button' }, t('Update now'));
-    const note = el('div.setting-desc.update-now-note', {});
-    button.addEventListener('click', async () => {
-      const ok = await confirmDialog(t('StepForge will close to install version {version}. Continue?', { version: result.latestVersion }), { okLabel: t('Update now') });
-      if (!ok) return;
-      note.textContent = '';
-      note.classList.remove('error');
-      setButtonLoading(button, true, t('Starting…'));
-      let outcome;
-      try {
-        if (flushEdits && !await flushEdits()) {
-          outcome = { ok: false, message: t('Your latest changes couldn’t be saved, so the update didn’t start.') };
-        } else {
-          outcome = await api.app.updateNow();
-        }
-      } catch {
-        outcome = { ok: false, message: t('Couldn’t start the update. Try again, or download the new installer.') };
-      }
-      if (outcome && outcome.ok) {
-        // StepForge quits on its own; keep the button off until it does.
-        setButtonLoading(button, true, t('Closing StepForge…'));
-        note.textContent = t('An administrator window will install the update and reopen StepForge.');
-        return;
-      }
-      setButtonLoading(button, false);
-      note.textContent = (outcome && outcome.message) || t('Couldn’t start the update.');
-      note.classList.toggle('error', outcome?.reason !== 'declined');
+function updateAvailableContent(api, result, { openLink }) {
+  const commandRow = (command) => {
+    const copy = el('button.primary', { type: 'button' }, t('Copy'));
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(command); } catch { return; } // it can still be selected
+      copy.textContent = t('Copied');
+      setTimeout(() => { copy.textContent = t('Copy'); }, 1500);
     });
-    return { button, note };
+    return el('div.update-command', {}, el('code', {}, command), copy);
   };
 
   // The Store installs the update; this only opens StepForge's Store page.
@@ -572,15 +548,16 @@ function updateAvailableContent(api, result, { openLink, flushEdits = null }) {
   };
 
   const title = el('div.update-status-title', {}, t('Version {version} is available', { version: result.latestVersion }));
-  const desc = el('div.setting-desc', {}, `${t('You have {version}.', { version: result.currentVersion })} ${result.hint || ''}`);
+  const desc = el('div', {},
+    el('div.setting-desc', {}, `${t('You have {version}.', { version: result.currentVersion })} ${result.hint || ''}`),
+    result.command ? commandRow(result.command) : null);
   if (result.store) {
     const store = storeButton();
     return [title, desc, el('div.settings-actions', {}, store.button), store.note];
   }
-  // With Update now, downloading stays available as the secondary action.
-  const updateNow = result.updateNow ? updateNowButton() : null;
-  const download = el(updateNow ? 'button' : 'button.primary', { type: 'button', onClick: openLink(result.releaseUrl) }, t('View release and download'));
-  return [title, desc, el('div.settings-actions', {}, updateNow ? updateNow.button : null, download), ...(updateNow ? [updateNow.note] : [])];
+  // With a command to copy, downloading stays available as the secondary action.
+  const download = el(result.command ? 'button' : 'button.primary', { type: 'button', onClick: openLink(result.releaseUrl) }, t('View release and download'));
+  return [title, desc, el('div.settings-actions', {}, download)];
 }
 
 /**
@@ -588,9 +565,9 @@ function updateAvailableContent(api, result, { openLink, flushEdits = null }) {
  * notes (its GitHub release text, Markdown) and the buttons to install it.
  * The notes are sanitized like a description; links open in the browser.
  */
-function showUpdateDialog(api, result, { flushEdits = null } = {}) {
+function showUpdateDialog(api, result) {
   const openLink = (url) => () => { void api.shell.openExternal({ url }).catch(() => {}); };
-  const [, desc, actions, note] = updateAvailableContent(api, result, { openLink, flushEdits });
+  const [, desc, actions, note] = updateAvailableContent(api, result, { openLink });
   const notes = el('div.update-notes', {});
   notes.innerHTML = window.StepForgeSanitize.sanitizeHtml(window.StepForgeMarkdown.render(result.notes || ''));
   notes.addEventListener('click', (e) => {
@@ -601,7 +578,7 @@ function showUpdateDialog(api, result, { flushEdits = null } = {}) {
   });
   openModal({
     title: t('Version {version} is available', { version: result.latestVersion }),
-    body: el('div', {}, desc, note, notes),
+    body: el('div', {}, desc, note || null, notes),
     footer: [actions],
     wide: true,
   });
@@ -611,7 +588,7 @@ function showUpdateDialog(api, result, { flushEdits = null } = {}) {
  * Settings → About "Check for updates". The check runs in the main process
  * (app/update-check.js); what an update offers is updateAvailableContent.
  */
-function makeUpdateCheck(api, { openLink, flushEdits = null }) {
+function makeUpdateCheck(api, { openLink }) {
   const updateStatus = el('div.update-status', { role: 'status', 'aria-live': 'polite' });
   const checkUpdatesBtn = el('button', { type: 'button' }, t('Check for updates'));
 
@@ -629,7 +606,7 @@ function makeUpdateCheck(api, { openLink, flushEdits = null }) {
     }
     if (result.status === 'update-available') {
       updateStatus.classList.add('available');
-      updateStatus.append(...updateAvailableContent(api, result, { openLink, flushEdits }));
+      updateStatus.append(...updateAvailableContent(api, result, { openLink }));
     } else if (result.status === 'up-to-date') {
       updateStatus.classList.add('current');
       updateStatus.append(el('div.update-status-title', {}, t('You’re up to date')),
@@ -765,7 +742,7 @@ function showSettingsDialog({
     const openLink = (url) => () => { void api.shell.openExternal({ url }).catch(() => {}); };
     // An inline link in a setting's description; opens in the browser.
     const docLink = (label, url) => el('a', { href: url, onClick: (e) => { e.preventDefault(); openLink(url)(); } }, label);
-    const { checkUpdatesBtn, updateStatus } = makeUpdateCheck(api, { openLink, flushEdits });
+    const { checkUpdatesBtn, updateStatus } = makeUpdateCheck(api, { openLink });
 
     const appearance = makeSelect(settings.appearance || 'system', [
       { value: 'system', label: t('System') },

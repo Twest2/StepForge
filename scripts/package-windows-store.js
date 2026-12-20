@@ -76,6 +76,8 @@ function createStorePackageConfig(outputDir, { identity, manifestPath }) {
     buildVersion: installer.buildVersion,
     directories: installer.directories,
     files: installer.files,
+    extraResources: installer.extraResources,
+    afterPack: installer.afterPack,
     asar: installer.asar,
     compression: installer.compression,
     // The Store ID lets Settings → About open StepForge's Store page
@@ -164,8 +166,9 @@ if (require.main === module) {
     testIdentity: process.argv.includes('--test-identity'),
     ifConfigured: process.argv.includes('--if-configured'),
   }).catch((err) => {
-    console.error(err.message || err);
-    process.exitCode = 1;
+    // Not process.exitCode: async-exit-hook, which electron-builder loads, ends
+    // the process with code 0, so a failed build would look like a good one.
+    process.stderr.write(`${err.message || err}\n`, () => process.exit(1));
   });
 }
 

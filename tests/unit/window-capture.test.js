@@ -2,14 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { execFile } = require('node:child_process');
 const CaptureService = require('../../app/capture');
 const { physicalRectToDip, cropGeometry } = require('../../app/coords');
-const {
-  WINDOW_BOUNDS_CS, parseWindowBounds, activeWindowScript, readActiveWindow,
-} = require('../../app/platform/windows/window-bounds');
+const { parseWindowBounds } = require('../../app/platform/windows/window-bounds');
 
 /**
  * Window mode on Windows (#203): the step is the full-screen frame cut down
@@ -289,7 +284,7 @@ test('a Window retake on Windows returns the active window cut from the screen',
 
 test('when the active window can’t be read, the shot keeps the full screen', async () => {
   const { service, added, events } = windowsService();
-  service.readActiveWindow = async () => { throw new Error('PowerShell failed'); };
+  service.readActiveWindow = async () => { throw new Error('the helper failed'); };
   service.captureCurrentFrame = async (mode) => ({
     mode, image: fakeImage(3440, 1440), size: { width: 3440, height: 1440 },
     display: { id: 1, bounds: MONITORS[0].bounds }, capturedAt: Date.now(),
@@ -298,73 +293,6 @@ test('when the active window can’t be read, the shot keeps the full screen', a
   assert.equal(result.ok, true);
   assert.equal(added[0].fields.title, 'Screen capture');
   assert.equal(notices(events).length, 1);
-});
-
-// ---- the PowerShell side -------------------------------------------------------
-
-/** The click hook script exactly as startClickWatcher builds it. */
-function hookScript(captureTypedText = 'false') {
-  const source = fs.readFileSync(path.join(__dirname, '../../app/capture.js'), 'utf8');
-  const start = source.indexOf('const ps = `') + 'const ps = `'.length;
-  const template = source.slice(start, source.indexOf('`;\n', start));
-  // eslint-disable-next-line no-new-func
-  return new Function('captureTypedText', 'WINDOW_BOUNDS_CS', `return \`${template}\`;`)(captureTypedText, WINDOW_BOUNDS_CS);
-}
-
-test('the click hook reports the clicked window and still fits on a Windows command line', () => {
-  const script = hookScript('true');
-  assert.match(script, /public static class SFWindows/);
-  assert.match(script, /queue\.Enqueue\("WIN " \+ area\)/);
-  assert.match(script, /SFWindows\.ForClick\(data\.pt\.x, data\.pt\.y, out clicked\)/);
-  // Node quotes the argument and escapes each double quote and backslash.
-  const args = ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script];
-  const length = args.reduce((n, a) => n + a.length + 3 + (a.match(/["\\]/g) || []).length, 0);
-  assert.ok(length < 32767, `the command line is ${length} characters; Windows allows 32,767`);
-});
-
-// On Windows this runs with Windows PowerShell 5.1, like the app. Elsewhere
-// set STEPFORGE_WINPS (for example to powershell.exe under WSL) to run it.
-const windowsPowerShell = process.env.STEPFORGE_WINPS || (process.platform === 'win32' ? 'powershell.exe' : '');
-const run = (script) => new Promise((resolve, reject) => {
-  execFile(windowsPowerShell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
-    { encoding: 'utf8', timeout: 120000, windowsHide: true },
-    (err, stdout, stderr) => (err ? reject(new Error(`${err.message}\n${stderr}`)) : resolve(stdout)));
-});
-const AREA = /^(-|-?\d+ -?\d+ -?\d+ -?\d+ \d+)$/;
-
-test('the click hook compiles in Windows PowerShell and its window finder answers', { skip: !windowsPowerShell && 'needs Windows PowerShell' }, async () => {
-  const script = hookScript().replace('[SFHook]::Run()', [
-    '$w = [IntPtr]::Zero',
-    '"CLICK " + [SFWindows]::ForClick(10, 10, [ref]$w)',
-    '"ACTIVE " + [SFWindows]::Active()',
-  ].join('\n'));
-  const lines = (await run(script)).trim().split(/\r?\n/);
-  assert.match(lines.find((l) => l.startsWith('CLICK ')).slice(6), AREA);
-  assert.match(lines.find((l) => l.startsWith('ACTIVE ')).slice(7), AREA);
-});
-
-test('the click hook screenshots the clicked monitor as raw pixels', { skip: !windowsPowerShell && 'needs Windows PowerShell' }, async () => {
-  // Set before the type loads: SFHook reads the folder once.
-  const script = '$env:STEPFORGE_SHOT_DIR = [IO.Path]::GetTempPath()\n' + hookScript().replace('[SFHook]::Run()', [
-    '$r = [SFHook]::Shot(10, 10, 42)',
-    '"SHOT " + $r',
-    '$p = $r.Split(" ")',
-    '$f = Join-Path $env:STEPFORGE_SHOT_DIR $p[4]',
-    '"SIZE " + (Get-Item $f).Length',
-    'Remove-Item $f',
-  ].join('\n'));
-  const lines = (await run(script)).trim().split(/\r?\n/);
-  const shot = /^SHOT -?\d+ -?\d+ (\d+) (\d+) 42-1\.bgra$/.exec(lines.find((l) => l.startsWith('SHOT ')));
-  assert.ok(shot, lines.join('\n'));
-  assert.equal(Number(lines.find((l) => l.startsWith('SIZE ')).slice(5)), shot[1] * shot[2] * 4);
-});
-
-test('the active window can be read on its own, as Capture window and Retake do', { skip: !windowsPowerShell && 'needs Windows PowerShell' }, async () => {
-  assert.match((await run(activeWindowScript())).trim(), AREA);
-  if (process.platform === 'win32') {
-    const found = await readActiveWindow();
-    assert.ok(found === null || (found.right > found.left && found.bottom > found.top), JSON.stringify(found));
-  }
 });
 
 test('a stream frame is cut by the image codec, never decoded on the main process, and still cut if the codec fails', async () => {

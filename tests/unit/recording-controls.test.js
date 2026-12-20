@@ -45,19 +45,19 @@ test('old Windows black-box protection is rejected', () => {
   assert.equal(supportsCaptureExclusion('linux', '10.0.26100'), false);
 });
 
-test('native verification fails closed on a black box, denied API or timeout', async () => {
+test('native verification fails closed on a black box, denied API, timeout or missing helper', async () => {
   const win = { getNativeWindowHandle: () => Buffer.from('3412000000000000', 'hex') };
   for (const [error, stdout, expected] of [[null, 'excluded\r\n', true], [null, 'unavailable', false], [new Error('timeout'), '', false]]) {
-    assert.equal(await verifyCaptureExclusion(win, (exe, args, options, done) => {
-      assert.equal(exe, 'powershell.exe');
+    assert.equal(await verifyCaptureExclusion(win, { file: 'stepforge-hook.exe', run: (exe, args, options, done) => {
+      assert.equal(exe, 'stepforge-hook.exe');
+      assert.deepEqual(args, ['capture-excluded', '4660']);
       assert.equal(options.windowsHide, true);
       assert.equal(options.timeout, 15000);
-      const script = Buffer.from(args.at(-1), 'base64').toString('utf16le');
-      assert.match(script, /affinity -eq 17/);
-      assert.match(script, /\[long\]4660/);
       done(error, stdout);
-    }), expected);
+    } }), expected);
   }
+  assert.equal(await verifyCaptureExclusion(win, { file: null, run: () => assert.fail('nothing to run') }), false);
+  assert.equal(await verifyCaptureExclusion(win, { file: 'x.exe', run: () => { throw new Error('spawn UNKNOWN'); } }), false, 'blocked by a Windows policy');
 });
 
 const primary = { workArea: { x: 0, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 };

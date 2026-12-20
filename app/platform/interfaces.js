@@ -13,7 +13,7 @@
  * WindowContextProvider
  *   collect(osPoint?: {x,y}) -> Promise<{
  *     appName, windowTitle,
- *     elementLabel?, elementRole?, elementClass?, elementValue?,
+ *     elementLabel?, elementRole?, elementClass?,
  *     elementIsPassword?, elementAutomationId?, parentTabTitle?, inTitleBar?
  *   }>
  *   Best-effort foreground window / clicked-element context. Never throws;

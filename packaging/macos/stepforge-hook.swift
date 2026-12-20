@@ -4,20 +4,17 @@
 //   CTX <title> <app> <ms>                  the window under the click
 //   ELEM <label> <role> <id> <tab> <titlebar 0|1> <password 0|1> <app>
 //   CLICK <x> <y> <left|right|middle|button-N> <ms>
-//   KEY <name> <ms>                         shortcuts, Backspace, Escape, Enter
-//   CHAR <code> <ms>                        typed text, only with --typed-text
 //
 // Text fields are base64 UTF-8, "-" when empty. Coordinates are global
 // display points, the same units as Electron's screen module. Clicks need
-// no permission; element names need Accessibility and keys need Input
-// Monitoring, both granted to StepForge (macOS asks on behalf of the app).
+// no permission; element names need Accessibility, granted to StepForge
+// (macOS asks on behalf of the app). The keyboard is never read.
 
 import AppKit
 import ApplicationServices
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
-let captureTypedText = CommandLine.arguments.contains("--typed-text")
 let systemWide = AXUIElementCreateSystemWide()
 // An app that doesn't answer must not hold up the clicks behind it.
 AXUIElementSetMessagingTimeout(systemWide, 0.3)
@@ -189,60 +186,6 @@ func buttonName(_ type: CGEventType, _ event: CGEvent) -> String {
   }
 }
 
-let specialKeys: [Int64: String] = [
-  36: "Enter", 76: "Enter", 48: "Tab", 49: "Space", 51: "Backspace", 53: "Escape", 117: "Delete",
-  115: "Home", 119: "End", 116: "PageUp", 121: "PageDown",
-  123: "Left", 124: "Right", 125: "Down", 126: "Up",
-  122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6",
-  98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
-]
-
-func typedText(_ event: CGEvent) -> String {
-  var length = 0
-  var chars = [UniChar](repeating: 0, count: 4)
-  event.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &length, unicodeString: &chars)
-  return String(utf16CodeUnits: chars, count: length)
-}
-
-// A letter or digit key in the current keyboard layout, as the Windows hook
-// names it ("T", "5"), or a named key.
-func keyName(_ code: Int64, _ event: CGEvent) -> String? {
-  if let name = specialKeys[code] { return name }
-  guard let plain = event.copy() else { return nil }
-  plain.flags = []
-  let text = typedText(plain).uppercased()
-  guard text.count == 1, let scalar = text.unicodeScalars.first,
-        (0x30...0x39).contains(scalar.value) || (0x41...0x5A).contains(scalar.value) else { return nil }
-  return text
-}
-
-func onKey(_ event: CGEvent, _ at: Int64) {
-  let code = event.getIntegerValueField(.keyboardEventKeycode)
-  let flags = event.flags
-  // Command does on a Mac what Ctrl does on Windows; calling it Ctrl lets the
-  // shortcut titles ("Ctrl+T" -> "Open new tab") apply unchanged.
-  let command = flags.contains(.maskCommand) || flags.contains(.maskControl)
-  if command {
-    guard let name = keyName(code, event) else { return }
-    var parts = ["Ctrl"]
-    if flags.contains(.maskAlternate) { parts.append("Alt") }
-    if flags.contains(.maskShift) { parts.append("Shift") }
-    emit("KEY \((parts + [name]).joined(separator: "+")) \(at)")
-  } else if code == 51 {
-    emit("KEY Backspace \(at)")
-  } else if code == 53 {
-    emit("KEY Escape \(at)")
-  } else if code == 36 || code == 76 {
-    emit("KEY Enter \(at)")
-  } else if captureTypedText {
-    // Only reached when the user opted into typed-text capture.
-    let text = typedText(event)
-    if text.count == 1, let scalar = text.unicodeScalars.first, (0x20..<0x7F).contains(scalar.value) {
-      emit("CHAR \(scalar.value) \(at)")
-    }
-  }
-}
-
 let callback: CGEventTapCallBack = { _, type, event, _ in
   let at = nowMs()
   switch type {
@@ -252,8 +195,6 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
     // The window server answers in a moment; Accessibility, which can
     // block on another app, only ever runs on the snapshot queue.
     onClick(type, event, at)
-  case .keyDown:
-    if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { onKey(event, at) }
   default:
     break
   }
@@ -270,12 +211,7 @@ func makeTap(_ events: CGEventMask) -> CFMachPort? {
 }
 
 let clicks = mask([.leftMouseDown, .rightMouseDown, .otherMouseDown])
-// Without Input Monitoring a tap that includes keys is refused; still record clicks.
-tap = makeTap(clicks | mask([.keyDown]))
-if tap == nil {
-  tap = makeTap(clicks)
-  if tap != nil { emit("NOKEYS") }
-}
+tap = makeTap(clicks)
 guard let activeTap = tap else {
   FileHandle.standardError.write("StepForge could not watch mouse clicks.\n".data(using: .utf8)!)
   exit(2)

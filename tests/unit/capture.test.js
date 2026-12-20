@@ -626,7 +626,7 @@ test('queued click captures preserve the original event time and button', async 
   assert.deepEqual(seen, [{
     trigger: 'click',
     clickPos: { x: 7, y: 8 },
-    clickMeta: { at: 1770000000456, button: 'left', point: { x: 7, y: 8 }, keyContext: { recentTyped: '', recentShortcut: '' } },
+    clickMeta: { at: 1770000000456, button: 'left', point: { x: 7, y: 8 } },
   }]);
 });
 
@@ -1812,24 +1812,20 @@ test('Windows control context stays attached to its paired click and clears for 
   assert.deepEqual(contexts[1], { windowTitle: 'Page - Chrome', appName: 'chrome' });
 });
 
-test('the macOS hook lines give clicks, their context and shortcuts like the Windows hook', () => {
+test('the macOS hook lines give clicks, and their context like the Windows hook', () => {
   const service = makeService();
   const clicks = [];
-  const keys = [];
   service.onOsClick = (at, osPoint, button) => {
     clicks.push({ at, osPoint, button, context: service._pendingWindowContext });
     service._pendingWindowContext = null;
   };
-  service.onKeyboardEvent = (type, data, at) => keys.push([type, data, at]);
   const b64 = text => Buffer.from(text).toString('base64');
   // Exactly what packaging/macos/stepforge-hook.swift prints.
   service.ingestClickWatcherChunk([
     'READY NOAX',
-    'NOKEYS',
     `CTX ${b64('Untitled')} ${b64('TextEdit')} 1000`,
     `ELEM ${b64('Password')} ${b64('edit')} - - 0 1 ${b64('TextEdit')}`,
     'CLICK 1512 -40 right 1000',
-    'KEY Ctrl+Shift+T 1200',
     '',
   ].join('\n'), 'darwin');
   assert.equal(clicks.length, 1);
@@ -1838,7 +1834,6 @@ test('the macOS hook lines give clicks, their context and shortcuts like the Win
   assert.equal(clicks[0].context.appName, 'TextEdit');
   assert.equal(clicks[0].context.elementIsPassword, true);
   assert.equal(clicks[0].context.parentTabTitle, '');
-  assert.deepEqual(keys, [['KEY', 'Ctrl+Shift+T', 1200]]);
 });
 
 // ---- capture mode gaps -------------------------------------------------------
@@ -2057,17 +2052,47 @@ test('a Windows click falls back to the stream frame when the hook could not scr
   assert.equal(exists('2000-2.bgra'), false);
 });
 
-test('the hook screenshots clicks only while recording runs', (t) => {
-  const { service, exists } = hookShotService(t);
+test('the Windows helper is told to hook only while recording runs', () => {
+  const service = makeService();
+  const sent = [];
+  service.clickWatcher = { stdin: { write: (line) => sent.push(line) }, kill() {} };
+  service.clickSource = 'windows-hook';
   service.session = { guideId: 'g', paused: true, count: 0, intervalSec: 0 };
   service.syncPower();
-  assert.equal(exists('armed'), false);
   service.session.paused = false;
   service.syncPower();
-  assert.equal(exists('armed'), true);
-  service.session.paused = true;
+  service.togglePause(true);
+  assert.deepEqual(sent, ['pause\n', 'record\n', 'pause\n']);
+
+  service.clickSource = 'x11';
   service.syncPower();
-  assert.equal(exists('armed'), false);
+  assert.equal(sent.length, 3, 'only the Windows helper takes commands');
+});
+
+test('losing the Windows helper while recording pauses and brings the window back with a notice', (t) => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  t.after(() => Object.defineProperty(process, 'platform', platform));
+  const service = makeService();
+  const seen = [];
+  service.showWindow = () => seen.push('window');
+  service.notify = (channel, payload) => { if (channel === 'capture:diagnostic') seen.push(payload.kind); };
+  service.session = { guideId: 'g', paused: false, count: 0, intervalSec: 0 };
+  service.clickSource = 'windows-hook';
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+  service.handleClickWatcherLoss('exited with code 1');
+  Object.defineProperty(process, 'platform', platform);
+  assert.equal(service.session.paused, true);
+  assert.deepEqual(seen, ['window', 'click-helper-blocked']);
+  service.finishSession();
+});
+
+test('a lost click watcher no longer counts as a click source', () => {
+  const service = makeService();
+  service.session = { guideId: 'g', paused: false, count: 0, intervalSec: 0 };
+  service.clickSource = 'windows-hook';
+  service.handleClickWatcherLoss('spawn UNKNOWN');
+  assert.equal(service.state().clickCapture, false);
+  service.finishSession();
 });
 
 test('starting a session tells the app first, so background work gives the CPU to capturing', () => {

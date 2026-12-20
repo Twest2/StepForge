@@ -167,8 +167,8 @@ access completely, see your service above.
   like any other file in that account.
 - On Windows, StepForge also keeps a DPAPI-encrypted copy of each sign-in
   under `HKEY_CURRENT_USER\Software\StepForge`, so an update doesn't sign you
-  out. It uses PowerShell for this, which some security software reports as
-  DPAPI activity. Disconnecting removes it.
+  out. `stepforge-vault.exe` does this, and some security software may report
+  it as [DPAPI activity](windows/security-software.md). Disconnecting removes it.
 
 The [privacy policy](PRIVACY.md#optional-google-drive-sync) lists exactly what
 is sent, and the [security overview](SECURITY.md) explains how it's

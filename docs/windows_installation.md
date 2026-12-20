@@ -11,14 +11,17 @@ work PC where the Store is turned off. It takes about two minutes.
 >
 > To make a guide on someone else's PC without installing StepForge there,
 > use the [portable version](windows/portable.md).
+>
+> On a work PC, ask your IT team first. [StepForge and security
+> software](windows/security-software.md) has what they need to review it.
 
 Requires Windows 10 or 11, 64-bit.
 
 | | Store | Chocolatey | `.exe` (this page) |
 | --- | --- | --- | --- |
-| Updates | Automatic | **Update now** in Settings → About | **Update now**, if you keep the Chocolatey option |
+| Updates | Automatic | `choco upgrade stepforge -y` | Download the new installer |
 | Windows warning | None | None | **Windows protected your PC**, the first time |
-| Admin rights | Not needed | Needed | Needed for all-users installs or Chocolatey updates |
+| Admin rights | Not needed | Needed | Needed for all-users installs |
 
 *The steps below were recorded and exported with StepForge. Red circles mark
 where to click.*
@@ -70,12 +73,8 @@ users** of this computer. Installing for all users needs administrator rights.
 
 ![The install location page](steps-windows_installation/008-select-next.png)
 
-**2.6** On the **Desktop Icon** page, click **Next**. On the **Updates**
-page, leave **Keep StepForge updated with Chocolatey** checked so you can
-update later with one click, then click **Install**. If Windows asks for
-administrator approval and you decline, StepForge is still installed, just
-without Chocolatey updates
-([more about this option](windows/chocolatey.md#already-installed-from-the-exe)).
+**2.6** On the **Desktop Icon** page, choose whether you want one, then click
+**Install**.
 
 ![The Install button](steps-windows_installation/009-select-install.png)
 
@@ -95,10 +94,7 @@ These are for the `.exe` installer. For the Store version, see
 [Uninstall](windows/microsoft-store.md#uninstall).
 
 **To update,** open **Settings → About** and press **Check for updates**.
-If you kept the Chocolatey option during setup, press **Update now** and
-approve the administrator prompt; StepForge updates and opens again (see
-[Update](windows/chocolatey.md#update)). Otherwise, download and run the
-newest installer from
+Download and run the newest installer from
 [Releases](https://github.com/Twest2/StepForge/releases/latest). Your guides
 and settings are kept either way.
 

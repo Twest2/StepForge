@@ -127,8 +127,10 @@ jobs:
           STEPFORGE_TCC_GRANT: '1'
         run: bash tests/checks/test_macos.sh
 
+      # Logs are a convenience; GitHub's artifact service timing out must not fail the job.
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: macos-app-${{ matrix.arch }}
           path: |

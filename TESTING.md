@@ -148,6 +148,24 @@ Unregister-Event sf
 - [ ] Rename `build\windows` and run `node scripts/package-windows.js`. It must
   fail with "stepforge-hook.exe is missing". Rename it back.
 
+- [ ] The Store package runs. Turn on Developer Mode in Windows settings, then
+  register the unsigned test package:
+
+  ```powershell
+  Copy-Item releases\*.appx "$env:TEMP\sf-store.zip"
+  Expand-Archive "$env:TEMP\sf-store.zip" "$env:TEMP\sf-store"
+  Add-AppxPackage -Register "$env:TEMP\sf-store\AppxManifest.xml"
+  ```
+
+  Open **StepForge** from the Start menu. Record ten clicks, pause and resume,
+  then connect a cloud account and restart the app. Clicks become steps, the
+  account stays connected, and no PowerShell starts. Then remove it:
+
+  ```powershell
+  Get-AppxPackage StepForge.BuildCheck | Remove-AppxPackage
+  Remove-Item "$env:TEMP\sf-store*" -Recurse
+  ```
+
 ### 8. Security scan
 
 - [ ] Scan the results with the PC's own antivirus. For Defender:

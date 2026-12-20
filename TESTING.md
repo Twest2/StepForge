@@ -82,9 +82,6 @@ build\windows\stepforge-hook.exe watch 0
 - [ ] Pressing keys in another window prints nothing.
 - [ ] Type `pause`: clicks print nothing. Type `record`: they print again.
 - [ ] Ctrl+Z then Enter ends it, and `Get-Process stepforge-hook` finds nothing.
-- [ ] With `watch 0 --typed-text`, typing prints `CHAR` lines and Ctrl+T prints
-  `KEY Ctrl+T`.
-
 ### 4. No PowerShell while recording
 
 Start this in a second window as administrator, then start the app with
@@ -204,11 +201,12 @@ Unregister-Event sf
 
 ### 10. Keyboard
 
-- [ ] With default settings, press Ctrl+T and then click. The step records, but
-  its title no longer says "Open new tab". This is expected: StepForge doesn't
-  install a keyboard hook any more unless typed text is on.
-- [ ] Set `capture.captureTypedText` to `true` in the settings file and restart.
-  Titles use typed text and shortcuts again. Set it back to `false`.
+- [ ] Press Ctrl+T, type a word, then click. The step is named from the click,
+  and the guide's files contain neither the word nor "Ctrl+T" unless they were
+  on screen.
+- [ ] Add `"captureTypedText": true` under `capture` in the settings file and
+  restart. Nothing changes: the setting no longer exists.
+- [ ] The capture and pause shortcuts still work.
 
 ### 11. Sign-ins
 

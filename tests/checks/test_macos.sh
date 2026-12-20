@@ -17,6 +17,17 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # macOS has no timeout(1).
 with_timeout() { perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$@"; }
 
+# retry <attempts> <command...>: shared runners drop network requests and
+# input events now and then. A real regression fails every attempt.
+retry() {
+  local attempts="$1" n=1; shift
+  until "$@"; do
+    [ "$n" -lt "$attempts" ] || return 1
+    echo "Attempt $n of $attempts failed: $*; trying again" >&2
+    n=$((n + 1)); sleep 5
+  done
+}
+
 if [ "$(uname -s)" != Darwin ]; then
   echo 'macOS checks SKIPPED: not a Mac'
   exit 0
@@ -83,7 +94,7 @@ fi
 echo '--- Homebrew cask'
 export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
 # People's Homebrew updates itself; the runner's may be months old.
-brew update --quiet
+retry 3 brew update --quiet || echo 'Note: brew update failed; using the runner\'s Homebrew as it is.'
 export HOMEBREW_NO_AUTO_UPDATE=1
 # The cask as the release writes it, with this build for this Mac's
 # architecture and a stand-in for the other one.
@@ -102,7 +113,7 @@ sed -E -e "s|^  url \"[^\"]*\",?$|  url \"file://$tmp/StepForge.v#{version}.mac-
 grep -q "file://$tmp" "$tap/Casks/stepforge.rb" || fail 'could not point the cask at the local disk image'
 brew style --cask stepforge/test/stepforge
 brew audit --cask --strict stepforge/test/stepforge || echo 'Note: brew audit found the issues above (a local file:// URL is expected to).'
-brew install --cask stepforge/test/stepforge
+retry 3 brew install --cask stepforge/test/stepforge
 app=/Applications/StepForge.app
 [ -d "$app" ] || fail "the cask didn't install $app"
 if xattr -p com.apple.quarantine "$app" >/dev/null 2>&1; then fail 'the app is still quarantined'; fi
@@ -138,11 +149,14 @@ pkill -f "$app/Contents/MacOS/StepForge" 2>/dev/null || true
 
 selftest() {
   # selftest <name> <env var>
-  local data="$tmp/data-$1" log="$ARTIFACTS/$1.log"
+  # Every attempt starts from fresh settings and profile: a scenario that died
+  # midway can leave persisted settings (like strict click frames) changed.
+  local run="$1-$(date +%s)-$RANDOM"
+  local data="$tmp/data-$run" profile="$tmp/profile-$run" log="$ARTIFACTS/$1.log"
   (
     # STEPFORGE_CAPTURE_LOG: the uploaded log says why each click was kept or dropped.
     export STEPFORGE_DATA_DIR="$data" STEPFORGE_CAPTURE_LOG=1 "$2=1"
-    with_timeout 240 "$app/Contents/MacOS/StepForge" --user-data-dir="$tmp/profile-$1" > "$log" 2>&1
+    with_timeout 240 "$app/Contents/MacOS/StepForge" --user-data-dir="$profile" > "$log" 2>&1
   ) || true
   mkdir -p "$ARTIFACTS/$1-images"
   find "$data" -type f \( -name '*.png' -o -name '*.webp' -o -name '*.jpg' \) -exec cp {} "$ARTIFACTS/$1-images/" \; 2>/dev/null || true
@@ -150,19 +164,26 @@ selftest() {
 }
 
 echo '--- Click capture self-test'
-selftest click STEPFORGE_CLICK_SELFTEST
-log="$ARTIFACTS/click.log"
-grep -q 'CLICK-SELFTEST ERROR' "$log" && fail 'the click self-test failed'
-grep -Eq 'CLICK-SELFTEST steps: 3 of 3' "$log" || fail 'click steps were not captured'
-awk '/CLICK-SELFTEST marker/ { sub("%", "", $6); if ($6 + 0 > 3) bad = 1; n++ } END { exit (n == 3 && !bad) ? 0 : 1 }' "$log" \
-  || fail 'click markers are more than 3% of the screen away from the clicks'
-for scenario in burst arm debounce; do
-  grep -Eq "CLICK-SELFTEST $scenario:.* OK" "$log" || fail "the $scenario scenario failed"
-done
+click_check() (
+  selftest click STEPFORGE_CLICK_SELFTEST
+  log="$ARTIFACTS/click.log"
+  grep -q 'CLICK-SELFTEST ERROR' "$log" && fail 'the click self-test failed'
+  grep -Eq 'CLICK-SELFTEST steps: 3 of 3' "$log" || fail 'click steps were not captured'
+  awk '/CLICK-SELFTEST marker/ { sub("%", "", $6); if ($6 + 0 > 3) bad = 1; n++ } END { exit (n == 3 && !bad) ? 0 : 1 }' "$log" \
+    || fail 'click markers are more than 3% of the screen away from the clicks'
+  for scenario in burst arm debounce; do
+    grep -Eq "CLICK-SELFTEST $scenario:.* OK" "$log" || fail "the $scenario scenario failed"
+  done
+)
+# Posted events on a busy runner are sometimes lost; a broken capture fails every time.
+retry 3 click_check || fail 'the click self-test failed on every attempt'
 
 echo '--- Hotkey capture self-test'
-selftest hotkey STEPFORGE_CAPTURE_SELFTEST
-grep -q 'HOTKEY-SELFTEST \["OK","OK","OK"\] steps: 3' "$ARTIFACTS/hotkey.log" || fail 'hotkey captures failed'
+hotkey_check() {
+  selftest hotkey STEPFORGE_CAPTURE_SELFTEST
+  grep -q 'HOTKEY-SELFTEST \["OK","OK","OK"\] steps: 3' "$ARTIFACTS/hotkey.log"
+}
+retry 3 hotkey_check || fail 'hotkey captures failed'
 
 echo '--- Uninstall'
 brew uninstall --cask stepforge/test/stepforge

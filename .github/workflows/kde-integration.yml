@@ -65,6 +65,7 @@ jobs:
           bash tests/integration/linux/kde-installed.test.sh "${packages[0]}" 2>&1 | tee kde-installed.log
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: kde-${{ matrix.format }}-integration-log
           path: kde-installed.log
@@ -121,6 +122,7 @@ jobs:
             -v "$RUNNER_TEMP/kde-desktop:/artifacts" stepforge-kde-desktop-test
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: kde-full-desktop-results
           path: ${{ runner.temp }}/kde-desktop/

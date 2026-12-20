@@ -50,11 +50,11 @@ The last command must print `Built ...` twice. If it prints `error CS` or
 - [ ] `node --test tests/unit/windows-helpers.test.js` passes, and **the real
   helpers** is not skipped.
 - [ ] `npm test` passes.
-- [ ] The Update now and Chocolatey scripts pass on Windows PowerShell 5.1:
+- [ ] The Chocolatey setup script passes on Windows PowerShell 5.1:
 
   ```powershell
   $env:STEPFORGE_PWSH = 'powershell'
-  node --test tests/unit/windows-update-script.test.js tests/unit/chocolatey-setup-helper.test.js
+  node --test tests/unit/chocolatey-setup-helper.test.js
   Remove-Item Env:STEPFORGE_PWSH
   ```
 
@@ -222,9 +222,9 @@ Use a packaged build: checkouts don't back up sign-ins.
 - [ ] Silent install and uninstall with StepForge running stop with exit code 2
   after about 10 seconds, and StepForge keeps working.
 - [ ] Uninstall asks you to close StepForge if it's running, then works.
-- [ ] If you have a Chocolatey install, press **Update now**. Windows asks for
-  approval, the update window opens and StepForge reopens. Declining shows
-  "Update cancelled".
+- [ ] With a Chocolatey install older than the latest release, **Check for
+  updates** shows `choco upgrade stepforge -y`. **Copy** copies it, and nothing
+  opens. Close StepForge and run it in an administrator PowerShell: it updates.
 - [ ] The portable `.exe` records, and its temporary folder is gone after you
   close it.
 

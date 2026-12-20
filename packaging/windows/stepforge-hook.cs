@@ -591,7 +591,10 @@ internal static class SFWindows {
   // Menus, dropdown lists, tooltips and toolbars that never take focus.
   private static bool IsPopup(IntPtr w) {
     if ((GetWindowLong(w, GWL_EXSTYLE) & WS_EX_NOACTIVATE) != 0) return true;
-    if (ClassName(w) == "#32768") return true;
+    // Menus, combo box lists and text box suggestions. The last two are separate
+    // windows that name no owner.
+    string name = ClassName(w);
+    if (name == "#32768" || name == "ComboLBox" || name == "Auto-Suggest Dropdown") return true;
     return GetWindow(w, GW_OWNER) != IntPtr.Zero && (GetWindowLong(w, GWL_STYLE) & WS_CAPTION) != WS_CAPTION;
   }
 

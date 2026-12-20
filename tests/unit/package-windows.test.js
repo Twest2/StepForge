@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -175,6 +176,31 @@ test('building the portable .exe puts only StepForge.v<version>.portable.exe in 
   // Not win-unpacked's StepForge.exe, nor anything else the build leaves.
   assert.deepEqual(fs.readdirSync(releaseDir), [`StepForge.v${BUILD_VERSION}.portable.exe`]);
   assert.equal(fs.readFileSync(written, 'utf8'), `portable ${BUILD_VERSION}`);
+});
+
+test('a failed package build exits with an error code', (t) => {
+  const dir = makeTmpDir('windows-package-exit');
+  t.after(() => rmrf(dir));
+  // The real electron-builder, with only its build() failing. A real build also
+  // gets temporary folders from temp-file, which sets its own exit code.
+  const stub = path.join(dir, 'stub.js');
+  fs.writeFileSync(stub, `const Module = require('node:module');
+const load = Module._load;
+Module._load = function (name, ...rest) {
+  const loaded = load.call(this, name, ...rest);
+  return name === 'electron-builder' ? { ...loaded, build: async () => {
+    await new (require(${JSON.stringify(require.resolve('temp-file'))}).TmpDir)('test').getTempDir();
+    throw new Error('makensis exited with 1');
+  } } : loaded;
+};`);
+  for (const args of [['package-windows.js'], ['package-windows.js', '--portable'], ['package-windows-store.js', '--test-identity']]) {
+    const [script, ...flags] = args;
+    const run = spawnSync(process.execPath, ['--require', stub, path.resolve(__dirname, '../../scripts', script), ...flags], {
+      encoding: 'utf8', env: { ...process.env, STEPFORGE_RELEASE_DIR: path.join(dir, 'releases'), TEMP: dir, TMP: dir, TMPDIR: dir },
+    });
+    assert.equal(run.status, 1, `${args.join(' ')}: ${run.stderr}`);
+    assert.match(run.stderr, /build failed: makensis exited with 1/);
+  }
 });
 
 test('a portable build that produces no .exe, or fails, fails the release', async (t) => {

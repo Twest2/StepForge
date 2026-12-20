@@ -179,8 +179,9 @@ async function buildWindowsPortable({
 if (require.main === module) {
   const run = process.argv.includes('--portable') ? buildWindowsPortable : buildWindowsInstaller;
   run().catch((err) => {
-    console.error(err.message || err);
-    process.exitCode = 1;
+    // Not process.exitCode: async-exit-hook, which electron-builder loads, ends
+    // the process with code 0, so a failed build would look like a good one.
+    process.stderr.write(`${err.message || err}\n`, () => process.exit(1));
   });
 }
 

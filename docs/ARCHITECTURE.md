@@ -285,10 +285,9 @@ click position. Three pieces make that hold:
    clicked window's area), an `xinput test-xi2 --root` watcher on
    X11, and on macOS an event tap (`packaging/macos/stepforge-hook.swift`,
    built by `scripts/build-macos-hook.sh` and shipped in the app's
-   Resources) that prints the Windows hook's `CTX`/`ELEM`/`CLICK`/`KEY`
+   Resources) that prints the Windows hook's `CTX`/`ELEM`/`CLICK`
    lines without `WIN` and `SHOT`. Its coordinates are already display
-   points, so `osPointToDip` passes them through. Command shortcuts are
-   reported as `Ctrl+…` so the shortcut titles apply unchanged. The legacy Linux/X11 parser carries event-time `root:` coordinates and merges
+   points, so `osPointToDip` passes them through. The legacy Linux/X11 parser carries event-time `root:` coordinates and merges
    raw/regular twin blocks structurally — there is no time-based debounce
    that could drop fast clicks, only suppression of identical duplicate
    deliveries. Physical coordinates convert to DIP via
@@ -419,7 +418,8 @@ part of Windows, and every Windows package ships them in `resources`.
 
 StepForge used to compile this code through PowerShell while recording, which
 security software reports. Don't add a PowerShell fallback. The vault is a
-separate program so that nothing both watches input and reads sign-ins.
+separate program so that nothing both watches input and reads sign-ins. Neither
+hook reads the keyboard, because security software treats that as a keylogger.
 
 `capture.js` writes `record` and `pause` to the hook's stdin. It exits when
 stdin closes, which also happens if StepForge crashes.

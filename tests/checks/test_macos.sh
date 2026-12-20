@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # macOS checks, run by CI on a Mac after `npm run package:macos`:
-#  1. the input hook prints clicks, their context and shortcuts for posted events;
+#  1. the input hook prints clicks and their context, and nothing for posted keys;
 #  2. the disk image installs from a Homebrew cask, unquarantined and still signed;
 #  3. the installed app opens and captures steps (main.js's click and hotkey self-tests).
 # STEPFORGE_TCC_GRANT=1 first grants the permissions in the TCC database
@@ -72,12 +72,7 @@ grep -q '^READY' "$tmp/hook.out" || fail "the hook didn't start: $(cat "$tmp/hoo
 grep -Eq "^CLICK $x $y left [0-9]{13}$" "$tmp/hook.out" || fail 'no left click'
 grep -Eq "^CLICK $x $y right [0-9]{13}$" "$tmp/hook.out" || fail 'no right click'
 [ "$(grep -c '^CTX ' "$tmp/hook.out")" -eq 2 ] || fail 'each click needs its window context'
-if grep -q '^NOKEYS' "$tmp/hook.out"; then
-  echo 'Keys not checked: the hook has no Input Monitoring permission here.'
-else
-  grep -Eq '^KEY Ctrl\+T [0-9]{13}$' "$tmp/hook.out" || fail 'Cmd+T was not reported as Ctrl+T'
-  grep -Eq '^KEY Escape [0-9]{13}$' "$tmp/hook.out" || fail 'Escape was not reported'
-fi
+if grep -Eq '^(KEY|CHAR) ' "$tmp/hook.out"; then fail 'the hook read the keyboard'; fi
 if grep -q '^READY NOAX' "$tmp/hook.out"; then
   echo 'Element names not checked: the hook has no Accessibility permission here.'
 else

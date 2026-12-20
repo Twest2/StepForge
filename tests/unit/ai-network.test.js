@@ -146,37 +146,6 @@ test('cancelInflight aborts an outstanding request', async (t) => {
   assert.match(result.reason, /cancel/i);
 });
 
-// ---- typed-text capture is off by default ----------------------------------
-
-function makeCaptureService(settingsOverrides = {}) {
-  const settingsData = { 'capture.mode': 'fullscreen', ...settingsOverrides };
-  return new CaptureService({
-    store: {},
-    settings: { get: (k) => (k in settingsData ? settingsData[k] : null) },
-    getWindow: () => null,
-    notify: () => {},
-    screenApi: { getCursorScreenPoint: () => ({ x: 0, y: 0 }), getAllDisplays: () => [] },
-  });
-}
-
-test('raw typed text is ignored unless explicitly enabled', () => {
-  const off = makeCaptureService();
-  off.onKeyboardEvent('CHAR', 'h'.charCodeAt(0), Date.now());
-  off.onKeyboardEvent('CHAR', 'i'.charCodeAt(0), Date.now());
-  assert.equal(off.snapshotKeyContext().recentTyped, '', 'typed text must not be buffered by default');
-
-  const on = makeCaptureService({ 'capture.captureTypedText': true });
-  on.onKeyboardEvent('CHAR', 'h'.charCodeAt(0), Date.now());
-  on.onKeyboardEvent('CHAR', 'i'.charCodeAt(0), Date.now());
-  assert.equal(on.snapshotKeyContext().recentTyped, 'hi');
-});
-
-test('shortcut detection still works with typed text disabled', () => {
-  const off = makeCaptureService();
-  off.onKeyboardEvent('KEY', 'Ctrl+T', Date.now());
-  assert.equal(off.snapshotKeyContext().recentShortcut, 'Ctrl+T');
-});
-
 // ---- stale AI responses cannot overwrite user edits --------------------------
 
 test('an AI patch built from stale data does not clobber a mid-generation user edit', async (t) => {
@@ -253,10 +222,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 
-test('Windows only gets a keyboard hook when typed text is opted in', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'packaging/windows/stepforge-hook.cs'), 'utf8');
-  assert.equal(src.match(/SetWindowsHookEx\(WH_KEYBOARD_LL/g).length, 1);
-  assert.match(src, /if \(CaptureTypedText\) keyHook = SetWindowsHookEx\(WH_KEYBOARD_LL/);
-  const capture = fs.readFileSync(path.join(ROOT, 'app/capture.js'), 'utf8');
-  assert.match(capture, /'watch', String\(process\.pid\), \.\.\.\(this\.settings\.get\('capture\.captureTypedText'\) === true \? \['--typed-text'\] : \[\]\)/);
+test('the input helpers never read the keyboard', () => {
+  for (const file of ['packaging/windows/stepforge-hook.cs', 'packaging/macos/stepforge-hook.swift']) {
+    const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.doesNotMatch(src, /WH_KEYBOARD|KBDLLHOOK|Get(Async)?KeyState|GetKeyboardState|RawInput|ToUnicode|keyDown|keyboardGetUnicodeString|"KEY |"CHAR /, file);
+  }
 });

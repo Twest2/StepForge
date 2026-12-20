@@ -3,9 +3,9 @@
 // Windows. It runs only while a recording session is open, except for the
 // one-off reads below, and never uses the network.
 //
-//   stepforge-hook.exe watch <StepForge pid> [--typed-text]
-//     Prints a line for each click (CTX, WIN, ELEM, CLICK, SHOT), and KEY and
-//     CHAR lines with --typed-text. See SFHook.Run for its commands.
+//   stepforge-hook.exe watch <StepForge pid>
+//     Prints a line for each click (CTX, WIN, ELEM, CLICK, SHOT). It never reads
+//     the keyboard. See SFHook.Run for its commands.
 //     STEPFORGE_SHOT_DIR and STEPFORGE_HIDE_CURSOR control click screenshots.
 //   stepforge-hook.exe active-window
 //     Prints the active window's area (see SFWindows.Active).
@@ -32,7 +32,7 @@ internal static class Program {
     try {
       switch (command) {
         case "watch":
-          SFHook.Run(Number(args[1]), Array.IndexOf(args, "--typed-text") > 0);
+          SFHook.Run(Number(args[1]));
           return 0;
         case "active-window":
           Console.Out.WriteLine(SFWindows.Active());
@@ -62,26 +62,20 @@ internal static class Program {
 
 internal static class SFHook {
   private const int WH_MOUSE_LL = 14;
-  private const int WH_KEYBOARD_LL = 13;
   private const int WM_LBUTTONDOWN = 0x0201;
   private const int WM_RBUTTONDOWN = 0x0204;
   private const int WM_MBUTTONDOWN = 0x0207;
   private const int WM_XBUTTONDOWN = 0x020B;
-  private const int WM_KEYDOWN = 0x0100;
-  private const int WM_SYSKEYDOWN = 0x0104;
   private const long UnixEpochMilliseconds = 62135596800000L;
   private const uint WM_QUIT = 0x0012;
-  private const uint WM_RECORD = 0x8001; // WM_APP + 1: take the hooks
-  private const uint WM_PAUSE = 0x8002;  // WM_APP + 2: let them go
+  private const uint WM_RECORD = 0x8001; // WM_APP + 1: take the hook
+  private const uint WM_PAUSE = 0x8002;  // WM_APP + 2: let it go
 
   private static uint AppProcessId;
-  private static bool CaptureTypedText;
   private static uint mainThread;
   private static volatile bool recording;
   private static IntPtr hook = IntPtr.Zero;
-  private static IntPtr keyHook = IntPtr.Zero;
   private static LowLevelMouseProc proc = MouseHookCallback;
-  private static LowLevelKeyboardProc keyProc = KeyboardHookCallback;
   private static readonly ConcurrentQueue<string> queue = new ConcurrentQueue<string>();
   private static readonly AutoResetEvent signal = new AutoResetEvent(false);
   private static readonly string ShotDir = Environment.GetEnvironmentVariable("STEPFORGE_SHOT_DIR");
@@ -142,33 +136,10 @@ internal static class SFHook {
     public POINT pt;
   }
 
-  [StructLayout(LayoutKind.Sequential)]
-  private struct KBDLLHOOKSTRUCT {
-    public uint vkCode;
-    public uint scanCode;
-    public uint flags;
-    public uint time;
-    public UIntPtr dwExtraInfo;
-  }
-
   private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
-  private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
   [DllImport("user32.dll", SetLastError = true)]
   private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
-
-  [DllImport("user32.dll", SetLastError = true)]
-  private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
-
-  [DllImport("user32.dll")]
-  private static extern short GetKeyState(int nVirtKey);
-
-  [DllImport("user32.dll")]
-  private static extern bool GetKeyboardState([Out] byte[] lpKeyState);
-
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-  private static extern int ToUnicode(uint wVirtKey, uint wScanCode, byte[] lpKeyState,
-      System.Text.StringBuilder pwszBuff, int cchBuff, uint wFlags);
 
   [DllImport("user32.dll", SetLastError = true)]
   private static extern bool UnhookWindowsHookEx(IntPtr hhk);
@@ -311,13 +282,12 @@ internal static class SFHook {
 
   /**
    * Runs until StepForge closes stdin, which Windows also does if StepForge
-   * crashes. Commands on stdin, one per line: "record" takes the hooks and
-   * prints READY, "pause" lets them go, so nothing is hooked or read while
+   * crashes. Commands on stdin, one per line: "record" takes the hook and
+   * prints READY, "pause" lets it go, so nothing is hooked or read while
    * recording is paused.
    */
-  public static void Run(uint appProcessId, bool captureTypedText) {
+  public static void Run(uint appProcessId) {
     AppProcessId = appProcessId;
-    CaptureTypedText = captureTypedText;
     // In a power-saving plan Windows starves background processes, and skips
     // a hook whose callback is slower than LowLevelHooksTimeout: clicks go
     // missing while the process looks healthy.
@@ -374,9 +344,6 @@ internal static class SFHook {
     if (hook == IntPtr.Zero) {
       throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
-    // Only for people who turned on typed-text capture. Without it StepForge
-    // never installs a keyboard hook. If it fails, clicks still work.
-    if (CaptureTypedText) keyHook = SetWindowsHookEx(WH_KEYBOARD_LL, keyProc, GetModuleHandle(null), 0);
     recording = true;
     queue.Enqueue("READY");
     signal.Set();
@@ -386,9 +353,7 @@ internal static class SFHook {
     recording = false;
     hoveredElement = null;
     if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook);
-    if (keyHook != IntPtr.Zero) UnhookWindowsHookEx(keyHook);
     hook = IntPtr.Zero;
-    keyHook = IntPtr.Zero;
   }
 
   private static void WriterLoop() {
@@ -506,76 +471,6 @@ internal static class SFHook {
       }
     }
     return CallNextHookEx(hook, nCode, wParam, lParam);
-  }
-
-  private static IntPtr KeyboardHookCallback(int nCode, IntPtr wParam, IntPtr lParam) {
-    if (nCode >= 0 && (wParam.ToInt32() == WM_KEYDOWN || wParam.ToInt32() == WM_SYSKEYDOWN)) {
-      try {
-        KBDLLHOOKSTRUCT kb = (KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(KBDLLHOOKSTRUCT));
-        int vk = (int)kb.vkCode;
-        bool ctrl = (GetKeyState(0x11) & 0x8000) != 0;
-        bool alt  = (GetKeyState(0x12) & 0x8000) != 0;
-        bool shift = (GetKeyState(0x10) & 0x8000) != 0;
-        // Skip standalone modifier keys.
-        bool isMod = vk == 0x10 || vk == 0x11 || vk == 0x12 || vk == 0x5B || vk == 0x5C;
-        if (!isMod) {
-          long unixMs = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond - UnixEpochMilliseconds;
-          if (ctrl || alt) {
-            // Emit shortcut: "KEY Ctrl+T 123456"
-            string name = VkName(vk);
-            if (name != null) {
-              string mods = (ctrl ? "Ctrl" : "") + (ctrl && (alt || shift) ? "+" : "") +
-                            (alt ? "Alt" : "") + ((alt || ctrl) && shift ? "+" : "") +
-                            (shift ? "Shift" : "");
-              queue.Enqueue("KEY " + mods + "+" + name + " " + unixMs);
-              signal.Set();
-            }
-          } else if (vk == 0x08) {
-            queue.Enqueue("KEY Backspace " + unixMs); signal.Set();
-          } else if (vk == 0x1B) {
-            queue.Enqueue("KEY Escape " + unixMs); signal.Set();
-          } else if (vk == 0x0D) {
-            queue.Enqueue("KEY Enter " + unixMs); signal.Set();
-          } else {
-            // Map to Unicode character using current keyboard layout + shift
-            // state.
-            byte[] ks = new byte[256];
-            GetKeyboardState(ks);
-            var sb = new System.Text.StringBuilder(4);
-            int res = ToUnicode(kb.vkCode, kb.scanCode, ks, sb, 4, 0);
-            if (res > 0) {
-              char ch = sb[0];
-              if (ch >= 0x20 && ch < 0x7F) {
-                queue.Enqueue("CHAR " + (int)ch + " " + unixMs);
-                signal.Set();
-              }
-            }
-          }
-        }
-      } catch { }
-    }
-    return CallNextHookEx(keyHook, nCode, wParam, lParam);
-  }
-
-  private static string VkName(int vk) {
-    if (vk >= 0x41 && vk <= 0x5A) return ((char)vk).ToString(); // A-Z
-    if (vk >= 0x30 && vk <= 0x39) return ((char)vk).ToString(); // 0-9
-    if (vk >= 0x70 && vk <= 0x87) return "F" + (vk - 0x6F);    // F1-F24
-    switch (vk) {
-      case 0x09: return "Tab";
-      case 0x0D: return "Enter";
-      case 0x1B: return "Escape";
-      case 0x20: return "Space";
-      case 0x21: return "PageUp";    case 0x22: return "PageDown";
-      case 0x23: return "End";       case 0x24: return "Home";
-      case 0x25: return "Left";      case 0x26: return "Up";
-      case 0x27: return "Right";     case 0x28: return "Down";
-      case 0x2E: return "Delete";
-      case 0x6B: case 0xBB: return "Plus";
-      case 0x6D: case 0xBD: return "Minus";
-      case 0xBE: return "Period";    case 0xBF: return "Slash";
-      default: return null;
-    }
   }
 
   private static string ButtonName(int message, IntPtr lParam) {
@@ -765,10 +660,6 @@ internal static class SFContext {
       Line("elementIsPassword", password ? "true" : "");
       Line("elementLabel", password ? "Password" : current.Name);
       Line("elementRole", SFHook.RoleName(current.ControlType));
-      object value;
-      if (!password && element.TryGetCurrentPattern(ValuePattern.Pattern, out value)) {
-        Line("elementValue", ((ValuePattern)value).Current.Value);
-      }
     } catch { }
   }
 

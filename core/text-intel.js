@@ -85,60 +85,10 @@ const SEARCH_ENGINE_PAGE_NAMES = new Set([
   'brave search',
 ]);
 
-// Common keyboard shortcuts → short action descriptions used as step titles.
-const SHORTCUT_TITLES = {
-  'Ctrl+T':          'Open new tab',
-  'Ctrl+N':          'Open new window',
-  'Ctrl+W':          'Close tab',
-  'Ctrl+Shift+T':    'Reopen closed tab',
-  'Ctrl+Shift+N':    'Open incognito window',
-  'Ctrl+S':          'Save',
-  'Ctrl+Shift+S':    'Save as',
-  'Ctrl+Z':          'Undo',
-  'Ctrl+Y':          'Redo',
-  'Ctrl+Shift+Z':    'Redo',
-  'Ctrl+C':          'Copy selection',
-  'Ctrl+V':          'Paste',
-  'Ctrl+X':          'Cut selection',
-  'Ctrl+A':          'Select all',
-  'Ctrl+F':          'Open Find',
-  'Ctrl+H':          'Open Find and Replace',
-  'Ctrl+R':          'Reload page',
-  'Ctrl+Shift+R':    'Hard reload page',
-  'Ctrl+L':          'Focus address bar',
-  'Ctrl+D':          'Bookmark page',
-  'Ctrl+Tab':        'Switch to next tab',
-  'Ctrl+Shift+Tab':  'Switch to previous tab',
-  'Ctrl+Plus':       'Zoom in',
-  'Ctrl+Minus':      'Zoom out',
-  'Ctrl+0':          'Reset zoom',
-  'Ctrl+P':          'Print',
-  'Ctrl+O':          'Open file',
-  'Ctrl+E':          'Focus search bar',
-  'Ctrl+K':          'Focus search bar',
-  'Ctrl+G':          'Go to line',
-  'Ctrl+B':          'Toggle sidebar',
-  'Ctrl+Shift+P':    'Open command palette',
-  'Ctrl+Shift+E':    'Show file explorer',
-  'Ctrl+Shift+G':    'Show source control',
-  'Ctrl+Shift+D':    'Show debug panel',
-  'Ctrl+Shift+X':    'Show extensions',
-  'Alt+F4':          'Close window',
-  'Alt+Left':        'Go back',
-  'Alt+Right':       'Go forward',
-  'Alt+Tab':         'Switch application',
-  'F2':              'Rename',
-  'F3':              'Find next',
-  'F4':              'Open address bar',
-  'F5':              'Reload page',
-  'F11':             'Toggle fullscreen',
-  'F12':             'Open developer tools',
-};
-
 // Every capture title StepForge builds, as whole sentences translators can
-// reorder. Verbs are keyed by the English verb the code picks. SHORTCUT_TITLES
-// and DEFAULT_CAPTURE_TITLES are translated too; `npm run translations` reads
-// all three through CAPTURE_TITLE_TEXTS.
+// reorder. Verbs are keyed by the English verb the code picks.
+// DEFAULT_CAPTURE_TITLES are translated too; `npm run translations` reads both
+// through CAPTURE_TITLE_TEXTS.
 const CAPTURE_TITLE_TEXT = {
   Click: 'Click {target}',
   Select: 'Select {target}',
@@ -148,7 +98,6 @@ const CAPTURE_TITLE_TEXT = {
   'Search for': 'Search for {target}',
   Open: 'Open {target}',
   Enter: 'Enter {target}',
-  searchTyped: 'Search for "{text}"',
   searchResult: 'Select a {query} result',
   closeTab: 'Close "{tab}" tab',
   closeApp: 'Close {app}',
@@ -162,7 +111,6 @@ const CAPTURE_TITLE_TEXT = {
 
 const CAPTURE_TITLE_TEXTS = [...new Set([
   ...Object.values(CAPTURE_TITLE_TEXT),
-  ...Object.values(SHORTCUT_TITLES),
   ...Object.values(DEFAULT_CAPTURE_TITLES),
   'Capture',
 ])];
@@ -539,19 +487,14 @@ function isPasswordField(metadata = {}) {
 }
 
 /**
- * The title a new capture gets, from what was clicked or typed. `t` is the
+ * The title a new capture gets, from what was clicked. `t` is the
  * interface translator: the words StepForge adds ("Click", "in {app}") are
  * translated, and names read from the screen are kept as they are.
  */
-function buildCaptureTitle({ mode = 'fullscreen', metadata = {}, ocrText = '', recentTyped = '', recentShortcut = '', clickKind = '', t = ENGLISH } = {}) {
+function buildCaptureTitle({ mode = 'fullscreen', metadata = {}, ocrText = '', clickKind = '', t = ENGLISH } = {}) {
   const app = cleanAppName(metadata.appName);
   const qualify = title => app ? qualifyTitleWithApp(title, metadata.appName, t) : title;
   const action = (verb, target) => t(CAPTURE_TITLE_TEXT[verb], { target });
-
-  // 1. Keyboard shortcut → most reliable signal for "what action did the user take".
-  if (recentShortcut && SHORTCUT_TITLES[recentShortcut]) {
-    return qualify(t(SHORTCUT_TITLES[recentShortcut]));
-  }
 
   const label = displayText(metadata.elementLabel || '');
   const role = normalizeWhitespace(metadata.elementRole || '').toLowerCase();
@@ -579,11 +522,6 @@ function buildCaptureTitle({ mode = 'fullscreen', metadata = {}, ocrText = '', r
   }
   if (isClose && metadata.inTitleBar) return app ? t(CAPTURE_TITLE_TEXT.closeApp, { app }) : t(CAPTURE_TITLE_TEXT.closeWindow);
 
-  const typed = normalizeWhitespace(recentTyped || '');
-  if (typed && /^(search box|searchbox|search field|search bar|search input)$/.test(role)) {
-    return qualify(t(CAPTURE_TITLE_TEXT.searchTyped, { text: typed }));
-  }
-
   // Accessible control names describe the actual target, unlike a wide OCR
   // crop that can include neighboring buttons. Preserve names containing pipes.
   if (label && !/^(window|pane|document|group|custom)$/.test(role) && !isPathOrUrlLike(label) &&
@@ -599,11 +537,7 @@ function buildCaptureTitle({ mode = 'fullscreen', metadata = {}, ocrText = '', r
   if (strippedWindowTitle) {
     const searchQuery = extractSearchQuery(strippedWindowTitle);
     if (searchQuery) {
-      // Only claim this step IS the search action when the user was actually typing
-      // (recentTyped). Without typing context, the search page title is from the
-      // PREVIOUS step — the current step is a click ON the search results page.
-      if (recentTyped) return qualify(action('Search for', sentenceCase(searchQuery)));
-      // User is clicking something on the search results page — don't claim they searched.
+      // The search was the previous step: this is a click on its results page.
       return qualify(t(CAPTURE_TITLE_TEXT.searchResult, { query: sentenceCase(searchQuery) }));
     }
     const windowPhrase = pickBestTitleFragment(strippedWindowTitle, { source: 'window', metadata, t });
@@ -948,9 +882,6 @@ function buildAiPrompt({
       captureContext.windowTitle ? `Active window: ${captureContext.windowTitle}` : null,
       captureContext.appName ? `App: ${captureContext.appName}` : null,
       captureContext.elementLabel ? `UI element: ${captureContext.elementLabel}${captureContext.elementRole ? ` (${captureContext.elementRole})` : ''}` : null,
-      captureContext.elementValue ? `Element content (what was typed): ${captureContext.elementValue}` : null,
-      captureContext.recentTyped ? `Keyboard input before this step: ${captureContext.recentTyped}` : null,
-      captureContext.recentShortcut ? `Keyboard shortcut used: ${captureContext.recentShortcut}` : null,
       ocrText ? `OCR text near click:\n${ocrText}` : null,
       (!hasDraftTitle || !title) && captureContext.titleCandidate
         ? `Suggested title: ${captureContext.titleCandidate}` : null,
@@ -1183,7 +1114,6 @@ module.exports = {
   isAutomaticCaptureTitle,
   inEveryLanguage,
   isPasswordField,
-  SHORTCUT_TITLES,
   plainTextToHtml,
   normalizeOllamaHost,
   validateOllamaHost,

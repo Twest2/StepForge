@@ -35,9 +35,9 @@ runs PowerShell once to unregister it.
 
 ## Keyboard
 
-StepForge doesn't install a keyboard hook unless `capture.captureTypedText` is
-set to `true` in its settings file. It's `false` by default, and the app has no
-switch for it.
+StepForge doesn't read the keyboard. It has no keyboard hook, and no setting
+turns one on. It registers its capture and pause shortcuts with Windows, which
+tells it only when you press those.
 
 ## For IT teams
 

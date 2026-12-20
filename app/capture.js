@@ -294,9 +294,6 @@ class CaptureService {
     this.linuxEvent = null; // event block currently being parsed
     this.pendingRawClick = null; // raw press waiting for its coordinate twin
     this.pendingClickOsPoint = null;
-    this._keyBuffer = '';     // printable chars typed since last capture
-    this._lastShortcut = '';  // last Ctrl+X / Alt+X combination
-    this._keyLastAt = 0;      // timestamp of last key event
     this._pendingWindowContext = null; // buffered CTX+ELEM from click watcher, consumed on CLICK
     this._pendingClickWindow = undefined; // WIN line from the Windows hook, consumed by its CLICK
     this.pendingClickWindow = undefined; // that window's DIP bounds (null: none), for enqueueClickCapture
@@ -662,7 +659,6 @@ class CaptureService {
     } else if (!wasPaused && this.session.paused) {
       this.saveRecordedTime();
       this.warmingUp = false; // cancel any in-flight warmup
-      this.snapshotKeyContext(); // forget keys pressed before the pause
       this.stopFrameLoop();
       this.stopClickFrameBackend();
     }
@@ -1479,9 +1475,6 @@ class CaptureService {
       } else if (process.platform === 'win32') {
         // stepforge-hook.exe watches the mouse and prints one line per click
         // with the hook-time cursor position and timestamp.
-        //
-        // Raw typed-text capture is a keylogging surface, so the helper only
-        // installs a keyboard hook when the user explicitly opted in.
         const helper = windowsHelperPath('stepforge-hook');
         if (!helper) throw new Error('stepforge-hook.exe is missing');
         // The hook screenshots each click into this folder while recording
@@ -1496,9 +1489,7 @@ class CaptureService {
         } catch {
           this.hookShotDir = null;
         }
-        this.clickWatcher = spawn(helper, [
-          'watch', String(process.pid), ...(this.settings.get('capture.captureTypedText') === true ? ['--typed-text'] : []),
-        ], {
+        this.clickWatcher = spawn(helper, ['watch', String(process.pid)], {
           stdio: ['pipe', 'pipe', 'pipe'],
           windowsHide: true,
           env: {
@@ -1523,8 +1514,7 @@ class CaptureService {
         // The event-tap helper prints the Windows hook's lines. Element names
         // need Accessibility: ask once, macOS shows its own prompt.
         try { systemPreferences.isTrustedAccessibilityClient(true); } catch { /* clicks still work */ }
-        const args = this.settings.get('capture.captureTypedText') ? ['--typed-text'] : [];
-        this.clickWatcher = spawn(macHookPath(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
+        this.clickWatcher = spawn(macHookPath(), [], { stdio: ['ignore', 'pipe', 'pipe'] });
         this.clickSource = 'macos-tap';
         this.clickWatcher.stdout.on('data', (chunk) => {
           this.ingestClickWatcherChunk(chunk.toString(), 'darwin');
@@ -1600,7 +1590,6 @@ class CaptureService {
     this.stopEvdevWatcher();
     this.clickSource = 'unavailable';
     this.clickWatcherBuf = '';
-    this.snapshotKeyContext();
     this.linuxEvent = null;
     this.discardPendingRawClick();
     this.lastAcceptedClickByButton.clear();
@@ -1772,16 +1761,6 @@ class CaptureService {
         const winM = /^WIN\s+(.+)$/.exec(trimmed);
         if (winM) {
           this._pendingClickWindow = parseWindowBounds(winM[1]);
-          continue;
-        }
-        const keyM = /^KEY\s+(\S+)\s+(\d+)\s*$/.exec(trimmed);
-        if (keyM) {
-          this.onKeyboardEvent('KEY', keyM[1], Number(keyM[2]));
-          continue;
-        }
-        const charM = /^CHAR\s+(\d+)\s+(\d+)\s*$/.exec(trimmed);
-        if (charM) {
-          this.onKeyboardEvent('CHAR', Number(charM[1]), Number(charM[2]));
           continue;
         }
         const elementMatch = /^ELEM\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+([01])\s+([01])\s+(\S+)$/.exec(trimmed);
@@ -2078,8 +2057,6 @@ class CaptureService {
     // DIP bounds of the clicked window, for Window mode on Windows.
     if (this.pendingClickWindow !== undefined) clickMeta.windowBounds = this.pendingClickWindow;
     this.pendingClickWindow = undefined;
-    // Snapshot keyboard context accumulated since the last capture.
-    clickMeta.keyContext = this.snapshotKeyContext();
     // Attach the window + element context emitted by the click watcher.
     if (this._pendingWindowContext) {
       clickMeta.windowContext = this._pendingWindowContext;
@@ -2128,52 +2105,6 @@ class CaptureService {
     if (this.recordingControls) this.recordingControls.update();
     this.notify('capture:state', this.state());
     if (this.rebuildTrayMenu) this.rebuildTrayMenu();
-  }
-
-  // --- Keyboard context tracking -------------------------------------------
-
-  onKeyboardEvent(type, data, eventAt) {
-    if (this.session?.paused) return; // sent just before the pause
-    const now = Number.isFinite(eventAt) ? eventAt : Date.now();
-    // Discard stale typing that happened more than 8 seconds ago (user moved on).
-    if (now - this._keyLastAt > 8000) {
-      this._keyBuffer = '';
-    }
-    this._keyLastAt = now;
-
-    if (type === 'CHAR') {
-      // Raw typed-text capture is off by default: it can record passwords or
-      // other secrets. Only buffer printable characters when the user has
-      // explicitly opted in via capture.captureTypedText. Shortcut/navigation
-      // keys below are unaffected.
-      if (this.settings.get('capture.captureTypedText') !== true) return;
-      const ch = typeof data === 'number' ? String.fromCharCode(data) : String(data);
-      this._keyBuffer = (this._keyBuffer + ch).slice(-200);
-    } else if (type === 'KEY') {
-      const key = String(data);
-      if (key === 'Backspace') {
-        this._keyBuffer = this._keyBuffer.slice(0, -1);
-      } else if (key === 'Escape') {
-        this._keyBuffer = '';
-      } else if (key === 'Enter') {
-        // Keep typed text — Enter often submits what was typed.
-      } else {
-        // It's a modifier+key shortcut (Ctrl+T etc.).
-        this._lastShortcut = key;
-        this._keyBuffer = ''; // a shortcut resets the typed-text buffer
-      }
-    }
-  }
-
-  snapshotKeyContext() {
-    const ctx = {
-      recentTyped: this._keyBuffer.trim(),
-      recentShortcut: this._lastShortcut,
-    };
-    // Reset after snapshot so each step gets its own context.
-    this._keyBuffer = '';
-    this._lastShortcut = '';
-    return ctx;
   }
 
   async captureCurrentFrame(mode, capturePoint = null, startedAt = Date.now()) {

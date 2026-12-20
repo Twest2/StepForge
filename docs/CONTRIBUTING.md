@@ -186,8 +186,8 @@ Russian, Simplified Chinese and Japanese. `core/i18n.js` explains how it works.
   missing. Missing text shows in English, but add translations before a release.
 - Product names (StepForge, GitHub, Confluence, Wiki.js, Ollama), key names
   and file extensions stay as they are.
-- Titles for new captures ("Click {target}", keyboard shortcut titles) are in
-  `CAPTURE_TITLE_TEXT` and `SHORTCUT_TITLES` in `core/text-intel.js`.
+- Titles for new captures ("Click {target}") are in `CAPTURE_TITLE_TEXT` in
+  `core/text-intel.js`.
 
 To add a language, add it to `LANGUAGES` in `core/i18n.js`, add its catalog to
 `core/locales/` and `core/locales/index.js`, and load it with a script tag in

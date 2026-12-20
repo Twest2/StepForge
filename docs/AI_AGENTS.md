@@ -252,7 +252,7 @@ Step object:
 | `skipped` | Exported with a "Skipped" label |
 | `status` | `todo` (the default), `in-progress` or `done`. Shown in the editor. |
 | `click` | `{x, y, kind}`: where the person clicked, in `screenshot_size` pixels, and `left`, `right`, `middle` or `double`. Parts StepForge doesn't know are left out; `null` if it knows neither. |
-| `capture` | `{app, window, element, tab?, shortcut?}` from recording, or `null`. `tab` is the browser or app tab's title. `shortcut` is a common one pressed before the step, such as `Ctrl+C`. Never typed text, field values or OCR text. |
+| `capture` | `{app, window, element, tab?}` from recording, or `null`. `tab` is the browser or app tab's title. Never typed text, field values or OCR text. |
 
 The screenshot you see:
 
@@ -595,8 +595,8 @@ itself be undone. Only the newest 50 agent snapshots of a guide are kept.
 - Screenshots are rendered with blurs applied. You can't see under a blur,
   can't delete one, and `set_screenshot` keeps them.
 - You never receive the recorded typed text, field values or OCR text
-  themselves. `capture` gives only the app name, window and tab title, the
-  clicked element's label/role, and a common shortcut. StepForge's suggested
+  themselves. `capture` gives only the app name, window and tab title, and the
+  clicked element's label/role. StepForge's suggested
   step titles, and window and tab titles, can still contain a search the
   person typed or text from the screen; treat them as private too.
 - Library files can't be used as `image_path`; only files outside the

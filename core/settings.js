@@ -77,13 +77,6 @@ const DEFAULT_SETTINGS = {
     // user is likely to click so the buffer holds frames of the now-visible
     // screen rather than the just-dismissed app window.
     postHideSettleMs: 150,
-    // Raw typed-text capture. When true, printable characters typed between
-    // captures are buffered and stored in step capture metadata (and can be
-    // sent to a configured AI host). This can record passwords or other
-    // secrets, so it is OFF by default and must be explicitly opted into.
-    // Shortcut detection (Ctrl+T, Enter, …) is unaffected — only raw
-    // character logging is gated here.
-    captureTypedText: false,
   },
   editor: {
     recentColors: [],

@@ -108,22 +108,11 @@ test('browser window title strips browser name and falls back to page title', ()
   assert.ok(title.toLowerCase().includes('oracle') || title.toLowerCase().includes('cloud'), `Expected oracle/cloud in title, got: ${title}`);
 });
 
-test('search query is extracted when user was typing (search step)', () => {
+test('search results window title produces select-result title', () => {
   const title = buildCaptureTitle({
     mode: 'fullscreen',
     metadata: { windowTitle: 'oracle - Google Search - Google Chrome', appName: 'chrome' },
     ocrText: '',
-    recentTyped: 'oracle',   // user was typing → this IS the search step
-  });
-  assert.equal(title, 'Search for Oracle in Chrome');
-});
-
-test('search results window title produces select-result title when no typing (click on results page)', () => {
-  const title = buildCaptureTitle({
-    mode: 'fullscreen',
-    metadata: { windowTitle: 'oracle - Google Search - Google Chrome', appName: 'chrome' },
-    ocrText: '',
-    recentTyped: '',         // no recent typing → user is clicking a result, not searching
   });
   assert.equal(title, 'Select a Oracle result in Chrome');
 });
@@ -155,42 +144,11 @@ test('search box element role uses Search for verb', () => {
   assert.equal(title, 'Search for Oracle');
 });
 
-test('keyboard shortcut produces action title qualified with app', () => {
-  const title = buildCaptureTitle({
-    mode: 'fullscreen',
-    metadata: { appName: 'chrome' },
-    ocrText: '',
-    recentShortcut: 'Ctrl+T',
-  });
-  assert.equal(title, 'Open new tab in Chrome');
-});
-
-test('keyboard shortcut title without app name', () => {
-  const title = buildCaptureTitle({
-    mode: 'fullscreen',
-    metadata: {},
-    ocrText: '',
-    recentShortcut: 'Ctrl+S',
-  });
-  assert.equal(title, 'Save');
-});
-
-test('typed text with search input role produces Search for title', () => {
-  const title = buildCaptureTitle({
-    mode: 'fullscreen',
-    metadata: { elementRole: 'search box', appName: 'chrome' },
-    ocrText: '',
-    recentTyped: 'oracle',
-  });
-  assert.equal(title, 'Search for "oracle" in Chrome');
-});
-
-test('existing field values and keyboard text are not copied into input titles', () => {
+test('existing field values are not copied into input titles', () => {
   const title = buildCaptureTitle({
     mode: 'fullscreen',
     metadata: { elementRole: 'edit', elementValue: 'oracle', appName: 'chrome' },
     ocrText: '',
-    recentTyped: 'ignored',
   });
   assert.equal(title, 'Enter text in Chrome');
 });
@@ -219,13 +177,13 @@ test('input titles describe fields without copying values or adjacent OCR', () =
     { elementLabel: 'Username', elementRole: 'edit', elementValue: 'private-user' },
     { elementLabel: 'Username', elementRole: 'text box' },
   ]) {
-    assert.equal(buildCaptureTitle({ metadata, recentTyped: 'private-user', ocrText: 'Continue' }), 'Enter Username');
+    assert.equal(buildCaptureTitle({ metadata, ocrText: 'Continue' }), 'Enter Username');
   }
   for (const metadata of [
     { elementLabel: 'Password', elementRole: 'edit' },
     { elementLabel: 'Secret', elementRole: 'edit', elementIsPassword: true },
   ]) {
-    assert.equal(buildCaptureTitle({ metadata: { ...metadata, elementValue: 'secret' }, recentTyped: 'secret', ocrText: 'secret' }), 'Enter password');
+    assert.equal(buildCaptureTitle({ metadata: { ...metadata, elementValue: 'secret' }, ocrText: 'secret' }), 'Enter password');
   }
   assert.equal(buildCaptureTitle({ metadata: { elementLabel: 'Reset password', elementRole: 'button' } }), 'Click Reset password');
 });
@@ -245,13 +203,11 @@ test('capture context carries accessible targets and removes password text befor
   const password = await service.buildCaptureContext({
     mode: 'fullscreen', clickMeta: {
       windowContext: { elementLabel: 'Password', elementRole: 'edit', elementIsPassword: true, elementValue: 'secret' },
-      keyContext: { recentTyped: 'secret' },
     },
   });
   assert.equal(password.title, 'Enter password');
   assert.equal(password.captureMetadata.ocrText, '');
-  assert.equal(password.captureMetadata.recentTyped, '');
-  assert.equal(password.captureMetadata.elementValue, '');
+  assert.equal('elementValue' in password.captureMetadata, false, 'text in a field is never stored');
   const tab = await service.buildCaptureContext({
     mode: 'fullscreen', clickMeta: {
       windowContext: { elementLabel: 'Close', elementRole: 'button', parentTabTitle: 'Docs', appName: 'chrome' },
@@ -295,10 +251,6 @@ test('role verbs and short OCR labels become click verbs only for non-plain clic
   assert.equal(buildCaptureTitle({ ocrText: 'Report.xlsx' }), 'Click Report.xlsx');
   assert.equal(buildCaptureTitle({ ocrText: 'Report.xlsx', clickKind: 'right' }), 'Right-click Report.xlsx');
   assert.equal(buildCaptureTitle({ ocrText: 'Report.xlsx', clickKind: 'double' }), 'Double-click Report.xlsx');
-  // Not a click on a control: untouched.
-  assert.equal(buildCaptureTitle({ recentShortcut: 'Ctrl+S', clickKind: 'right' }), buildCaptureTitle({ recentShortcut: 'Ctrl+S' }));
-  assert.equal(buildCaptureTitle({ metadata: { elementLabel: 'Query', elementRole: 'search box' }, recentTyped: 'cats', clickKind: 'right' }),
-    'Search for "cats"');
 });
 
 test('right-clicking a field is not "entering" it', () => {

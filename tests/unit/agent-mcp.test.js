@@ -649,17 +649,14 @@ test('a step says where and how the person clicked, and only when that is certai
   assert.equal(json(await call('get_step', { guide_id: id, step_id: unsized.stepId, include_screenshot: false })).click, null);
 });
 
-test('agents get the tab and known shortcuts, but nothing that could be typed text', async (t) => {
+test('agents get the tab, but no keys saved in guides from older versions', async (t) => {
   const { call, json, guide, store } = makeLibrary(t);
   const captureOf = async (captureMetadata) => {
     const step = store.addStep(guide.guideId, { title: 'S', captureMetadata });
     return json(await call('get_step', { guide_id: guide.guideId, step_id: step.stepId })).capture;
   };
   assert.deepEqual(await captureOf({ appName: 'chrome.exe', parentTabTitle: 'Grades', recentShortcut: 'Ctrl+C', recentTyped: 'hunter2' }),
-    { app: 'chrome.exe', window: '', element: '', tab: 'Grades', shortcut: 'Ctrl+C' });
-  // AltGr+Q types "@" on a German keyboard and is recorded like this.
-  assert.equal((await captureOf({ appName: 'chrome.exe', recentShortcut: 'Ctrl+Alt+Q' })).shortcut, undefined);
-  assert.equal((await captureOf({ appName: 'chrome.exe', recentShortcut: 'toString' })).shortcut, undefined);
+    { app: 'chrome.exe', window: '', element: '', tab: 'Grades' });
   assert.deepEqual(await captureOf({ appName: 'chrome.exe', elementLabel: 'Password', elementIsPassword: true, parentTabTitle: 'Bank', recentShortcut: 'Ctrl+V' }),
     { app: 'chrome.exe', window: '', element: 'Password' });
 });

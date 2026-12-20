@@ -17,6 +17,8 @@ const { runHookHelper } = require('./helpers');
  *    another app the foreground window is still the previous one.
  *  - a menu, dropdown list or tooltip never becomes the active window. The
  *    area grows to include it, and the window that owns it is the one shown.
+ *    Combo box lists and text box suggestions name no owner, so the active
+ *    window is shown.
  *  - a window that never takes focus and has no owner (an input method's
  *    toolbar, the on-screen keyboard) stands for the active window, which is
  *    shown instead. Its own area is only added when it belongs to the same

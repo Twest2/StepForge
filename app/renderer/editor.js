@@ -5248,16 +5248,17 @@ class GuideEditor {
       canvas.width,
       canvas.height,
     );
-    const nextAnnotations = (step.annotations || []).map((ann) => window.StepForgeAnnotationProperties.cropAnnotation(ann, crop));
+    // Saved with the image in one write: a later save would see a different
+    // screenshot and keep the stored, uncropped annotations.
+    const next = clone(step);
+    next.annotations = (step.annotations || []).map((ann) => window.StepForgeAnnotationProperties.cropAnnotation(ann, crop));
     await api.step.setWorkingImage({
       guideId: this.guideId,
       stepId: step.stepId,
       pngBase64: canvas.toDataURL('image/png').split(',')[1],
       size: { width: canvas.width, height: canvas.height },
+      step: next,
     });
-    step.image.size = { width: canvas.width, height: canvas.height };
-    step.annotations = nextAnnotations;
-    await this.flushStep(step);
     await this.reload(step.stepId);
     this.onToast(t('Image cropped.'));
   }

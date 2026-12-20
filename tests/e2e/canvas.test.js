@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { withApp, readSteps, writeTestPng, readJson, decodePngFile, pixelAt } = require('./lib/fixtures');
-const { openLibrary, openGuideCard, addPictureStep, showWholeImage, eventually, exportThroughUi } = require('./lib/flows');
+const { openLibrary, openGuideCard, addPictureStep, showWholeImage, eventually, exportThroughUi, confirmDialog } = require('./lib/flows');
 
 test('drawing, moving and deleting a rectangle saves geometry; undo and redo restore it', () => withApp('canvas-rectangle', {}, async (app, env) => {
   const guideDir = path.join(env.dataDir, 'library/guides/guide-sample-reset-password');
@@ -45,6 +45,35 @@ test('drawing, moving and deleting a rectangle saves geometry; undo and redo res
   const stroke = annotations()[0].style.stroke.match(/[0-9a-f]{2}/gi).map((part) => parseInt(part, 16));
   assert.ok([-2, -1, 0, 1, 2].some((dx) => pixelAt(image, edge + dx, middle).slice(0, 3).every((c, i) => c === stroke[i])),
     'the rectangle drawn with the mouse is burned into the exported PNG');
+}));
+
+test('cropping saves the resized rectangle and keeps its line width on the screenshot', () => withApp('canvas-crop', {}, async (app, env) => {
+  const guideDir = path.join(env.dataDir, 'library/guides/guide-sample-reset-password');
+  await openLibrary(app);
+  await openGuideCard(app, 'Reset a password');
+  const id = await addPictureStep(app, { guideDir, title: 'Crop target', picture: writeTestPng(path.join(env.root, 'picture.png')) });
+  await showWholeImage(app, id, guideDir);
+  const saved = () => readSteps(guideDir).find((s) => s.stepId === id).step;
+  const canvas = await app.waitForVisible('canvas[aria-label="Screenshot editor"]');
+  const point = (x, y) => ({ x: canvas.x + (x - 0.5) * canvas.width, y: canvas.y + (y - 0.5) * canvas.height });
+  await app.click('[data-tool="rect"]');
+  await app.drag(point(0.2, 0.2), point(0.6, 0.6));
+  const [rect] = await eventually(() => saved().annotations.length === 1 && saved().annotations, 'rectangle saved');
+  await app.key('Escape');
+  await app.click('[data-tool="crop"]');
+  await app.drag(point(0.1, 0.1), point(0.6, 0.9));
+  await confirmDialog(app, 'Crop');
+  const step = await eventually(() => saved().image.size.width < 240 && saved(), 'cropped image saved');
+  // The crop is about half the width and 80% of the height, so the box grows
+  // to match and the line width (relative to image width) roughly doubles.
+  const cw = step.image.size.width / 240, ch = step.image.size.height / 160;
+  const [after] = step.annotations;
+  assert.equal(after.id, rect.id);
+  for (const [key, expected] of Object.entries({ w: rect.w / cw, h: rect.h / ch })) {
+    assert.ok(Math.abs(after[key] - expected) < 0.03, `${key}: ${after[key]} vs ${expected}`);
+  }
+  assert.ok(Math.abs(after.style.strokeWidth - rect.style.strokeWidth / cw) < 0.2, `strokeWidth ${after.style.strokeWidth}`);
+  assert.ok(Math.abs(after.style.fontSize - rect.style.fontSize / ch) < 0.002, `fontSize ${after.style.fontSize}`);
 }));
 
 test('drawing a blur and changing its radius saves its region and properties', () => withApp('canvas-blur', {}, async (app, env) => {

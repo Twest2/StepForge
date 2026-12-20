@@ -440,7 +440,9 @@ user-initiated or opt-in and off by default:
   user. On Windows installs registered with Chocolatey
   (`app/windows-update.js`) the notice shows `choco upgrade stepforge -y` to
   copy. StepForge never runs it, because an app that starts an administrator
-  PowerShell gets reported by security software. A Microsoft Store install
+  PowerShell gets reported by security software. The `.deb`, the `.rpm`
+  (`app/linux-update.js`) and the Homebrew cask get their own command the same
+  way. A Microsoft Store install
   (`app/windows-store.js`) doesn't get the command: the Store updates it, and
   **Open Microsoft Store** opens an `ms-windows-store:` URL built in the main
   process.

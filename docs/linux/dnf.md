@@ -50,8 +50,11 @@ sudo dnf upgrade --refresh
 To update only StepForge:
 
 ```bash
-sudo dnf upgrade stepforge
+sudo dnf upgrade --refresh stepforge
 ```
+
+When a new version is out, **Settings → About → Check for updates** shows this
+command with a **Copy** button.
 
 ## Alternative: install a downloaded RPM
 

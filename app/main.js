@@ -2348,16 +2348,19 @@ function setupIpc() {
   // nothing else.
   h('app:checkForUpdates', async () => {
     const store = windowsStore.isStoreInstall();
+    const { platform } = process;
+    let manager = null;
+    if (platform === 'linux') manager = require('./linux-update').linuxPackageManager();
+    // A Chocolatey install on the PC isn't the portable build: its
+    // command would upgrade that one.
+    else if (!portable && require('./windows-update').updatedByChocolatey({ platform, packaged: app.isPackaged, store })) manager = 'chocolatey';
+    // brew keeps each installed cask in its Caskroom (Apple silicon, then Intel).
+    else if (platform === 'darwin' && ['/opt/homebrew', '/usr/local'].some((prefix) => fs.existsSync(path.join(prefix, 'Caskroom', 'stepforge')))) manager = 'homebrew';
     return require('./update-check').checkForUpdates({
       currentVersion: PACKAGE_JSON.buildVersion || app.getVersion(),
-      platform: process.platform,
-      hasCommand: (name) => ['/usr/bin', '/bin', '/usr/local/bin'].some((dir) => fs.existsSync(path.join(dir, name))),
-      // A Chocolatey install on the PC isn't the portable build: its
-      // command would upgrade that one.
-      chocolatey: !portable && require('./windows-update').updatedByChocolatey({ platform: process.platform, packaged: app.isPackaged, store }),
+      platform,
+      manager,
       store,
-      // brew keeps each installed cask in its Caskroom (Apple silicon, then Intel).
-      homebrew: process.platform === 'darwin' && ['/opt/homebrew', '/usr/local'].some((prefix) => fs.existsSync(path.join(prefix, 'Caskroom', 'stepforge'))),
       productId: PACKAGE_JSON.microsoftStore?.productId,
     });
   });

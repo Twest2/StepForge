@@ -510,7 +510,7 @@ function showFindReplace({ stepNumbers = {}, find, replace } = {}) {
 
 /**
  * What an available update offers: the version, how to install it on this
- * computer, and its buttons. On Windows installs registered with Chocolatey
+ * computer, and its buttons. For Chocolatey, APT, DNF and Homebrew installs
  * that is a command to copy; a Microsoft Store install gets its Store page
  * instead of a download. Settings → About and the "Update available" dialog
  * both show it.

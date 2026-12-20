@@ -50,32 +50,27 @@ function formatVersion(value) {
   return String(value).trim().replace(/^v/i, '');
 }
 
-const CHOCOLATEY_COMMAND = 'choco upgrade stepforge -y';
+// What the user runs to update. StepForge only shows these.
+const UPDATE_COMMANDS = {
+  chocolatey: 'choco upgrade stepforge -y',
+  apt: 'sudo apt update && sudo apt install --only-upgrade stepforge',
+  // --refresh: DNF's saved package list can be days old and miss the new version.
+  dnf: 'sudo dnf upgrade --refresh stepforge',
+  homebrew: 'brew update && brew upgrade --cask stepforge',
+};
 
 /**
- * How to install the update, based on how StepForge is usually installed on
- * this platform. Package-manager installs update through the package manager;
- * everyone else downloads the new release. On Windows, a Microsoft Store
- * install is updated by the Store, and an install registered with Chocolatey
- * gets the command to run (app/windows-update.js). A Mac install from the
- * Homebrew cask updates with brew.
+ * How to install the update, based on how StepForge was installed. `manager` is
+ * the package manager that updates it, a key of UPDATE_COMMANDS, and the hint
+ * introduces its command. The Microsoft Store updates its own installs, and
+ * everyone else downloads the new release.
  */
-function installHint(platform, hasCommand = () => false, { chocolatey = false, store = false, homebrew = false } = {}) {
-  if (platform === 'win32') {
-    if (store) {
-      return t('It’s in the Microsoft Store now. The Store installs it by itself, or open StepForge in the Store and choose Update to get it now.');
-    }
-    if (chocolatey) {
-      return t('Close StepForge, then open PowerShell as administrator and run this command:');
-    }
-    return t('Download the new version from the release page.');
+function installHint({ manager = null, store = false } = {}) {
+  if (store) {
+    return t('It’s in the Microsoft Store now. The Store installs it by itself, or open StepForge in the Store and choose Update to get it now.');
   }
-  if (platform === 'linux') {
-    if (hasCommand('dnf')) return t('Run "sudo dnf upgrade stepforge", or download the new .rpm.');
-    if (hasCommand('apt')) return t('Run "sudo apt update && sudo apt install --only-upgrade stepforge", or download the new .deb.');
-    return t('Download the new version from the release page.');
-  }
-  if (platform === 'darwin' && homebrew) return t('Run "brew upgrade --cask stepforge" in Terminal.');
+  if (manager === 'chocolatey') return t('Close StepForge, then open PowerShell as administrator and run this command:');
+  if (manager) return t('Close StepForge, then run this command in a terminal:');
   return t('Download the new version from the release page.');
 }
 
@@ -140,7 +135,7 @@ async function checkStore({ currentVersion, base, productId, fetchImpl, timeoutM
     releaseUrl: typeof release?.html_url === 'string' && release.html_url.startsWith(RELEASE_URL_PREFIX) ? release.html_url : RELEASES_PAGE,
     publishedAt: typeof release?.published_at === 'string' ? release.published_at : null,
     notes: typeof release?.body === 'string' ? release.body.slice(0, 100000) : '',
-    hint: installHint('win32', () => false, { store: true }),
+    hint: installHint({ store: true }),
   };
 }
 
@@ -155,19 +150,16 @@ async function readLimitedText(response, maxBytes) {
 /**
  * Ask GitHub for the latest published release and compare it with the
  * running version. Never throws: failures come back as { status: 'error' }.
- * `chocolatey` is true for a Windows install that Chocolatey updates; the
- * result's `command` is then what the user runs to update. `store` is true for a
- * Microsoft Store install, which the Store updates; the result's `store` says
- * to send the user there instead of to the download. `homebrew` is true for a
- * Mac install from the Homebrew cask.
+ * `manager` is the package manager that updates this install (a key of
+ * UPDATE_COMMANDS), or null; the result's `command` is then what the user runs.
+ * `store` is true for a Microsoft Store install, which the Store updates; the
+ * result's `store` says to send the user there instead of to the download.
  */
 async function checkForUpdates({
   currentVersion,
   platform = process.platform,
-  hasCommand = () => false,
-  chocolatey = false,
+  manager = null,
   store = false,
-  homebrew = false,
   productId = '',
   fetchImpl = globalThis.fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -227,14 +219,12 @@ async function checkForUpdates({
     notes: typeof release.body === 'string' ? release.body.slice(0, 100000) : '',
   };
   if (compareVersions(latest, current) > 0) {
-    const microsoftStore = platform === 'win32' && store === true;
-    const choco = platform === 'win32' && chocolatey === true && !microsoftStore;
     return {
       ...result,
       status: 'update-available',
-      command: choco ? CHOCOLATEY_COMMAND : null,
-      store: microsoftStore,
-      hint: installHint(platform, hasCommand, { chocolatey: choco, store: microsoftStore, homebrew }),
+      command: UPDATE_COMMANDS[manager] || null,
+      store: false,
+      hint: installHint({ manager }),
     };
   }
   return { ...result, status: 'up-to-date' };

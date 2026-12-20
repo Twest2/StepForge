@@ -72,8 +72,9 @@ Updates keep your guides, settings, and Google Drive sign-in.
 ## Already installed from the .exe?
 
 The setup wizard's **Updates** page has **Keep StepForge updated with
-Chocolatey**, checked by default. Leave it checked, and once the files are
-copied the installer installs Chocolatey if needed, adds the StepForge feed,
+Chocolatey**, or **Install Chocolatey and keep StepForge updated with it** if
+you don't have Chocolatey. It's off by default because it runs PowerShell as administrator,
+which security software may report. Tick it, and once the files are copied the installer installs Chocolatey if needed, adds the StepForge feed,
 and registers the version you just installed. From then on, **Update now** and
 `choco upgrade stepforge -y` both work. If you install only for yourself,
 Windows asks for administrator approval once.
@@ -137,7 +138,7 @@ choco source remove --name=stepforge
 | `choco` is not recognized | Chocolatey isn't installed, or the terminal was opened before it was. Install Chocolatey, then open a new Administrator PowerShell. |
 | Access denied, or a request for elevation | Reopen PowerShell with **Run as administrator** and try again. |
 | `The package was not found with the source(s) listed` | The StepForge feed hasn't been added. Run the `choco source add` command above and confirm it appears in `choco source list`. |
-| **Update now** is missing from Settings → About | It appears only after **Check for updates** finds a newer version. If it still doesn't, StepForge isn't registered with Chocolatey: run the latest installer and keep **Keep StepForge updated with Chocolatey** checked, or see [Already installed from the .exe?](#already-installed-from-the-exe). |
+| **Update now** is missing from Settings → About | It appears only after **Check for updates** finds a newer version. If it still doesn't, StepForge isn't registered with Chocolatey: run the latest installer and tick **Keep StepForge updated with Chocolatey**, or see [Already installed from the .exe?](#already-installed-from-the-exe). |
 | The update window says StepForge did not close | StepForge was still running after two minutes, so nothing was installed. Press **Update now** again, or close StepForge and run `choco upgrade stepforge -y` in an Administrator PowerShell. |
 | The update window says Chocolatey doesn't have the new version yet | The Chocolatey package is published shortly after the GitHub release. Try again later. |
 

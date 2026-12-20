@@ -56,7 +56,7 @@ title steps like *Type the server name*. Because that could capture a password,
 it's **off by default**. It only turns on if you set `capture.captureTypedText`
 in the settings file, and even then characters are used only to title the
 current step and aren't kept afterwards. With the setting off, typed
-characters are never read (on Windows they don't leave the keyboard hook).
+characters are never read (on Windows, no keyboard hook is installed).
 
 > [!TIP]
 > Screenshots show whatever was on screen. Use the **Blur** tool to hide

@@ -53,7 +53,8 @@ exact version is in `.nvmrc`, and `npm` refuses older versions.
 
    Allow the Screen Recording and Accessibility prompts the first time you record.
 
-5. Install dependencies and start the app.
+5. Install dependencies and start the app. On Windows, run
+   `npm run build:windows-helpers` before `npm start`.
 
    ```bash
    npm ci
@@ -291,6 +292,7 @@ Before requesting review, make sure:
 - **`npm ci` fails with `EBADENGINE`:** your Node is too old. Run `nvm use`, or install Node 22.12+.
 - **The app won't start on Linux:** run the runtime-deps script from step 3.
 - **Clicks aren't recorded on GNOME:** log out and back in after installing the extension, then check `gnome-extensions info tyler@stepforge.dev` says `ENABLED`.
+- **Clicks aren't recorded on Windows:** run `npm run build:windows-helpers`.
 - **Clicks aren't recorded on macOS:** run `bash scripts/build-macos-hook.sh` and allow Accessibility for your terminal in System Settings.
 
 Please follow the [code of conduct](CODE_OF_CONDUCT.md) in all project spaces.

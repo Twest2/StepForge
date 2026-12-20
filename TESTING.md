@@ -258,6 +258,21 @@ Passing these tests doesn't approve StepForge for any managed PC.
 
 ## Results
 
+Windows 11 Home 10.0.26300, Microsoft Defender with real-time protection on,
+Node 24.16, commit 8b2f36a plus the fixes noted below, 2026-12-19.
+
 | Check | Pass, fail or skipped | Windows build, antivirus and notes |
 | --- | --- | --- |
-| | | |
+| 1. Build and unit tests | Pass | Both helpers build with no warnings. Real helpers test passes; its vault part is CI only and passed in CI. `npm test`: 1,826 pass, 22 skipped, 0 fail. It needs `sh` on PATH, or `publishers.test.js` fails. |
+| 2. Helper files | Pass | Details, `active-window`, `context` and exit code 2 are as expected. |
+| 3. The hook by hand | Pass | Left, right and middle clicks, hover `ELEM`, pause and record. Typing printed nothing. A password field gave "Password". 10 of 10 fast clicks. Exited 11 ms after stdin closed. |
+| 4. No PowerShell while recording | Pass | No `powershell`, `csc` or `cvtres`, and no console window. 13 clicks in two recordings: one `watch` helper per recording, kept through a pause, and 10 short ones. Checked by polling processes every 10 ms, not with the administrator trace, and in one test window, not five apps. |
+| 5. Crash and failure | Pass | Helper exits 163 ms after StepForge is killed. Missing helper: message shown, shortcut takes a step, no PowerShell. Helper killed: pauses, window comes back, same message. |
+| 6. Automatic capture tests | Pass after a fix | `recording-controls.js` failed on and off, on `main` too: another app could come in front of the test's backdrop. The backdrop now stays on top. With another app focused, it passed 3 of 3 runs. |
+| 7. Packages | Pass after two fixes | All three packages build and contain both helpers, and a test certificate signs them. Fixed: the portable build still had `elevate.exe`, and a failed build, such as one with a missing helper, ended with exit code 0. |
+| 7. Store package runs | Skipped | It would open the real library and sign-in backup on this PC. |
+| 8. Security scan | Pass | Defender: nothing found in `releases` or `build\windows`. Nothing uploaded to VirusTotal. |
+| 9. Recording quality | Partly tested | 7 of 7 clicks, markers exact, every screenshot from before its click. Window and Region modes work. Clicking an item in a classic dropdown list crops to the list only (300x59), as on `main`. Not tested: real apps, markers on a second monitor, power saver, Hide cursor. |
+| 10. Keyboard | Partly tested | A typed word and Ctrl+T are not in the guide. The capture shortcut works. |
+| 12. Portable build | Pass | Records without PowerShell, and its temporary folder is gone afterwards. |
+| 11, rest of 12, 13, 14 | Not tested | Need a person, a spare account, an administrator, Chocolatey or Bitdefender. |

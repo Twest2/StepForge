@@ -84,10 +84,9 @@ IP address as with any website visit. Microsoft Store installs ask Microsoft
 instead (see below). See the
 [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
-On Windows, **Update now** (shown when StepForge is registered with
-Chocolatey) runs `choco upgrade stepforge -y`, so Chocolatey downloads the new
-version from the StepForge package feed and its configured sources, as it
-does when you run the command yourself.
+If you update with Chocolatey, it downloads the new version from the StepForge
+package feed and its configured sources. StepForge shows the command but
+doesn't run it.
 
 If you installed StepForge from the Microsoft Store, the Store downloads and
 installs updates, under the

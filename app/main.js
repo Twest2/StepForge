@@ -2345,24 +2345,21 @@ function setupIpc() {
   }, { validate: (a) => Object.keys(a).length === 0 });
   // Settings → About "Check for updates", and the check at startup
   // (checkUpdatesOnStart above): one request to GitHub's latest-release endpoint,
-  // nothing else. The result is kept so Update now installs the version this
-  // check found.
-  let lastUpdateCheck = null;
+  // nothing else.
   h('app:checkForUpdates', async () => {
     const store = windowsStore.isStoreInstall();
-    lastUpdateCheck = await require('./update-check').checkForUpdates({
+    return require('./update-check').checkForUpdates({
       currentVersion: PACKAGE_JSON.buildVersion || app.getVersion(),
       platform: process.platform,
       hasCommand: (name) => ['/usr/bin', '/bin', '/usr/local/bin'].some((dir) => fs.existsSync(path.join(dir, name))),
-      // A Chocolatey install on the PC isn't the portable build: Update now
-      // would upgrade that one.
-      chocolatey: !portable && require('./windows-update').updateNowAvailable({ platform: process.platform, packaged: app.isPackaged, store }),
+      // A Chocolatey install on the PC isn't the portable build: its
+      // command would upgrade that one.
+      chocolatey: !portable && require('./windows-update').updatedByChocolatey({ platform: process.platform, packaged: app.isPackaged, store }),
       store,
       // brew keeps each installed cask in its Caskroom (Apple silicon, then Intel).
       homebrew: process.platform === 'darwin' && ['/opt/homebrew', '/usr/local'].some((prefix) => fs.existsSync(path.join(prefix, 'Caskroom', 'stepforge'))),
       productId: PACKAGE_JSON.microsoftStore?.productId,
     });
-    return lastUpdateCheck;
   });
   // Settings → General → Language. Saves the choice and, when the shown
   // language changes, reloads the window in it. The renderer saves open
@@ -2379,22 +2376,6 @@ function setupIpc() {
     if (!windowsStore.isStoreInstall()) return { ok: false, reason: 'not a Microsoft Store install' };
     await shell.openExternal(windowsStore.storeUpdateUrl(PACKAGE_JSON.microsoftStore?.productId));
     return { ok: true };
-  }, { validate: (a) => Object.keys(a).length === 0 });
-  // Settings → About "Update now" (Windows, registered with Chocolatey). Takes
-  // no arguments: app/windows-update.js re-checks everything and builds the
-  // elevated command from this process's own PID and paths. Once the elevated
-  // window has started, StepForge quits normally so before-quit can drain
-  // pending writes; the window waits for that, then runs the upgrade.
-  h('app:updateNow', async () => {
-    if (portable) return { ok: false, reason: 'the portable version does not update itself' };
-    const result = await require('./windows-update').updateNow({
-      platform: process.platform,
-      packaged: app.isPackaged,
-      store: windowsStore.isStoreInstall(),
-      lastCheck: lastUpdateCheck,
-    });
-    if (result.ok) setTimeout(() => app.quit(), 250);
-    return result;
   }, { validate: (a) => Object.keys(a).length === 0 });
   // Platform capture-capability profile (session type, portal/PipeWire,
   // xinput, click source, actionable messages) for the diagnostics UI, plus

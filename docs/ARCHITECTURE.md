@@ -437,13 +437,11 @@ user-initiated or opt-in and off by default:
   when the user presses the button in Settings → About: one GET to GitHub's latest-release
   API with redirects refused, a 10-second deadline, and a 1 MB response cap.
   Only a release URL under the StepForge releases page is ever offered to the
-  user. On Windows installs registered with Chocolatey, **Update now**
-  (`app/windows-update.js`) makes no request itself: it starts one elevated
-  PowerShell window, after a UAC prompt, that waits for StepForge to quit and
-  runs `choco upgrade stepforge -y`. The script is built in the main process
-  from StepForge's own PID and paths, never from renderer input, and passed
-  as readable text on the command line rather than as a file. A Microsoft Store install
-  (`app/windows-store.js`) never offers Update now: the Store updates it, and
+  user. On Windows installs registered with Chocolatey
+  (`app/windows-update.js`) the notice shows `choco upgrade stepforge -y` to
+  copy. StepForge never runs it, because an app that starts an administrator
+  PowerShell gets reported by security software. A Microsoft Store install
+  (`app/windows-store.js`) doesn't get the command: the Store updates it, and
   **Open Microsoft Store** opens an `ms-windows-store:` URL built in the main
   process.
 

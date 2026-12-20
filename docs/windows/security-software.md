@@ -22,9 +22,8 @@ StepForge itself is `StepForge.exe`. It starts these programs:
 | `resources\stepforge-hook.exe` | For a moment, around a recording | Reads the active window, checks the recording bar is left out of screenshots, and raises the priority of StepForge's own processes. |
 | `resources\stepforge-vault.exe` | When you connect an account, and at most about once a week after | Encrypts StepForge's own cloud and publishing sign-ins with DPAPI, or reads them back after a reinstall. |
 | `reg.exe` | At startup and when you connect or disconnect an account | Reads and deletes values under `HKCU\Software\StepForge`. |
-| `powershell.exe` | Only when you press **Update now** on a Chocolatey install | Asks for administrator approval and runs `choco upgrade stepforge -y` in a visible window. |
 
-Recording doesn't use PowerShell, and nothing is compiled on your PC. Neither
+StepForge never starts PowerShell, and nothing is compiled on your PC. Neither
 helper uses the network or asks for administrator rights. They run with the
 same rights as StepForge, so don't start StepForge as administrator.
 

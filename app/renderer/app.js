@@ -348,7 +348,7 @@ class StepForgeApp {
     if (result?.status !== 'update-available') return;
     button.textContent = t('Update available');
     button.title = t('Version {version} is available', { version: result.latestVersion });
-    button.onclick = () => dialogs.showUpdateDialog(api, result, { flushEdits: () => this.flushEditorBeforeNavigation() });
+    button.onclick = () => dialogs.showUpdateDialog(api, result);
     button.classList.remove('hidden');
   }
 

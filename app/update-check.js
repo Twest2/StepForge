@@ -50,12 +50,14 @@ function formatVersion(value) {
   return String(value).trim().replace(/^v/i, '');
 }
 
+const CHOCOLATEY_COMMAND = 'choco upgrade stepforge -y';
+
 /**
  * How to install the update, based on how StepForge is usually installed on
  * this platform. Package-manager installs update through the package manager;
  * everyone else downloads the new release. On Windows, a Microsoft Store
  * install is updated by the Store, and an install registered with Chocolatey
- * gets the Update now button (app/windows-update.js). A Mac install from the
+ * gets the command to run (app/windows-update.js). A Mac install from the
  * Homebrew cask updates with brew.
  */
 function installHint(platform, hasCommand = () => false, { chocolatey = false, store = false, homebrew = false } = {}) {
@@ -64,9 +66,9 @@ function installHint(platform, hasCommand = () => false, { chocolatey = false, s
       return t('It’s in the Microsoft Store now. The Store installs it by itself, or open StepForge in the Store and choose Update to get it now.');
     }
     if (chocolatey) {
-      return t('Update now installs it with Chocolatey. StepForge closes while it updates and opens again when it’s done.');
+      return t('Close StepForge, then open PowerShell as administrator and run this command:');
     }
-    return t('Download the new installer from the release page. Run the installer again and keep "Keep StepForge updated with Chocolatey" checked to get one-click updates.');
+    return t('Download the new version from the release page.');
   }
   if (platform === 'linux') {
     if (hasCommand('dnf')) return t('Run "sudo dnf upgrade stepforge", or download the new .rpm.');
@@ -124,7 +126,7 @@ async function checkStore({ currentVersion, base, productId, fetchImpl, timeoutM
   }
   const latestVersion = versionFromStore(live);
   if (!latestVersion) return { ...base, status: 'error', message: t('The Microsoft Store didn’t say which version it has.') };
-  const result = { ...base, latestVersion, store: true, updateNow: false };
+  const result = { ...base, latestVersion, store: true };
   if (compareVersions(parseVersion(live), mine) <= 0) return { ...result, status: 'up-to-date' };
   // The release notes are a bonus: without them the notice still shows.
   let release = null;
@@ -153,8 +155,8 @@ async function readLimitedText(response, maxBytes) {
 /**
  * Ask GitHub for the latest published release and compare it with the
  * running version. Never throws: failures come back as { status: 'error' }.
- * `chocolatey` is true for a Windows install that Update now can update; the
- * result's `updateNow` says whether to offer the button. `store` is true for a
+ * `chocolatey` is true for a Windows install that Chocolatey updates; the
+ * result's `command` is then what the user runs to update. `store` is true for a
  * Microsoft Store install, which the Store updates; the result's `store` says
  * to send the user there instead of to the download. `homebrew` is true for a
  * Mac install from the Homebrew cask.
@@ -226,13 +228,13 @@ async function checkForUpdates({
   };
   if (compareVersions(latest, current) > 0) {
     const microsoftStore = platform === 'win32' && store === true;
-    const updateNow = platform === 'win32' && chocolatey === true && !microsoftStore;
+    const choco = platform === 'win32' && chocolatey === true && !microsoftStore;
     return {
       ...result,
       status: 'update-available',
-      updateNow,
+      command: choco ? CHOCOLATEY_COMMAND : null,
       store: microsoftStore,
-      hint: installHint(platform, hasCommand, { chocolatey: updateNow, store: microsoftStore, homebrew }),
+      hint: installHint(platform, hasCommand, { chocolatey: choco, store: microsoftStore, homebrew }),
     };
   }
   return { ...result, status: 'up-to-date' };

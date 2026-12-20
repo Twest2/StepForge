@@ -32,8 +32,10 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(out, 'paused.png'), (await controls.win.webContents.capturePage()).toPNG());
     const b = controls.win.getBounds();
     log('BOUNDS ' + JSON.stringify(b));
+    // Always on top: any other app that came in front of it would be in the
+    // captures compared below.
     const backdrop = new BrowserWindow({ x: b.x - 10, y: b.y - 5, width: b.width + 20, height: 150,
-      frame: false, show: false, focusable: false, skipTaskbar: true, backgroundColor: '#444444' });
+      frame: false, show: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, backgroundColor: '#444444' });
     await backdrop.loadURL('data:text/html,<html><body style="margin:0;background:%23444444"></body></html>');
     backdrop.showInactive();
     controls.win.setAlwaysOnTop(true, 'screen-saver');

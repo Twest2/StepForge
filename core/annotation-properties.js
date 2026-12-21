@@ -47,8 +47,31 @@
     });
     return { areas, darkness: Math.max(...spots.map(ann => spotlightDarkness(ann.style))) };
   }
+  /**
+   * An annotation moved onto the crop { x, y, w, h } (fractions of the old
+   * image). Stroke width and corner radius are relative to image width and
+   * font size to image height, so they are rescaled too: otherwise a crop
+   * would make lines and text bigger or smaller than the screenshot under them.
+   */
+  function cropAnnotation(ann, crop) {
+    const next = JSON.parse(JSON.stringify(ann));
+    next.x = (ann.x - crop.x) / crop.w;
+    next.y = (ann.y - crop.y) / crop.h;
+    next.w = ann.w / crop.w;
+    next.h = ann.h / crop.h;
+    const style = next.style || (next.style = {});
+    // Two decimals keep the inspector's width box readable; rendering rounds to whole pixels anyway.
+    const round2 = (v) => Math.round(v * 100) / 100;
+    style.strokeWidth = round2((Number(style.strokeWidth) || 3) / crop.w);
+    style.fontSize = (Number(style.fontSize) || 0.022) / crop.h;
+    if (ann.type === 'spotlight') {
+      const radius = Number(style.cornerRadius);
+      style.cornerRadius = round2((Number.isFinite(radius) ? Math.max(0, radius) : SPOTLIGHT_CORNER_RADIUS) / crop.w);
+    }
+    return next;
+  }
   return {
-    DEFAULT_COLORS, colors, recentColor, colorGroups, percentage, fontSizeFromPercent,
+    cropAnnotation, DEFAULT_COLORS, colors, recentColor, colorGroups, percentage, fontSizeFromPercent,
     SPOTLIGHT_DARKNESS, SPOTLIGHT_CORNER_RADIUS, spotlightDarkness, spotlightAreas,
   };
 });

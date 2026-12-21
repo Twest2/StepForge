@@ -56,6 +56,7 @@ const api = {
     copy: invoke('steps:copy'),
     imagePath: invoke('step:imagePath'),
     imageData: invoke('step:imageData'),
+    crop: invoke('step:crop'),
     setWorkingImage: invoke('step:setWorkingImage'),
     resetWorkingImage: invoke('step:resetWorkingImage'),
     fromClipboard: invoke('step:fromClipboard'),

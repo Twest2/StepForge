@@ -13,7 +13,7 @@ const { GuideStore } = require('../core/store');
 const { libraryLocationFor } = require('./data-dir');
 const { Settings } = require('../core/settings');
 const { addWelcomeGuide, isNewLibrary } = require('../core/welcome-guide');
-const { saveGuideFromEditor, saveStepFromEditor, stepsNotIn } = require('../core/editor-save');
+const { saveGuideFromEditor, saveStepFromEditor, saveCropFromEditor, stepsNotIn } = require('../core/editor-save');
 const flowchartModel = require('../core/flowchart');
 const { descriptionToMarkdown, descriptionFromMarkdown } = require('../core/description-markdown');
 const { GoogleDrive } = require('./google-drive');
@@ -1297,6 +1297,18 @@ function setupIpc() {
   }, {
     validate: (a) => c.id(a.guideId) && c.id(a.stepId)
       && (a.which === undefined || a.which === null || c.oneOf(a.which, ['original', 'working'])),
+  });
+  h('step:crop', async ({ guideId, step, baseStep, pngBase64, size, crop }) => {
+    const buffer = await storeScreenshot(Buffer.from(pngBase64, 'base64'));
+    const saved = saveCropFromEditor(store, guideId, step, baseStep, buffer, size, crop);
+    reindex(guideId);
+    return saved;
+  }, {
+    maxChars: IMAGE_BUDGET,
+    validate: (a) => c.id(a.guideId) && security.isPlainArgs(a.step) && a.step && c.id(a.step.stepId)
+      && (a.baseStep == null || (security.isPlainArgs(a.baseStep) && a.baseStep.stepId === a.step.stepId))
+      && c.base64(a.pngBase64) && security.isPlainArgs(a.crop) && a.crop
+      && ['x', 'y', 'w', 'h'].every((key) => Number.isFinite(a.crop[key])) && a.crop.w > 0 && a.crop.h > 0,
   });
   h('step:setWorkingImage', async ({ guideId, stepId, pngBase64, size, step }) =>
     store.setWorkingImage(guideId, stepId, await storeScreenshot(Buffer.from(pngBase64, 'base64')), size, step || null), {

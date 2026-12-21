@@ -1,6 +1,7 @@
 'use strict';
 
 const { isDeepStrictEqual } = require('node:util');
+const { cropAnnotation } = require('./annotation-properties');
 const { mergeValue } = require('./guide-merge');
 const { t } = require('./ui-text');
 
@@ -61,6 +62,20 @@ function saveStepFromEditor(store, guideId, step, baseStep = null) {
   return store.saveStep(guideId, { ...fields, revision: current.revision });
 }
 
+/**
+ * Save a cropped screenshot. Changes made outside the editor meanwhile are
+ * merged first, so annotations added there move onto the crop too.
+ */
+function saveCropFromEditor(store, guideId, step, baseStep, buffer, size, crop) {
+  const current = store.getStep(guideId, step.stepId);
+  if (!current.image || !sameScreenshot(step.image, current.image)) {
+    throw new Error(t('This step changed outside the editor. Your unsaved edits are kept; reopen the guide after copying any text you want to keep.'));
+  }
+  const saved = saveStepFromEditor(store, guideId, step, baseStep);
+  const annotations = (saved.annotations || []).map((ann) => cropAnnotation(ann, crop));
+  return store.setWorkingImage(guideId, step.stepId, buffer, size, { ...saved, annotations });
+}
+
 /** The guide's steps the editor doesn't have yet, in order. */
 function stepsNotIn(store, guide, knownStepIds) {
   const known = new Set(knownStepIds);
@@ -70,4 +85,4 @@ function stepsNotIn(store, guide, knownStepIds) {
   });
 }
 
-module.exports = { saveGuideFromEditor, saveStepFromEditor, sameScreenshot, stepsNotIn };
+module.exports = { saveGuideFromEditor, saveStepFromEditor, saveCropFromEditor, sameScreenshot, stepsNotIn };

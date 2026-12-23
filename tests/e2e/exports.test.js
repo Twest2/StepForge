@@ -34,8 +34,10 @@ test('JSON and Markdown exported through the dialog keep step order and real scr
   const contents = fs.readFileSync(markdown, 'utf8');
   const headings = contents.split('\n').filter((line) => /^#{1,3} /.test(line)).map((line) => line.replace(/^#+ /, ''));
   assert.equal(headings[0], TITLE);
-  for (const step of doc.steps) assert.ok(headings.some((h) => h.endsWith(step.title)), `heading for ${step.title}`);
-  assert.match(contents, /Deprecated flow\n+\*\(skipped\)\*/);
+  for (const step of doc.steps) {
+    const title = step.skipped ? `${step.title} (skipped)` : step.title;
+    assert.ok(headings.some((h) => h.endsWith(title)), `heading for ${title}`);
+  }
   // Screenshots wider than the maximum width are <img width> tags.
   const links = [...contents.matchAll(/!\[[^\]]*\]\(([^)]+)\)|<img src="([^"]+)"/g)].map((m) => m[1] || m[2]);
   assert.equal(links.length, images.length);

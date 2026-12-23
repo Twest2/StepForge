@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { GuideStore } = require('../../core/store');
-const { saveGuideFromEditor, saveStepFromEditor } = require('../../core/editor-save');
+const { saveGuideFromEditor, saveStepFromEditor, saveCropFromEditor } = require('../../core/editor-save');
 const { makeTmpDir, rmrf, rendererI18n, TINY_PNG } = require('./helpers');
 const { Settings } = require('../../core/settings');
 const { createAgentTools } = require('../../core/agent-tools');
@@ -165,6 +165,30 @@ test('three-way editor saves keep agent block deletions and new annotations alon
   assert.deepEqual(saved.annotations.map((a) => a.id), ['new']);
   assert.deepEqual(editor.stepMap.get(a.stepId).textBlocks.map((b) => b.id), ['keep-me'], 'live blocks adopt the merged result');
   assert.equal(editor.savedStepBaselines.get(a.stepId).revision, saved.revision);
+});
+
+test('a crop keeps edits made outside the editor and refuses a replaced screenshot', (t) => {
+  const { store, guideId, a } = library(t);
+  store.replaceImages(guideId, a.stepId, { original: TINY_PNG }, { width: 40, height: 40 });
+  const base = store.getStep(guideId, a.stepId);
+  const local = { ...structuredClone(base), descriptionHtml: '<p>Unsaved user text</p>' };
+  const box = { type: 'rect', x: 0.5, y: 0.5, w: 0.25, h: 0.25, style: { strokeWidth: 3 } };
+  store.saveStep(guideId, { ...structuredClone(base), title: 'Agent title', annotations: [{ id: 'agent', ...box }] });
+
+  const png = encodePng(createImage(20, 20, [0, 128, 0, 255]));
+  const crop = { x: 0.5, y: 0.5, w: 0.5, h: 0.5 };
+  const save = () => saveCropFromEditor(store, guideId, local, base, png, { width: 20, height: 20 }, crop);
+  save();
+  const saved = store.getStep(guideId, a.stepId);
+  assert.equal(saved.title, 'Agent title');
+  assert.equal(saved.descriptionHtml, local.descriptionHtml);
+  assert.deepEqual(saved.image.size, { width: 20, height: 20 });
+  assert.deepEqual(fs.readFileSync(store.stepImagePath(guideId, a.stepId)), png);
+  const [ann] = saved.annotations;
+  assert.deepEqual([ann.id, ann.x, ann.y, ann.w, ann.h, ann.style.strokeWidth], ['agent', 0, 0, 0.5, 0.5, 6]);
+
+  assert.throws(save, /changed outside the editor/, 'the stored screenshot is no longer the one that was cropped');
+  assert.deepEqual(store.getStep(guideId, a.stepId), saved);
 });
 
 test('a stale editor save without a baseline refuses rather than losing external changes', (t) => {

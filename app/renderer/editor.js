@@ -5219,13 +5219,13 @@ class GuideEditor {
   async onCanvasCrop(rect) {
     const step = this.currentStep;
     if (!step || !step.image) return;
+    const image = clone(step.image); // The screenshot the area was drawn on.
     const ok = await confirmDialog(t('Crop the working image to the selected area?'), { title: t('Crop image'), okLabel: t('Crop') });
     if (!ok) return;
     this.saveStepDebounced.cancel();
     const snapshot = this.beforeCanvasSnapshot || await this.snapshotCurrentStep(true);
     if (snapshot) {
       if (!snapshot.image) snapshot.image = await this.currentStepImageToBase64(step);
-      this.pushCanvasHistory(snapshot);
     }
     this.beforeCanvasSnapshot = null;
     const src = await api.step.imagePath({ guideId: this.guideId, stepId: step.stepId, which: 'working' });
@@ -5248,23 +5248,26 @@ class GuideEditor {
       canvas.width,
       canvas.height,
     );
-    const nextAnnotations = (step.annotations || []).map((ann) => {
-      const next = clone(ann);
-      next.x = (ann.x - crop.x) / crop.w;
-      next.y = (ann.y - crop.y) / crop.h;
-      next.w = ann.w / crop.w;
-      next.h = ann.h / crop.h;
-      return next;
-    });
-    await api.step.setWorkingImage({
-      guideId: this.guideId,
-      stepId: step.stepId,
-      pngBase64: canvas.toDataURL('image/png').split(',')[1],
-      size: { width: canvas.width, height: canvas.height },
-    });
-    step.image.size = { width: canvas.width, height: canvas.height };
-    step.annotations = nextAnnotations;
-    await this.flushStep(step);
+    // The image and annotations are saved together: a later save would see a
+    // different screenshot and keep the stored, uncropped annotations.
+    while (this.linkedSaveInFlight) await this.linkedSaveInFlight;
+    try {
+      await api.step.crop({
+        guideId: this.guideId,
+        // The step may have been reloaded since the crop was drawn.
+        step: { ...(this.stepMap.get(step.stepId) || step), image },
+        baseStep: this.savedStepBaselines?.get(step.stepId),
+        pngBase64: canvas.toDataURL('image/png').split(',')[1],
+        size: { width: canvas.width, height: canvas.height },
+        crop,
+      });
+    } catch (err) {
+      if (this.pendingSave) this.saveStepDebounced();
+      this.onToast((err && err.message) || t('Save failed'), { error: true });
+      return;
+    }
+    this.pendingSave = false;
+    if (snapshot) this.pushCanvasHistory(snapshot);
     await this.reload(step.stepId);
     this.onToast(t('Image cropped.'));
   }

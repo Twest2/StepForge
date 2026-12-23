@@ -110,6 +110,11 @@ brew install --cask twest2/stepforge/stepforge
 
 ## Record your first guide
 
+<p align="center">
+  <a href="docs/media/stepforge-steps.mp4"><img src="docs/media/stepforge-steps.gif" alt="Each click in an app lands as a numbered stair. The 18 stairs lead to a finished guide listing every step, then stairs and page fold into the StepForge logo" width="800"></a><br>
+  <sub><a href="docs/media/stepforge-steps.mp4">Watch in full quality (MP4)</a></sub>
+</p>
+
 1. Open StepForge and choose **New recording**.
 2. Choose **Start recording** at the top right, then **Continue**. StepForge
    hides.

@@ -2498,7 +2498,7 @@
   "Locks removed.": "Блокировки сняты.",
   "Your organization turned this off. You can still sign out or remove what you published.": "Ваша организация отключила эту функцию. Вы по-прежнему можете выйти или удалить опубликованное.",
   "Turned off by your organization": "Отключено вашей организацией",
-  "Included": "Включено в файл",
+  "Included": "Включено",
   "Left out": "Пропущено",
   "Managed by your organization": "Управляется вашей организацией",
   "I understand, export anyway": "Понимаю, всё равно экспортировать",

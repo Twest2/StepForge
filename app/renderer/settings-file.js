@@ -113,7 +113,7 @@ function confirmSecretExport(secrets) {
 function showExportSettingsDialog(api, { status, fields }) {
   return new Promise((done) => {
     const choices = {};
-    const carousels = [];
+    const carousels = new Map(); // key → carousel
     const secretName = t('AI API key ({server})', { server: status.apiKeyServer });
     const summary = el('div.export-settings-summary.setting-desc', { role: 'status' });
     const error = el('div.setting-desc.error', { role: 'alert' });
@@ -156,7 +156,7 @@ function showExportSettingsDialog(api, { status, fields }) {
       choices[key] = start;
       const title = secret ? secretName : field.title;
       const carousel = makeChoiceCarousel(title, offered, start, (choice) => { choices[key] = choice; update(); });
-      if (!secret) carousels.push(carousel);
+      carousels.set(key, carousel);
       const description = secret ? t('Saved in the file as plain text.') : lockOnly ? field.description : field.format(status.values[key]);
       const row = el('div.setting-row', {},
         el('div.setting-text', {}, el('div.setting-title', {}, title), el('div.setting-desc.export-setting-value', { title: description }, description)),
@@ -164,14 +164,21 @@ function showExportSettingsDialog(api, { status, fields }) {
       if (!bySection.has(field.section)) bySection.set(field.section, []);
       bySection.get(field.section).push(row);
     }
-    const setAll = (choice) => el('button', { type: 'button', onClick: () => { for (const carousel of carousels) carousel.set(choice); } },
+    const setAll = (choice) => el('button', { type: 'button', onClick: () => { for (const [key, carousel] of carousels) if (key !== SECRET_SETTING) carousel.set(choice); } },
       choiceIcon(SETTING_CHOICES[choice].icon), SETTING_CHOICES[choice].label());
+    // People keep their own preferences, but not where AI sends their guides.
+    // Blocking accounts and including the key stay deliberate choices.
+    const lockOnly = new Set(status.fields.filter((f) => f.lockOnly).map((f) => f.key));
+    const recommended = el('button', { type: 'button', title: t('Locks the AI settings and includes the rest. The API key and the account blocks are left out.'),
+      onClick: () => {
+        for (const [key, carousel] of carousels) carousel.set(key === SECRET_SETTING || lockOnly.has(key) ? 'skip' : key.startsWith('ai.') ? 'lock' : 'include');
+      } }, t('Recommended'));
     const { close } = openModal({
       title: t('Export settings'),
       wide: true,
       body: el('div.export-settings', {},
         el('p.setting-desc', {}, t('Choose what goes in the file. Included settings are applied when someone imports it, and they can change them later. Locked settings can’t be changed after importing. Settings left out aren’t touched.')),
-        el('div.export-settings-all', {}, el('span', {}, t('Set all to')), setAll('include'), setAll('lock'), setAll('skip')),
+        el('div.export-settings-all', {}, el('span', {}, t('Set all to')), recommended, setAll('include'), setAll('lock'), setAll('skip')),
         ...[...bySection].map(([section, rows]) => settingsCard(section, ...rows))),
       footer: [el('div.export-settings-foot', {}, summary, error), el('button', { type: 'button', onClick: () => { close(); done(); } }, t('Cancel')), exportBtn],
       onClose: done,

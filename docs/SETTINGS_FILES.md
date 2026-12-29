@@ -19,6 +19,8 @@ Export your StepForge settings to a file, then import it on other computers. You
 
 4. Choose **Export…** and save the file.
 
+**Recommended** locks the AI settings and includes everything else, except the API key and the two account blocks.
+
 StepForge remembers your choices for next time, except the API key.
 
 ## Import

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const MarkdownIt = require('markdown-it');
+const { renderWikiJsHtml } = require('./wikijs-html');
 const { escapeHtml } = require('./util');
 const { writeSlidesPage } = require('./pptx-preview');
 const { writeDocumentPage } = require('./docx-preview');
@@ -206,7 +207,7 @@ function writeMarkdownPage(file, { site = 'standard' } = {}) {
     // ![alt](src =800x), the size Wiki.js and Azure DevOps read.
     .replace(/!\[([^\]]*)\]\(([^)\s]+) =(\d+)x\)/g, (m, alt, src, width) => `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="${width}">`)));
   // Wiki.js and Obsidian keep single line breaks by default; GitHub, MkDocs and Docusaurus join the lines.
-  const body = calloutsAfter((site === 'wikijs' || site === 'obsidian' ? mdBreaks : md).render(text));
+  const body = calloutsAfter(site === 'wikijs' ? renderWikiJsHtml(text) : (site === 'obsidian' ? mdBreaks : md).render(text));
   const page = path.join(path.dirname(file), 'preview.html');
   writePage(page, `<!doctype html>
 <html><head><meta charset="utf-8">

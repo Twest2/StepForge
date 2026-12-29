@@ -10,11 +10,17 @@ const { publishedImageName } = require('../exporters/common');
 const { t } = require('../core/ui-text');
 const { weeklyCheck } = require('./credential-vault');
 const { normalizeWikiJsDefaults, normalizeWikiJsTags } = require('../core/settings');
+const { renderWikiJs3Page } = require('../core/wikijs-html');
 
 /*
- * Publishing guides as Wiki.js 2 pages, through the wiki's GraphQL API.
+ * Publishing guides as Wiki.js pages. Connecting finds the wiki's version.
  *
- * Sign-in, either:
+ * Wiki.js 3: the REST API under /_api, signed in with a personal access
+ * token (Profile → Access Tokens). Pages and uploads need an author, so its
+ * administrator-made API keys can't publish. Pages are sent as Markdown and
+ * as HTML (core/wikijs-html.js), since the wiki doesn't render them itself.
+ *
+ * Wiki.js 2: the GraphQL API. Sign-in, either:
  *   API key            made under Administration → API Access, sent as a
  *                      Bearer token.
  *   username/password  for the wiki's form sign-ins (local accounts, LDAP).
@@ -76,6 +82,25 @@ function normalizeSite(input) {
   return normalizeServer(input).origin;
 }
 
+/** Which Wiki.js a sign-in is for. Sign-ins saved before Wiki.js 3 was supported have no version. */
+const versionOf = (login) => (login?.version === 3 ? 3 : 2);
+
+/** The id Wiki.js 3 looks a page up by: generatePathHash in its backend/helpers/common.ts. */
+function pathHash(text) {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+}
+
 /** A guide title as a page name: lowercase words joined by dashes. */
 function pageSlug(title) {
   return slugify(title, 'guide').replace(/[._]+/g, '-').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '') || 'guide';
@@ -85,11 +110,16 @@ function pageSlug(title) {
  * The page path as typed, the way Wiki.js stores it: no leading or trailing
  * slash, lowercase so it matches the asset folder (Wiki.js lowercases folder
  * names), spaces as dashes. Throws a readable error for paths Wiki.js
- * refuses or can't show.
+ * refuses or can't show. Wiki.js 3 also turns underscores into dashes and
+ * drops dashes around a name.
  */
-function normalizePagePath(input) {
-  const text = String(input || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').replace(/\/{2,}/g, '/')
+function normalizePagePath(input, version = 2) {
+  let text = String(input || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').replace(/\/{2,}/g, '/')
     .toLowerCase().replace(/\s+/g, '-');
+  if (version === 3) {
+    text = text.normalize('NFC').split('/').map((segment, i) => (i === 0 && segment.startsWith('_') ? segment : segment.replace(/[_-]+/g, '-').replace(/^-|-$/g, '')))
+      .filter(Boolean).join('/');
+  }
   if (!text) throw new Error(t('Enter where the page goes, such as guides/reset-a-password.'));
   const segments = text.split('/');
   if (segments.some((segment) => !/^[\p{L}\p{N}_-]+$/u.test(segment))) {
@@ -185,6 +215,17 @@ const sameTime = (a, b) => Boolean(a && b) && (a === b || Date.parse(a) === Date
 
 const PAGE_FIELDS = 'id path locale title editor updatedAt authorName scriptCss scriptJs tags { tag }';
 
+/** Wiki.js 3's publishing state for the options; its dates only count on a scheduled page. */
+function publishState({ published, startDate, endDate }) {
+  // The start of the day where the user is.
+  const time = (date) => (date ? new Date(`${date}T00:00:00`).toISOString() : null);
+  return { publishState: !published ? 'draft' : startDate || endDate ? 'scheduled' : 'published',
+    publishStartDate: time(startDate), publishEndDate: time(endDate) };
+}
+
+/** A page or file path as Wiki.js 3 addresses it: the language comes first, except the wiki's main one. */
+const localPath = (site, locale, pagePath) => (locale === site.locales.primary ? pagePath : `${locale}/${pagePath}`);
+
 class WikiJs {
   /** `fetchImpl` is the network (Electron's, in a session of its own); `vault` keeps a backup of the sign-in. */
   constructor({ directory, safeStorage, fetchImpl = globalThis.fetch, vault = null, onStatus = () => {} }) {
@@ -277,15 +318,18 @@ class WikiJs {
     try { return new URL(this.credentials?.baseUrl).host; } catch { return 'Wiki.js'; }
   }
 
+  get version() { return versionOf(this.credentials); }
+
   status() {
     const c = this.credentials;
     return {
+      version: c ? this.version : null,
       connected: Boolean(c),
       error: this.loadError,
       site: c?.baseUrl || '',
       host: c ? this.host : '',
       method: c?.method || '',
-      user: c?.method === 'password' ? c.user?.name || c.username : '',
+      user: c?.user?.name || c?.username || '',
       strategy: c?.method === 'password' ? c.strategyName || '' : '',
       twoStep: Boolean(c?.twoStep),
       // Signed out on the wiki: a code is needed before the next publish.
@@ -360,7 +404,9 @@ class WikiJs {
     if (!response.data || (!response.ok && !errors?.length)) {
       // A page that isn't JSON: another kind of site, or a proxy in front of the wiki having trouble.
       throw Object.assign(new Error(response.ok || response.status === 404
-        ? t('{host} doesn’t look like a Wiki.js 2 site. Check the address.', { host: new URL(baseUrl).host })
+        ? this.credentials?.baseUrl === baseUrl
+          ? t('{host} no longer answers as a Wiki.js 2 site. If it was upgraded to Wiki.js 3, sign out in Settings → Accounts → Wiki.js and connect again.', { host: new URL(baseUrl).host })
+          : t('{host} doesn’t look like a Wiki.js site. Check the address.', { host: new URL(baseUrl).host })
         : t('Wiki.js request failed ({status}).', { status: response.status })), { status: response.status });
     }
     if (errors?.length) {
@@ -387,6 +433,24 @@ class WikiJs {
     return result;
   }
 
+  /** A Wiki.js 3 REST request. Throws on errors, with the HTTP status and Wiki.js's error name as `code`. */
+  async rest(target, { login = this.requireSite(), ...options } = {}) {
+    const response = await this.request(login.baseUrl, `/_api${target}`, { ...options, token: login.apiKey });
+    if (response.ok && response.data) return response.data;
+    const message = String(response.data?.message || '').slice(0, 300);
+    throw Object.assign(new Error(/API is disabled/i.test(message)
+      ? t('API access is turned off on this wiki. An administrator can turn it on under Administration → API Access.')
+      : response.status === 401 ? t('Wiki.js didn’t accept the access token. It may have expired or been deleted; create a new one in your Wiki.js profile, under Access Tokens.')
+        : message ? `Wiki.js: ${message}` : t('Wiki.js request failed ({status}).', { status: response.status })),
+    { status: response.status, code: response.data?.error });
+  }
+
+  /** The Wiki.js 3 site at an address ({ id, locales }), or null when it isn't one. */
+  async site3(baseUrl) {
+    const { ok, data } = await this.request(baseUrl, '/_api/sites/current');
+    return ok && typeof data?.id === 'string' && data.locales ? data : null;
+  }
+
   // ---- signing in -------------------------------------------------------------
 
   /** The wiki's username/password sign-ins (local accounts, LDAP…), without signing in. */
@@ -394,17 +458,21 @@ class WikiJs {
     const { data } = await this.graphql(baseUrl, `{ authentication { activeStrategies(enabledOnly: true) {
       key displayName order isEnabled strategy { key useForm usernameType } } } }`);
     const list = data?.authentication?.activeStrategies;
-    if (!Array.isArray(list)) throw new Error(t('{host} doesn’t look like a Wiki.js 2 site. Check the address.', { host: new URL(baseUrl).host }));
+    if (!Array.isArray(list)) throw new Error(t('{host} doesn’t look like a Wiki.js site. Check the address.', { host: new URL(baseUrl).host }));
     return list.filter((s) => s.isEnabled !== false && s.strategy?.useForm)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
       .map((s) => ({ key: String(s.key), name: String(s.displayName || s.strategy.key), usernameType: s.strategy.usernameType === 'email' ? 'email' : 'username' }));
   }
 
-  /** Check an address is a Wiki.js 2 site, and how one signs in to it. */
+  /** Check an address is a Wiki.js site, which version, and how one signs in to it. */
   async probe(address) {
     const baseUrl = normalizeSite(address);
+    // Wiki.js 2, or a proxy before it, can redirect or drop an address it doesn't know; a site that's down fails below too.
+    if (await this.site3(baseUrl).catch(() => null)) {
+      return { version: 3, baseUrl, host: new URL(baseUrl).host, strategies: [], apiKeyUrl: `${baseUrl}/_profile/tokens` };
+    }
     const strategies = await this.strategies(baseUrl);
-    return { baseUrl, host: new URL(baseUrl).host, strategies, apiKeyUrl: `${baseUrl}/a/api` };
+    return { version: 2, baseUrl, host: new URL(baseUrl).host, strategies, apiKeyUrl: `${baseUrl}/a/api` };
   }
 
   /**
@@ -449,7 +517,7 @@ class WikiJs {
 
   /** A token for `login`: the API key, or a password sign-in's token (signing in again when needed). */
   async token(login = this.requireSite(), { fresh = false } = {}) {
-    if (login.method === 'apikey') return login.apiKey;
+    if (login.method !== 'password') return login.apiKey;
     const session = login === this.credentials ? this.session : null;
     // Even once it has run out: Wiki.js renews it (see the top of this file).
     if (login.twoStep && !fresh && session?.token) return session.token;
@@ -545,7 +613,8 @@ class WikiJs {
   }
 
   /**
-   * Sign in: { address, method: 'apikey', apiKey } or { address, method:
+   * Sign in: { address, method: 'token', apiKey } for Wiki.js 3; for Wiki.js
+   * 2, { address, method: 'apikey', apiKey } or { address, method:
    * 'password', username, password, strategy, code } (strategy may be left
    * out when the wiki has only one; code is for two-step accounts). Resolves
    * with the status, or { needsCode } when Wiki.js wants a code: send the
@@ -555,7 +624,19 @@ class WikiJs {
     this.requireEncryption();
     const baseUrl = normalizeSite(address);
     let login;
-    if (method === 'apikey') {
+    if (method === 'token') {
+      const key = apiKey.trim();
+      if (!key) throw new Error(t('Paste your Wiki.js access token.'));
+      if (decodeToken(key)?.aud !== 'urn:wiki.js:pat') {
+        throw new Error(t('That isn’t a personal access token. Create one in your Wiki.js profile, under Access Tokens, and paste all of it. API keys from Administration can’t publish pages.'));
+      }
+      login = { version: 3, baseUrl, method, apiKey: key };
+      // Naming the user needs the token's profile scope, which publishing doesn't: a token refused only for that works.
+      const user = await this.rest('/users/whoami', { login })
+        .catch((err) => { if (err.status === 403 && /profile:read scope/.test(err.message)) return { authenticated: true }; throw err; });
+      if (!user.authenticated) throw new Error(t('Wiki.js didn’t accept the sign-in.'));
+      if (user.name) login.user = { name: String(user.name), email: String(user.email || '') };
+    } else if (method === 'apikey') {
       const key = apiKey.trim();
       if (!key) throw new Error(t('Paste your Wiki.js API key.'));
       if (!decodeToken(key)?.api) throw new Error(t('That isn’t a Wiki.js API key. Create one under Administration → API Access and paste all of it.'));
@@ -633,7 +714,8 @@ class WikiJs {
     };
   }
 
-  pageUrl(pagePath, locale) {
+  pageUrl(pagePath, locale, site = null) {
+    if (site) return `${this.credentials.baseUrl}/${localPath(site, locale, pagePath).split('/').map(encodeURIComponent).join('/')}`;
     return `${this.credentials.baseUrl}/${locale}/${pagePath.split('/').map(encodeURIComponent).join('/')}`;
   }
 
@@ -641,7 +723,16 @@ class WikiJs {
    * The page at a path, or null. singleByPath needs the "manage pages"
    * permission; people who can only write pages get it from the page list.
    */
-  async findPage(pagePath, locale) {
+  async findPage(pagePath, locale, site = null) {
+    if (site) {
+      try {
+        return await this.rest(`/sites/${site.id}/pages/${pathHash(pagePath)}?${new URLSearchParams({ locale, path: pagePath })}`);
+      } catch (err) {
+        // With the path, a page the user can't read is a 403, not a 404 as if it weren't there.
+        if (err.status === 404) return null;
+        throw err;
+      }
+    }
     try {
       const data = await this.call(`query ($path: String!, $locale: String!) { pages { singleByPath(path: $path, locale: $locale) { ${PAGE_FIELDS} } } }`,
         { path: pagePath, locale });
@@ -696,6 +787,32 @@ class WikiJs {
     }
     if (response.status === 403) throw new Error(t('You don’t have permission to upload files to this wiki, so the screenshots can’t be added.'));
     throw new Error(t('Wiki.js couldn’t upload {fileName} ({status}).', { fileName, status: `${response.status}${message ? `: ${String(message).slice(0, 200)}` : ''}` }));
+  }
+
+  /**
+   * Upload to Wiki.js 3, which makes the folders. Resolves with the name the
+   * file got: the wiki can be set to keep both files instead of replacing one.
+   */
+  async uploadAsset3(site, locale, folderPath, fileName, data) {
+    try {
+      const { asset } = await this.rest(`/sites/${site.id}/assets?${new URLSearchParams({ fileName, folderPath, locale })}`,
+        { method: 'POST', body: data, contentType: 'image/png', timeout: 300000 });
+      return asset?.fileName || fileName;
+    } catch (err) {
+      if (err.status === 413) throw new Error(t('The screenshot {fileName} is larger than this wiki accepts. An administrator can raise the upload size limit in Wiki.js.', { fileName }));
+      throw err;
+    }
+  }
+
+  async savePage3({ site, existing, path: pagePath, locale, title, description, content, options }) {
+    const fields = { title, description, content, render: renderWikiJs3Page(content), ...publishState(options) };
+    // StepForge's tags are added to the page's. Sending tags needs a permission of its own, so only when there are new ones.
+    const tags = [...new Set([...(existing?.tags || []), ...options.tags])];
+    if (tags.length > (existing?.tags || []).length) fields.tags = tags;
+    const { page } = existing
+      ? await this.rest(`/sites/${site.id}/pages/${existing.id}`, { method: 'PATCH', json: fields })
+      : await this.rest(`/sites/${site.id}/pages`, { method: 'POST', json: { ...fields, path: pagePath, locale, editor: 'markdown' } });
+    return page;
   }
 
   async savePage({ existing, path: pagePath, locale, title, description, content, options = normalizePublishOptions() }) {
@@ -759,8 +876,8 @@ class WikiJs {
   async publishPage({ guideId, path: rawPath, locale: rawLocale = 'en', title, description = '', page, replace = false, onProgress = () => {},
     published = true, startDate = '', endDate = '', tags = [] }) {
     this.requireSite();
-    const pagePath = normalizePagePath(rawPath);
-    const locale = normalizeLocale(rawLocale);
+    const pagePath = normalizePagePath(rawPath, this.version);
+    let locale = normalizeLocale(rawLocale);
     const options = normalizePublishOptions({ published, startDate, endDate, tags });
     const pageTitle = String(title || '').trim();
     if (!pageTitle) throw new Error(t('Enter a title for the page.'));
@@ -770,24 +887,36 @@ class WikiJs {
     // A two-step session Wiki.js ended works like a visitor's, who can often
     // still read pages: find that out (or renew it) before anything changes.
     if (this.credentials.twoStep) await this.call('{ users { profile { id } } }');
-    const existing = await this.findPage(pagePath, locale);
+    const site = this.version === 3 ? await this.site3(this.credentials.baseUrl) : null;
+    if (this.version === 3 && !site) throw new Error(t('{host} doesn’t look like a Wiki.js site. Check the address.', { host: this.host }));
+    // Wiki.js 3 spells languages like pt-BR and wants them exactly so.
+    if (site) locale = (site.locales.active || []).find((code) => String(code).toLowerCase() === locale) || locale;
+    const existing = await this.findPage(pagePath, locale, site);
     const known = this.publishedFor(guideId);
+    if (site && existing && existing.contentType !== 'markdown') {
+      throw new Error(t('The page at {pagePath} isn’t a Markdown page, so StepForge can’t replace it. Choose another path, or delete the page on the wiki.', { pagePath }));
+    }
     const ours = Boolean(existing && known && known.id === existing.id);
     if (existing && !replace) {
       if (!ours) return { conflict: { path: pagePath, title: existing.title || pagePath } };
       // The page list has no author, so `by` is empty for writers without "manage pages".
       if (!sameTime(existing.updatedAt, known.updatedAt)) {
-        return { edited: { path: pagePath, title: existing.title || pagePath, url: this.pageUrl(pagePath, locale), by: existing.authorName || '', when: existing.updatedAt } };
+        return { edited: { path: pagePath, title: existing.title || pagePath, url: this.pageUrl(pagePath, locale, site), by: existing.authorName || '', when: existing.updatedAt } };
       }
     }
+    let { content } = page;
     const total = page.assets.reduce((n, a) => n + a.data.length, 0);
     if (page.assets.length) {
       onProgress({ stage: 'upload', index: 0, count: page.assets.length, loaded: 0, total });
-      const folderId = await this.assetFolder(pagePath);
+      const folderId = site ? null : await this.assetFolder(pagePath);
       let loaded = 0;
       for (const [index, asset] of page.assets.entries()) {
         onProgress({ stage: 'upload', index: index + 1, count: page.assets.length, loaded, total });
-        await this.uploadAsset(folderId, asset.name, asset.data);
+        if (site) {
+          const stored = await this.uploadAsset3(site, locale, pagePath, asset.name, asset.data);
+          // No closing bracket: a sized image goes on with " =800x)".
+          content = content.split(`(/${pagePath}/${asset.name}`).join(`(/${localPath(site, locale, pagePath)}/${stored}`);
+        } else await this.uploadAsset(folderId, asset.name, asset.data);
         loaded += asset.data.length;
       }
       onProgress({ stage: 'upload', index: page.assets.length, count: page.assets.length, loaded: total, total });
@@ -795,14 +924,15 @@ class WikiJs {
     onProgress({ stage: 'page' });
     let saved;
     try {
-      saved = await this.savePage({ existing, path: pagePath, locale, title: pageTitle, description: String(description).slice(0, 255), content: page.content, options });
+      const fields = { existing, path: pagePath, locale, title: pageTitle, description: String(description).slice(0, 255), content, options };
+      saved = site ? await this.savePage3({ ...fields, site }) : await this.savePage(fields);
     } catch (err) {
       // Made by someone else while this guide was being published.
-      if (err.code === CODES.duplicate) return { conflict: { path: pagePath, title: pagePath } };
+      if (err.code === CODES.duplicate || err.code === 'pageDuplicatePath') return { conflict: { path: pagePath, title: pagePath } };
       throw err;
     }
-    const updatedAt = saved?.updatedAt || (await this.findPage(pagePath, locale))?.updatedAt || '';
-    const result = { id: saved?.id ?? existing?.id, path: pagePath, locale, title: pageTitle, url: this.pageUrl(pagePath, locale),
+    const updatedAt = saved?.updatedAt || (await this.findPage(pagePath, locale, site))?.updatedAt || '';
+    const result = { id: saved?.id ?? existing?.id, path: pagePath, locale, title: pageTitle, url: this.pageUrl(pagePath, locale, site),
       updatedAt, publishedAt: new Date().toISOString(), isPublished: options.published, startDate: options.startDate, endDate: options.endDate,
       tags: options.tags, updated: Boolean(existing) };
     const { updated, ...remembered } = result;
@@ -818,7 +948,7 @@ const onlyKeys = (a, keys) => isPlainArgs(a) && Object.keys(a || {}).every((key)
 /** wikijs:connect: a site and one way of signing in. */
 function validConnectArgs(a) {
   return onlyKeys(a, ['address', 'method', 'apiKey', 'username', 'password', 'strategy', 'code']) && c.string(a.address, 2000)
-    && c.oneOf(a.method, ['apikey', 'password']) && c.optionalString(a.apiKey, 4000) && c.optionalString(a.username, 320)
+    && c.oneOf(a.method, ['token', 'apikey', 'password']) && c.optionalString(a.apiKey, 4000) && c.optionalString(a.username, 320)
     && c.optionalString(a.password, 1000) && c.optionalString(a.strategy, 100) && c.optionalString(a.code, 20);
 }
 

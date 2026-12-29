@@ -40,6 +40,13 @@ deletes it right after reading it, deletes the folder when recording stops
 and takes these screenshots only while recording is running, not while it's
 paused.
 
+### Settings files
+
+[Exporting your settings](SETTINGS_FILES.md) saves the ones you choose in a file
+wherever you pick. Nothing is uploaded. Your AI API key is left out unless you
+include it; it's then plain text in that file. Imported locks are kept in
+`settings/settings-locks.json`, without the key.
+
 ### The review and star popup
 
 After your first export or publish, StepForge asks once whether you'd like to

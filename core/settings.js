@@ -6,6 +6,8 @@ const { isDeepStrictEqual } = require('node:util');
 const { writeJsonSync, readJsonIfExists, deepClone } = require('./util');
 const { colors } = require('./annotation-properties');
 const { normalizeWidths } = require('./editor-layout');
+const { API_KEY, PLACEHOLDERS, writeField, pathsOf, normalizeLocks } = require('./settings-file');
+const { t } = require('./ui-text');
 
 const DEFAULT_AI_TEMPERATURE = 0.2;
 
@@ -162,6 +164,8 @@ const DEFAULT_SETTINGS = {
   // unpublished, so only people who can edit it on the wiki can open it.
   // `tags` are added to the page; `locale` is the page's language.
   wikijs: { published: false, tags: [], locale: 'en' },
+  // Only an imported settings file turns these on, as locks (core/settings-file.js).
+  accounts: { blockSync: false, blockPublishing: false },
 };
 
 /** Wiki.js tags as Wiki.js keeps them: trimmed, lowercase, no repeats, at most 30. */
@@ -204,16 +208,22 @@ class Settings {
     this.file = path.join(settingsDir, 'app-settings.json');
     this.globalPlaceholdersFile = path.join(settingsDir, 'placeholders.json');
     this.sharedTimesFile = path.join(settingsDir, 'shared-settings-times.json');
-    this.data = this.load();
+    this.locksFile = path.join(settingsDir, 'settings-locks.json');
+    this.exportFile = path.join(settingsDir, 'settings-export.json');
+    // `own` is what the user chose and what's saved. `data` is what StepForge
+    // uses: the same, with an imported file's locked settings on top.
+    this.own = this.load();
+    this.locks = normalizeLocks(readJsonIfExists(this.locksFile, null));
+    this.applyLocks();
     // Seed legacy values (including newly shared keys) before an unrelated
     // save changes the file's time. Existing per-value clocks stay intact.
     {
       const time = (file) => { try { return fs.statSync(file).mtime.toISOString(); } catch { return ''; } };
       const times = this.getSharedChangeTimes();
       for (const [key, keyPath] of Object.entries(SHARED_SETTING_PATHS)) {
-        if (!Object.hasOwn(times, `setting:${key}`) && !isDeepStrictEqual(this.get(keyPath), valueAt(this.defaults, keyPath)) && time(this.file)) times[`setting:${key}`] = time(this.file);
+        if (!Object.hasOwn(times, `setting:${key}`) && !isDeepStrictEqual(this.getOwn(keyPath), valueAt(this.defaults, keyPath)) && time(this.file)) times[`setting:${key}`] = time(this.file);
       }
-      for (const name of Object.keys(this.getGlobalPlaceholders() || {})) {
+      for (const name of Object.keys(this.getOwnPlaceholders() || {})) {
         if (!Object.hasOwn(times, `placeholder:${name}`) && time(this.globalPlaceholdersFile)) times[`placeholder:${name}`] = time(this.globalPlaceholdersFile);
       }
       if (Object.keys(times).length) this.setSharedChangeTimes(times);
@@ -257,8 +267,52 @@ class Settings {
   }
 
   save() {
-    writeJsonSync(this.file, this.data);
+    writeJsonSync(this.file, this.own);
+    this.applyLocks();
     return this.data;
+  }
+
+  applyLocks() {
+    this.data = this.own;
+    if (!this.locks) return;
+    this.data = deepClone(this.own);
+    for (const [key, value] of Object.entries(this.locks.values)) {
+      if (key !== API_KEY && key !== PLACEHOLDERS) writeField(this.data, key, value);
+    }
+  }
+
+  /** Whether a lock covers this setting, part of it, or the group it's in. */
+  isLocked(keyPath) {
+    const covers = (a, b) => a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
+    return Object.keys(this.locks?.values || {}).some((key) => covers(key, keyPath) || pathsOf(key).some((p) => covers(p, keyPath)));
+  }
+
+  /** Replaces every lock; null removes them. */
+  setLocks(locks) {
+    if (locks) writeJsonSync(this.locksFile, locks);
+    else fs.rmSync(this.locksFile, { force: true });
+    this.locks = locks;
+    this.applyLocks();
+  }
+
+  /** The choice made for each setting in the last export. */
+  exportChoices() {
+    return readJsonIfExists(this.exportFile, {})?.choices || {};
+  }
+
+  saveExportChoices(choices) {
+    writeJsonSync(this.exportFile, { choices });
+  }
+
+  /** Applies planImport's result, except the API key (app/openai-compatible.js keeps that). */
+  importPlan({ apply, locks }) {
+    this.setLocks(locks);
+    this.change((own) => {
+      for (const [key, value] of apply) if (key !== API_KEY && key !== PLACEHOLDERS) writeField(own, key, value);
+    });
+    const placeholders = apply.find(([key]) => key === PLACEHOLDERS)?.[1];
+    // The user's other placeholders stay.
+    if (placeholders) this.setOwnPlaceholders({ ...this.getOwnPlaceholders(), ...placeholders });
   }
 
   /** This computer's default for a setting (DEFAULT_SETTINGS plus its overrides). */
@@ -270,6 +324,11 @@ class Settings {
     return keyPath.split('.').reduce((o, k) => (o == null ? undefined : o[k]), this.data);
   }
 
+  /** The user's own value, even while a lock overrides it. Sync shares this one. */
+  getOwn(keyPath) {
+    return valueAt(this.own, keyPath);
+  }
+
   getSharedChangeTimes() { return readJsonIfExists(this.sharedTimesFile, {}); }
 
   setSharedChangeTimes(times) {
@@ -277,16 +336,23 @@ class Settings {
   }
 
   set(keyPath, value) {
-    const before = sharedValues(this.data);
-    const keys = keyPath.split('.');
-    let obj = this.data;
-    for (const k of keys.slice(0, -1)) {
-      if (typeof obj[k] !== 'object' || obj[k] === null) obj[k] = {};
-      obj = obj[k];
-    }
-    obj[keys[keys.length - 1]] = value;
+    return this.change((own) => {
+      const keys = keyPath.split('.');
+      let obj = own;
+      for (const k of keys.slice(0, -1)) {
+        if (typeof obj[k] !== 'object' || obj[k] === null) obj[k] = {};
+        obj = obj[k];
+      }
+      obj[keys[keys.length - 1]] = value;
+    });
+  }
+
+  /** Changes the user's own settings, saves them and records when shared ones changed. */
+  change(edit) {
+    const before = sharedValues(this.own);
+    edit(this.own);
     const saved = this.save();
-    const after = sharedValues(this.data);
+    const after = sharedValues(this.own);
     const times = this.getSharedChangeTimes();
     for (const key of Object.keys(before)) {
       if (!isDeepStrictEqual(before[key], after[key])) times[`setting:${key}`] = new Date().toISOString();
@@ -296,11 +362,20 @@ class Settings {
   }
 
   getGlobalPlaceholders() {
-    return readJsonIfExists(this.globalPlaceholdersFile, {});
+    return deepClone(this.locks?.values[PLACEHOLDERS] || null) || this.getOwnPlaceholders();
   }
 
   setGlobalPlaceholders(values) {
-    const before = this.getGlobalPlaceholders() || {};
+    if (this.isLocked(PLACEHOLDERS)) throw new Error(t('Your organization manages this setting.'));
+    return this.setOwnPlaceholders(values);
+  }
+
+  getOwnPlaceholders() {
+    return readJsonIfExists(this.globalPlaceholdersFile, {});
+  }
+
+  setOwnPlaceholders(values) {
+    const before = this.getOwnPlaceholders() || {};
     const times = this.getSharedChangeTimes();
     for (const name of new Set([...Object.keys(before), ...Object.keys(values)])) {
       if (!isDeepStrictEqual(before[name], values[name])) times[`placeholder:${name}`] = new Date().toISOString();

@@ -316,12 +316,13 @@ function unsavedChanges(read) {
  * back to what opened it when it closes. `initialFocus` picks the element
  * to focus on open (default: the first field, else the primary button).
  */
-function openModal({ title, body, footer, wide = false, compact = false, onClose, beforeDismiss = null, isDirty = null, initialFocus = null }) {
+function openModal({ title, body, footer, wide = false, compact = false, overlay = false, onClose, beforeDismiss = null, isDirty = null, initialFocus = null }) {
   activeContextMenu?.close();
   const root = document.getElementById('modal-root');
   const parent = modalStack.at(-1);
   const previousFocus = document.activeElement;
-  if (parent) { parent.node.hidden = true; parent.node.inert = true; }
+  // An `overlay` dialog leaves the one under it on screen, dimmed.
+  if (parent) { parent.node.hidden = !overlay; parent.node.inert = true; }
   const titleId = `modal-title-${++modalCount}`;
   let closed = false;
   // `close` just tears down the modal. Buttons that already resolve the
@@ -381,7 +382,7 @@ function openModal({ title, body, footer, wide = false, compact = false, onClose
   const closeButton = el('button', {
     type: 'button', className: 'close', title: t('Close (Esc)'), 'aria-label': t('Close (Esc)'), onClick: requestDismiss,
   }, '✕');
-  const modal = el('div.modal', { className: `modal${wide ? ' wide' : ''}${compact ? ' compact' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
+  const modal = el('div.modal', { className: `modal${wide ? ' wide' : ''}${compact ? ' compact' : ''}${overlay ? ' overlay' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
     el('header', {}, el('h2.modal-title', { id: titleId }, title), closeButton),
     bodyEl,
     footerEl,

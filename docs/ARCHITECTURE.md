@@ -40,7 +40,10 @@ Internal working storage is **folder-based**; sharing/backups use a
 <data root>/                      (~/.local/share/stepforge, %USERPROFILE%/StepForge,
   settings/                        or $STEPFORGE_DATA_DIR; older Windows versions
                                    used %APPDATA%/stepforge, see library-location.js)
-    app-settings.json
+    app-settings.json             the user's own settings
+    settings-locks.json           locked values from an imported settings file
+                                  (core/settings-file.js); they win over the above
+    settings-export.json          the last choices in Export settings
     placeholders.json             global placeholders
     templates/<format>/<name>.template.json
   library/

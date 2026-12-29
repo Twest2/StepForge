@@ -297,14 +297,14 @@ class SharedSettings {
   }
 
   sharedValue(key) {
-    const value = this.settings.get(SHARED_KEYS[key]);
+    const value = this.settings.getOwn(SHARED_KEYS[key]);
     return same(value, this.localDefault(key)) ? DEFAULTS[key] : value;
   }
 
   /** The model of what's saved on this computer now. */
   read() {
     const model = emptyModel();
-    model.placeholders = cleanPlaceholders(this.settings.getGlobalPlaceholders());
+    model.placeholders = cleanPlaceholders(this.settings.getOwnPlaceholders());
     model.settings = cleanSettings(Object.fromEntries(Object.keys(SHARED_KEYS).map((key) => [key, this.sharedValue(key)])));
     const times = this.settings.getSharedChangeTimes();
     for (const key of Object.keys(SHARED_KEYS)) {
@@ -335,7 +335,7 @@ class SharedSettings {
     const stat = (file) => {
       try { const s = fs.statSync(file); return `${file}:${s.size}:${s.mtimeMs}:${s.ino}`; } catch { return `${file}:-`; }
     };
-    const lines = [JSON.stringify(Object.values(SHARED_KEYS).map((keyPath) => this.settings.get(keyPath) ?? null)), stat(this.settings.globalPlaceholdersFile), stat(this.settings.sharedTimesFile)];
+    const lines = [JSON.stringify(Object.values(SHARED_KEYS).map((keyPath) => this.settings.getOwn(keyPath) ?? null)), stat(this.settings.globalPlaceholdersFile), stat(this.settings.sharedTimesFile)];
     for (const dir of [this.branding.profilesDir, this.branding.assetsDir]) {
       let names = [];
       try { names = fs.readdirSync(dir).sort(compareText); } catch { /* none yet */ }
@@ -406,7 +406,7 @@ class SharedSettings {
       }
     }
     if (!same(next.placeholders, now.placeholders)) {
-      this.settings.setGlobalPlaceholders(next.placeholders);
+      this.settings.setOwnPlaceholders(next.placeholders);
       changes.push('placeholders');
     }
     const rename = (id) => (id ? renamed.get(id) || id : id);
@@ -416,19 +416,19 @@ class SharedSettings {
       changes.push('branding');
     }
     const activeProfileId = next.settings.activeProfileId && this.branding.get(next.settings.activeProfileId) ? next.settings.activeProfileId : DEFAULTS.activeProfileId;
-    if (this.settings.get(SHARED_KEYS.activeProfileId) !== activeProfileId) {
+    if (this.settings.getOwn(SHARED_KEYS.activeProfileId) !== activeProfileId) {
       this.settings.set(SHARED_KEYS.activeProfileId, activeProfileId);
       if (!changes.includes('branding')) changes.push('branding');
     }
     const language = next.settings.language || DEFAULTS.language;
-    if (this.settings.get(SHARED_KEYS.language) !== language) {
+    if (this.settings.getOwn(SHARED_KEYS.language) !== language) {
       this.settings.set(SHARED_KEYS.language, language);
       changes.push('language');
     }
     for (const key of HOTKEYS) {
       const synced = next.settings[key] ?? DEFAULTS[key];
       const shortcut = synced === DEFAULTS[key] ? this.localDefault(key) : synced;
-      if (this.settings.get(SHARED_KEYS[key]) !== shortcut) {
+      if (this.settings.getOwn(SHARED_KEYS[key]) !== shortcut) {
         this.settings.set(SHARED_KEYS[key], shortcut);
         if (!changes.includes('shortcuts')) changes.push('shortcuts');
       }

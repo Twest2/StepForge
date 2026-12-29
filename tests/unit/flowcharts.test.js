@@ -233,7 +233,7 @@ for (const placement of ['block', 'visual']) {
     for (const [format, opts] of [['markdown', {}], ['wikijs', { assetFolder: 'g' }]]) {
       const md = fs.readFileSync(runExport(format, ast, out, opts).file, 'utf8');
       assert.match(md, /Go to: \[Step 2: Sign in\]\(#step-2\)/, format);
-      assert.match(md, /<a id="step-2"><\/a>/, format);
+      assert.match(md, format === 'wikijs' ? /^## 2\. .* \{#step-2\}$/m : /<a id="step-2"><\/a>/, format);
     }
     // Word: the same line, linked to the step's bookmark.
     const docx = runExport('docx', ast, out).file;

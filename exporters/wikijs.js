@@ -7,7 +7,7 @@ const { htmlToText } = require('../core/util');
 /**
  * Wiki.js markdown exporter. Same step/body structure as the generic
  * Markdown exporter (brand logo and banner included), but written for
- * Wiki.js 2: its own callout syntax,
+ * Wiki.js 3 (and 2, which reads the same syntax): its own callout syntax,
  * no raw-HTML decoration or repeated page title, Wiki.js's built-in page TOC instead of an inline
  * one, image links that can point at a wiki asset folder, and optional
  * page metadata for Git-synced wikis.
@@ -65,6 +65,7 @@ function exportWikiJs(ast, outDir, template = {}) {
   const result = renderMarkdownGuide(ast, outDir, tpl, {
     defaults: WIKIJS_TEMPLATE,
     alertStyle: 'wikijs',
+    headingIds: true,
     fileExt: '.md',
     accentBar: false,
     // Wiki.js shows the page title above the content already.

@@ -82,6 +82,7 @@ function wiki({ base = 'https://wiki.example.com', apiKey = jwt({ api: 1, grp: 1
       server.assets.set(key, { folderId, name, updates: (server.assets.get(key)?.updates ?? -1) + 1 });
       return new Response('ok', { status: 200 });
     }
+    if (u.pathname === '/_api/sites/current') return new Response('Not found', { status: 404 }); // Wiki.js 3 only
     assert.equal(u.pathname, '/graphql');
     const response = await graphql(init, who);
     if (who?.renewed) response.headers.set('new-jwt', who.renewed);
@@ -200,7 +201,7 @@ test('an API key signs in, is stored encrypted, and is sent only as a Bearer tok
   const server = wiki();
   const { wikijs, directory } = setup(t, server);
   const probe = await wikijs.probe('wiki.example.com/en/home');
-  assert.deepEqual(probe, { baseUrl: 'https://wiki.example.com', host: 'wiki.example.com', apiKeyUrl: 'https://wiki.example.com/a/api',
+  assert.deepEqual(probe, { version: 2, baseUrl: 'https://wiki.example.com', host: 'wiki.example.com', apiKeyUrl: 'https://wiki.example.com/a/api',
     strategies: [{ key: 'local', name: 'Local', usernameType: 'email' }] });
   await assert.rejects(wikijs.connect({ address: 'wiki.example.com', method: 'apikey', apiKey: 'not-a-key' }), /isn’t a Wiki\.js API key/);
   await assert.rejects(wikijs.connect({ address: 'wiki.example.com', method: 'apikey', apiKey: jwt({ api: 9 }) }), /didn’t accept the API key/);
@@ -479,7 +480,7 @@ test('requests stay on the site, never follow redirects, and network problems ar
     fetchImpl: async (url, init) => { assert.equal(init.redirect, 'manual'); return new Response(null, { status: 302, headers: { Location: 'https://sso.example.net/' } }); } });
   await assert.rejects(redirecting.probe('wiki.example.com'), /sent StepForge to another address.*doesn’t follow redirects/);
   const notWiki = new WikiJs({ directory: path.dirname(wikijs.file), safeStorage: safeStorage(), fetchImpl: async () => new Response('<html>Hello</html>', { status: 200 }) });
-  await assert.rejects(notWiki.probe('example.com'), /doesn’t look like a Wiki\.js 2 site/);
+  await assert.rejects(notWiki.probe('example.com'), /doesn’t look like a Wiki\.js site/);
   const proxyDown = new WikiJs({ directory: path.dirname(wikijs.file), safeStorage: safeStorage(), fetchImpl: async () => new Response('<html>Bad gateway</html>', { status: 502 }) });
   await assert.rejects(proxyDown.probe('wiki.example.com'), /Wiki\.js request failed \(502\)/);
 

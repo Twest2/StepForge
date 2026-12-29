@@ -112,7 +112,7 @@ guide.json + step.json + settings
         ▼                     hidden steps, focused-view geometry)
    Render AST  ──► exporters/json.js        .json + steps-<title>/ images
                ──► exporters/markdown.js    .md  + steps-<title>/ images
-               ──► exporters/wikijs.js      Wiki.js 2 .md + steps-<title>/ images
+               ──► exporters/wikijs.js      Wiki.js .md + steps-<title>/ images
                ──► exporters/html.js        self-contained .html (simple, or
                                             rich: sidebar, done toggles, zoom)
                ──► exporters/confluence.js  <title>-confluence/: .docx for the

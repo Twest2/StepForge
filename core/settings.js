@@ -178,7 +178,7 @@ function normalizeWikiJsDefaults(value) {
   return {
     published: v.published === true,
     tags: normalizeWikiJsTags(v.tags || []),
-    // Wiki.js 2's own rule for languages in page addresses (app/wikijs.js).
+    // The languages Wiki.js accepts in page addresses (app/wikijs.js).
     locale: /^[a-z]{2}(-[a-z]{2})?$/.test(locale) ? locale : DEFAULT_SETTINGS.wikijs.locale,
   };
 }

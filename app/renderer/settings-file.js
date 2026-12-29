@@ -132,7 +132,7 @@ function showExportSettingsDialog(api, { status, fields }) {
     const exportBtn = el('button.primary', { type: 'button', onClick: async () => {
       error.textContent = '';
       if ((choices[SECRET_SETTING] || 'skip') !== 'skip' && !await confirmSecretExport([secretName])) return;
-      setButtonLoading(exportBtn, true, t('Exporting…'));
+      setButtonLoading(exportBtn, true, t('Exporting'));
       try {
         const result = await api.settingsFile.export({ choices });
         if (result.ok) {
@@ -145,7 +145,7 @@ function showExportSettingsDialog(api, { status, fields }) {
       } finally {
         setButtonLoading(exportBtn, false);
       }
-    } }, t('Export…'));
+    } }, t('Export'));
 
     const bySection = new Map();
     for (const { key, lockOnly } of status.fields) {

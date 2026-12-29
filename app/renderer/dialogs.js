@@ -1188,8 +1188,8 @@ function showSettingsDialog({
     const supportNote = el('p.support-note', { role: 'status' });
     // Import and export (settings-file.js). `managedNote` shows while an
     // imported file locks settings; only the computer that made it can unlock.
-    const exportSettingsBtn = el('button', { type: 'button', disabled: true }, t('Export…'));
-    const importSettingsBtn = el('button', { type: 'button', disabled: true }, t('Import…'));
+    const exportSettingsBtn = el('button', { type: 'button', disabled: true }, t('Export'));
+    const importSettingsBtn = el('button', { type: 'button', disabled: true }, t('Import'));
     const unlockSettingsBtn = el('button', { type: 'button' }, t('Remove locks'));
     const unlockSettingsRow = settingRow(t('Locked settings'), t('These locks came from a file you exported on this computer. Removing them brings back your own settings.'), unlockSettingsBtn);
     unlockSettingsRow.hidden = true;

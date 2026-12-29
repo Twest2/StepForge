@@ -8,7 +8,7 @@ Export your StepForge settings to a file, then import it on other computers. You
 ## Export
 
 1. Set up StepForge the way you want it.
-2. Open **Settings → General → Import and export settings** and choose **Export…**
+2. Open **Settings → General → Import and export settings** and choose **Export**.
 3. Pick a choice for each setting:
 
    | Choice | What happens on import |
@@ -17,7 +17,7 @@ Export your StepForge settings to a file, then import it on other computers. You
    | Locked | The setting is applied, and people can't change it. |
    | Left out | Nothing changes. |
 
-4. Choose **Export…** and save the file.
+4. Choose **Export** and save the file.
 
 **Recommended** locks the AI settings and includes guide reviews, language, privacy, Wiki.js defaults, placeholders and the update check. It leaves out everything else, including the API key.
 
@@ -25,7 +25,7 @@ StepForge remembers your choices for next time, except the API key.
 
 ## Import
 
-1. Open **Settings → General → Import and export settings** and choose **Import…**
+1. Open **Settings → General → Import and export settings** and choose **Import**.
 2. Check the list of changes, then choose **Import**.
 
 StepForge reloads with the new settings.

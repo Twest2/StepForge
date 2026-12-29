@@ -324,6 +324,7 @@ class WikiJs {
     const c = this.credentials;
     return {
       version: c ? this.version : null,
+      primaryLocale: c?.primaryLocale || '',
       connected: Boolean(c),
       error: this.loadError,
       site: c?.baseUrl || '',
@@ -635,6 +636,9 @@ class WikiJs {
       const user = await this.rest('/users/whoami', { login })
         .catch((err) => { if (err.status === 403 && /profile:read scope/.test(err.message)) return { authenticated: true }; throw err; });
       if (!user.authenticated) throw new Error(t('Wiki.js didn’t accept the sign-in.'));
+      const site = await this.site3(baseUrl);
+      if (!site) throw new Error(t('{host} doesn’t look like a Wiki.js site. Check the address.', { host: new URL(baseUrl).host }));
+      login.primaryLocale = site.locales.primary; // for the publish dialog's address
       if (user.name) login.user = { name: String(user.name), email: String(user.email || '') };
     } else if (method === 'apikey') {
       const key = apiKey.trim();

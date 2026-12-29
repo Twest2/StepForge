@@ -363,10 +363,12 @@ function askWikiJsCode(api) {
   });
 }
 
-/** Where a page will be: the site, language (Wiki.js 2) and path, as Wiki.js shows them. */
-function wikiJsAddress({ host: site, version }, locale, path) {
+/** Where a page will be: the site, language and path, as Wiki.js shows them. Wiki.js 3 leaves out its main language. */
+function wikiJsAddress({ host: site, version, primaryLocale }, locale, path) {
   const clean = String(path || '').trim().replace(/^\/+|\/+$/g, '');
-  return [String(site || '').replace(/^https?:\/\//, ''), ...(version === 3 ? [] : [(locale || 'en').trim() || 'en']), clean].join('/');
+  const language = (locale || 'en').trim() || 'en';
+  const main = version === 3 && language.toLowerCase() === String(primaryLocale || 'en').toLowerCase();
+  return [String(site || '').replace(/^https?:\/\//, ''), ...(main ? [] : [language]), clean].join('/');
 }
 
 /**

@@ -876,7 +876,9 @@ test('a Wiki.js 3 site asks for a personal access token only', async () => {
   await settle();
   assert.deepEqual(JSON.parse(JSON.stringify(api.calls.at(-1))), ['connect', { address: 'wiki.example.com', method: 'token', apiKey: 'eyJ.token.sig' }]);
   assert.match(panel.node.textContent, /signed in with an access token/);
-  assert.equal(u.context.wikiJsAddress({ host: 'wiki.example.com', version: 3 }, 'en', 'guides/x'), 'wiki.example.com/guides/x');
+  const site = { host: 'wiki.example.com', version: 3, primaryLocale: 'pt-BR' };
+  assert.equal(u.context.wikiJsAddress(site, 'pt-br', 'guides/x'), 'wiki.example.com/guides/x');
+  assert.equal(u.context.wikiJsAddress(site, 'en', 'guides/x'), 'wiki.example.com/en/guides/x');
   assert.equal(u.context.wikiJsAddress({ host: 'wiki.example.com', version: 2 }, 'en', 'guides/x'), 'wiki.example.com/en/guides/x');
   panel.dispose();
 });

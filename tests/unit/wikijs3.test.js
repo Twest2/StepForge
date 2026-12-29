@@ -100,6 +100,7 @@ test('connecting finds Wiki.js 3 first and signs in with a personal access token
   const { version, connected: on, method, user } = wikijs.status();
   assert.deepEqual([version, on, method, user], [3, true, 'token', 'Casey Jones']);
   assert.equal(new WikiJs({ directory, safeStorage, fetchImpl: server.fetch }).status().version, 3, 'survives a restart');
+  assert.equal(wikijs.status().primaryLocale, 'en');
 
   const connect = (apiKey) => wikijs.connect({ address: 'wiki.example.com', method: 'token', apiKey });
   await assert.rejects(connect(''), /Paste your Wiki\.js access token/);

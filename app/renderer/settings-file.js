@@ -18,6 +18,7 @@ const SECRET_WAIT_SECONDS = 10;
 // What Recommended includes. It locks AI, and leaves out personal preferences,
 // the API key and the account blocks.
 const RECOMMENDED_SETTINGS = ['library.reviewAfterDays', 'language', 'redaction.onCapture', 'redaction.terms', 'wikijs', 'placeholders', 'updates.checkOnStart'];
+const recommendedChoice = (key) => (RECOMMENDED_SETTINGS.includes(key) ? 'include' : key.startsWith('ai.') && key !== SECRET_SETTING ? 'lock' : 'skip');
 
 const CHOICE_ICONS = {
   check: 'M3.5 8.5l3 3 6-7',
@@ -154,8 +155,9 @@ function showExportSettingsDialog(api, { status, fields }) {
       const secret = key === SECRET_SETTING;
       if (secret && !status.apiKeyServer) continue; // No key is saved.
       const offered = lockOnly ? ['skip', 'lock'] : ['include', 'lock', 'skip'];
-      // Secrets are left out every time until someone turns them on.
-      const start = secret ? 'skip' : offered.includes(status.choices[key]) ? status.choices[key] : lockOnly ? 'skip' : 'include';
+      // The choices from the last export, or Recommended. Secrets are left out
+      // every time until someone turns them on.
+      const start = !secret && offered.includes(status.choices[key]) ? status.choices[key] : recommendedChoice(key);
       choices[key] = start;
       const title = secret ? secretName : field.title;
       const carousel = makeChoiceCarousel(title, offered, start, (choice) => { choices[key] = choice; update(); });
@@ -171,9 +173,7 @@ function showExportSettingsDialog(api, { status, fields }) {
       choiceIcon(SETTING_CHOICES[choice].icon), SETTING_CHOICES[choice].label());
     const recommended = el('button', { type: 'button', title: t('Locks the AI settings, includes the ones a team usually shares, and leaves out personal preferences and the API key.'),
       onClick: () => {
-        for (const [key, carousel] of carousels) {
-          carousel.set(RECOMMENDED_SETTINGS.includes(key) ? 'include' : key.startsWith('ai.') && key !== SECRET_SETTING ? 'lock' : 'skip');
-        }
+        for (const [key, carousel] of carousels) carousel.set(recommendedChoice(key));
       } }, t('Recommended'));
     const { close } = openModal({
       title: t('Export settings'),

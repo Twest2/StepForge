@@ -19,7 +19,7 @@ Export your StepForge settings to a file, then import it on other computers. You
 
 4. Choose **Export** and save the file.
 
-**Recommended** locks the AI settings and includes guide reviews, language, privacy, Wiki.js defaults, placeholders and the update check. It leaves out everything else, including the API key.
+The first time, everything is set to **Recommended**. It locks the AI settings and includes guide reviews, language, privacy, Wiki.js defaults, placeholders and the update check, and leaves out everything else, including the API key.
 
 StepForge remembers your choices for next time, except the API key.
 

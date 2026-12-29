@@ -32,7 +32,7 @@ StepForge reloads with the new settings.
 
 ## API key
 
-The AI API key is left out unless you include it. It's saved in the file as plain text, so anyone who can open the file can use it. Use a key with a spending limit that you can revoke, and delete the file when you're done. After importing, StepForge keeps the key encrypted. Anyone who imports it can export it again, even if it's locked.
+The AI API key is left out unless you include it. It's saved in the file as plain text, so anyone who can open the file can use it. Use a key with a spending limit that you can revoke and delete the file when you're done. After importing, StepForge keeps the key encrypted but the settings file still has the key in plain text.
 
 ## Change or remove locks
 
@@ -42,7 +42,7 @@ If the earlier file locked an API key and the new file has no key, StepForge rem
 
 ## What a file can't hold
 
-Brand profiles have their own export in **Settings → Branding**. Account sign-ins, the guide storage folder, window sizes and recent folders are never included.
+Brand profiles have their own export in **Settings → Branding**. Account sign-ins, the guide storage folder, window sizes and recent folders are not included.
 
 ## Edit a file by hand
 

@@ -2483,7 +2483,6 @@
   "Remove locks": "Retirer les verrous",
   "Locked settings": "Paramètres verrouillés",
   "These locks came from a file you exported on this computer. Removing them brings back your own settings.": "Ces verrous proviennent d’un fichier que vous avez exporté sur cet ordinateur. Les retirer rétablit vos propres paramètres.",
-  "Some settings are managed by your organization and can’t be changed here.": "Certains paramètres sont gérés par votre organisation et ne peuvent pas être modifiés ici.",
   "Import and export settings": "Importer et exporter les paramètres",
   "Choose which settings to save in a file, and which ones people can’t change after importing it.": "Choisissez les paramètres à enregistrer dans un fichier et ceux qui ne pourront plus être modifiés après l’importation.",
   "See what a settings file changes before using it.": "Voyez ce qu’un fichier de paramètres modifie avant de l’utiliser.",

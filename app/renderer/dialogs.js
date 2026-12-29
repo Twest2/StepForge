@@ -1186,14 +1186,13 @@ function showSettingsDialog({
       settingRow(t('Support StepForge'), t('It’s free and helps other people find StepForge.'),
         el('div.row', {}, support.review, support.star)));
     const supportNote = el('p.support-note', { role: 'status' });
-    // Import and export (settings-file.js). `managedNote` shows while an
-    // imported file locks settings; only the computer that made it can unlock.
+    // Import and export (settings-file.js). Only the computer that made a
+    // file's locks can remove them.
     const exportSettingsBtn = el('button', { type: 'button', disabled: true }, t('Export'));
     const importSettingsBtn = el('button', { type: 'button', disabled: true }, t('Import'));
     const unlockSettingsBtn = el('button', { type: 'button' }, t('Remove locks'));
     const unlockSettingsRow = settingRow(t('Locked settings'), t('These locks came from a file you exported on this computer. Removing them brings back your own settings.'), unlockSettingsBtn);
     unlockSettingsRow.hidden = true;
-    const managedNote = el('div.settings-managed-note', { role: 'note', hidden: true }, t('Some settings are managed by your organization and can’t be changed here.'));
     const sections = [
       { id: 'general', label: t('General'), description: t('Appearance, exports, where your guides and deleted guides are kept, and when guides are due for review.'), content: [
         settingsCard(t('Appearance'),
@@ -1341,7 +1340,6 @@ function showSettingsDialog({
       panes.set(item.id, pane);
       content.append(pane);
     }
-    content.prepend(managedNote);
     form.append(el('div.settings-layout', {}, nav, content));
     showSection(navButtons.has(initialSection) ? initialSection : 'general');
 
@@ -1552,7 +1550,6 @@ function showSettingsDialog({
           placeholderRows.before(managedBadge());
         }
       }
-      managedNote.hidden = !status.locked.length;
       unlockSettingsRow.hidden = !status.canUnlock;
       exportSettingsBtn.disabled = false;
       importSettingsBtn.disabled = false;

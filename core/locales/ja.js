@@ -2483,7 +2483,6 @@
   "Remove locks": "ロックを解除",
   "Locked settings": "ロックされた設定",
   "These locks came from a file you exported on this computer. Removing them brings back your own settings.": "これらのロックは、このコンピューターでエクスポートしたファイルによるものです。解除すると自分の設定に戻ります。",
-  "Some settings are managed by your organization and can’t be changed here.": "一部の設定は組織が管理しているため、ここでは変更できません。",
   "Import and export settings": "設定のインポートとエクスポート",
   "Choose which settings to save in a file, and which ones people can’t change after importing it.": "ファイルに保存する設定と、インポート後に変更できないようにする設定を選びます。",
   "See what a settings file changes before using it.": "設定ファイルを使う前に、変更される内容を確認できます。",

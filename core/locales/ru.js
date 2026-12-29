@@ -2483,7 +2483,6 @@
   "Remove locks": "Снять блокировки",
   "Locked settings": "Заблокированные настройки",
   "These locks came from a file you exported on this computer. Removing them brings back your own settings.": "Эти блокировки взяты из файла, который вы экспортировали на этом компьютере. Если их снять, вернутся ваши собственные настройки.",
-  "Some settings are managed by your organization and can’t be changed here.": "Некоторыми настройками управляет ваша организация, изменить их здесь нельзя.",
   "Import and export settings": "Импорт и экспорт настроек",
   "Choose which settings to save in a file, and which ones people can’t change after importing it.": "Выберите, какие настройки сохранить в файл и какие нельзя будет изменить после импорта.",
   "See what a settings file changes before using it.": "Посмотрите, что изменит файл настроек, прежде чем применить его.",

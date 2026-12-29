@@ -102,6 +102,7 @@ function confirmSecretExport(secrets) {
     const { close, requestDismiss } = openModal({
       title: t('Export secrets as plain text?'),
       compact: true,
+      overlay: true,
       body: el('div.secret-warning', {},
         el('p', {}, t('You chose to include secrets. Anyone who can open this file will be able to read and use:')),
         el('ul', {}, ...secrets.map((name) => el('li', {}, name))),

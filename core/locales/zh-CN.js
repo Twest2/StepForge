@@ -2483,7 +2483,6 @@
   "Remove locks": "移除锁定",
   "Locked settings": "已锁定的设置",
   "These locks came from a file you exported on this computer. Removing them brings back your own settings.": "这些锁定来自您在此电脑上导出的文件。移除后将恢复您自己的设置。",
-  "Some settings are managed by your organization and can’t be changed here.": "部分设置由您的组织管理，无法在此更改。",
   "Import and export settings": "导入和导出设置",
   "Choose which settings to save in a file, and which ones people can’t change after importing it.": "选择要保存到文件的设置，以及导入后不能更改的设置。",
   "See what a settings file changes before using it.": "使用设置文件前，先查看它会更改什么。",

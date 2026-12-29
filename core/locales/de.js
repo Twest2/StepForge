@@ -2479,7 +2479,6 @@
   "Remove locks": "Sperren entfernen",
   "Locked settings": "Gesperrte Einstellungen",
   "These locks came from a file you exported on this computer. Removing them brings back your own settings.": "Diese Sperren stammen aus einer Datei, die Sie auf diesem Computer exportiert haben. Wenn Sie sie entfernen, gelten wieder Ihre eigenen Einstellungen.",
-  "Some settings are managed by your organization and can’t be changed here.": "Einige Einstellungen werden von Ihrer Organisation verwaltet und können hier nicht geändert werden.",
   "Import and export settings": "Einstellungen importieren und exportieren",
   "Choose which settings to save in a file, and which ones people can’t change after importing it.": "Wählen Sie, welche Einstellungen in einer Datei gespeichert werden und welche nach dem Import nicht mehr geändert werden können.",
   "See what a settings file changes before using it.": "Sehen Sie vor der Verwendung, was eine Einstellungsdatei ändert.",

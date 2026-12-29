@@ -2483,7 +2483,6 @@
   "Remove locks": "Quitar bloqueos",
   "Locked settings": "Configuración bloqueada",
   "These locks came from a file you exported on this computer. Removing them brings back your own settings.": "Estos bloqueos provienen de un archivo que exportaste en este equipo. Al quitarlos, vuelve tu propia configuración.",
-  "Some settings are managed by your organization and can’t be changed here.": "Tu organización administra algunas opciones y no se pueden cambiar aquí.",
   "Import and export settings": "Importar y exportar configuración",
   "Choose which settings to save in a file, and which ones people can’t change after importing it.": "Elige qué opciones guardar en un archivo y cuáles no se podrán cambiar después de importarlo.",
   "See what a settings file changes before using it.": "Consulta qué cambia un archivo de configuración antes de usarlo.",

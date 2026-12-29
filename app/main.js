@@ -1843,8 +1843,8 @@ function setupIpc() {
   }, { validate: (a) => c.settingsKeyPath(a.keyPath) });
   // Settings → General → Import and export (core/settings-file.js).
   const apiKeyServer = () => String(settings.get('ai.openai.baseUrl') || '');
-  // A key someone else locked here can be used but not read back out.
-  const canExportKey = () => textIntel.aiKeys.has(apiKeyServer()) && (!settings.isLocked(settingsFile.API_KEY) || settings.madeLocks());
+  // A locked key can be used but not read back out.
+  const canExportKey = () => textIntel.aiKeys.has(apiKeyServer()) && !settings.isLocked(settingsFile.API_KEY);
   let pendingImport = null;
   // New values reach the theme, shortcuts, sync and the window, which reloads.
   const useChangedSettings = async (trashDays) => {
@@ -1859,15 +1859,14 @@ function setupIpc() {
   };
   h('settingsFile:status', () => ({
     locked: Object.keys(settings.locks?.values || {}),
-    canUnlock: settings.madeLocks(),
     apiKeyServer: canExportKey() ? apiKeyServer() : '',
-    choices: settings.exportState().choices,
+    choices: settings.exportChoices(),
     fields: Object.entries(settingsFile.FIELDS).map(([key, field]) => ({ key, lockOnly: Boolean(field.lockOnly) })),
     values: Object.fromEntries(Object.keys(settingsFile.FIELDS).filter((key) => key !== settingsFile.API_KEY)
       .map((key) => [key, key === settingsFile.PLACEHOLDERS ? settings.getGlobalPlaceholders() : settingsFile.readField(settings.data, key)])),
   }));
   h('settingsFile:export', async ({ choices }) => {
-    const { lockId } = settings.saveExportChoices(Object.fromEntries(Object.entries(choices).filter(([key]) => key !== settingsFile.API_KEY)));
+    settings.saveExportChoices(Object.fromEntries(Object.entries(choices).filter(([key]) => key !== settingsFile.API_KEY)));
     const entries = [];
     for (const [key, field] of Object.entries(settingsFile.FIELDS)) {
       if (choices[key] !== 'include' && choices[key] !== 'lock') continue;
@@ -1879,7 +1878,7 @@ function setupIpc() {
       }
       entries.push([key, value, field.lockOnly || choices[key] === 'lock']);
     }
-    const text = settingsFile.writeSettingsFile({ entries, lockId });
+    const text = settingsFile.writeSettingsFile(entries);
     const res = await dialog.showSaveDialog(mainWindow, {
       title: t('Export settings'),
       defaultPath: 'stepforge-settings.json',
@@ -1912,7 +1911,7 @@ function setupIpc() {
         // The key itself never reaches the window.
         return { key, locked, value: key === settingsFile.API_KEY ? value.server : value };
       }),
-      skipped: plan.skipped, unlocked: plan.unlocked, unknown: plan.unknown,
+      unlocked: plan.unlocked, removesKey: plan.removesKey, unknown: plan.unknown,
     };
   });
   h('settingsFile:import', async () => {
@@ -1921,18 +1920,11 @@ function setupIpc() {
     pendingImport = null;
     const plan = settingsFile.planImport(settings, parsed);
     const trashDays = settings.get('library.trashDays');
-    const key = plan.skipped.includes(settingsFile.API_KEY) ? null : parsed.entries.get(settingsFile.API_KEY)?.value;
+    const key = parsed.entries.get(settingsFile.API_KEY)?.value;
     // First: it fails when the system keyring is locked, before anything else changes.
     if (key) textIntel.aiKeys.set(key.server, key.key);
+    else if (plan.removesKey) textIntel.aiKeys.clear();
     settings.importPlan(plan);
-    await useChangedSettings(trashDays);
-    return { ok: true };
-  });
-  // Only on the computer that made the locks.
-  h('settingsFile:unlock', async () => {
-    if (!settings.madeLocks()) throw new Error(t('Your organization manages this setting.'));
-    const trashDays = settings.get('library.trashDays');
-    settings.setLocks(null);
     await useChangedSettings(trashDays);
     return { ok: true };
   });

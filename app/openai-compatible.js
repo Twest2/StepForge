@@ -70,11 +70,15 @@ class AiKeyStore {
     const endpoint = baseUrl(url);
     if (typeof key !== 'string' || /[\r\n]/.test(key)) throw new Error(t('Enter the API key on one line.'));
     if (!key) {
-      fs.rmSync(this.file, { force: true });
+      this.clear();
       return;
     }
     if (!this.available()) throw new Error(t('StepForge can’t encrypt the key because the system keyring is locked or missing. Unlock it and try again.'));
     atomicWriteFileSync(this.file, JSON.stringify({ endpoint, secret: this.storage.encryptString(key).toString('base64') }));
+  }
+
+  clear() {
+    fs.rmSync(this.file, { force: true });
   }
 
   /** The key saved for this server URL, or '' when there is none. */

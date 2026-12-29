@@ -3,7 +3,7 @@
 Export your StepForge settings to a file, then import it on other computers. You choose which settings people can change afterwards.
 
 > [!WARNING]
-> Locks stop people changing settings in StepForge. They don't stop someone who edits StepForge's files on the computer.
+> Locks prevent changes in Settings, but anyone can replace them by importing another file.
 
 ## Export
 
@@ -36,12 +36,9 @@ The AI API key is left out unless you include it. It's saved in the file as plai
 
 ## Change or remove locks
 
-Only the StepForge that made a locked file can update its locks, because each file carries that computer's lock ID.
+Import another file. Its locks replace all the earlier ones, whoever made it, and settings it doesn't lock can be changed again. To remove every lock, import a file with nothing locked.
 
-- **Change them:** export again on the same computer, then import the new file on the others.
-- **Remove them where you made the file:** choose **Remove locks** in the same place.
-- **Remove them elsewhere:** import a new file from the same computer with nothing locked.
-- **If you no longer have that computer:** close StepForge, then delete `settings-locks.json` from the `settings` folder in the data folder shown in **Settings → About**.
+If the earlier file locked an API key and the new file has no key, StepForge removes that key.
 
 ## What a file can't hold
 

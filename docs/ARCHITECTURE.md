@@ -43,7 +43,7 @@ Internal working storage is **folder-based**; sharing/backups use a
     app-settings.json             the user's own settings
     settings-locks.json           locked values from an imported settings file
                                   (core/settings-file.js); they win over the above
-    settings-export.json          this computer's lock ID and last export choices
+    settings-export.json          the last choices in Export settings
     placeholders.json             global placeholders
     templates/<format>/<name>.template.json
   library/

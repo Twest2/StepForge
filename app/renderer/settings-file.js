@@ -212,7 +212,7 @@ function confirmSettingsImport(plan, { status, fields }) {
   const notes = [
     changed.some(({ locked }) => locked) ? t('You won’t be able to change the locked settings after importing.') : '',
     plan.unlocked.length ? t('No longer locked: {settings}', { settings: plan.unlocked.map(title).join(', ') }) : '',
-    plan.skipped.length ? t('Skipped because your organization manages them: {settings}', { settings: plan.skipped.map(title).join(', ') }) : '',
+    plan.removesKey ? t('The API key from the earlier file is removed.') : '',
     plan.unknown.length ? t('Skipped because this version of StepForge doesn’t have them: {settings}', { settings: plan.unknown.join(', ') }) : '',
     unchanged ? tn(unchanged, '{count} setting is already the same.', '{count} settings are already the same.') : '',
   ].filter(Boolean);

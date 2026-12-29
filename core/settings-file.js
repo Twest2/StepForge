@@ -4,18 +4,16 @@
  * Settings files: Settings → General → Import and export. A file holds the
  * settings its author picked, one per line, each either changeable or locked:
  *
- *   { "stepforgeSettings": 1, "lockId": "…", "settings": {
+ *   { "stepforgeSettings": 1, "settings": {
  *     "appearance": { "value": "dark" },
  *     "ai.enabled": { "value": false, "locked": true } } }
  *
  * A setting that isn't in the file keeps the user's value. Locked ones are kept
  * apart from the user's own (core/settings.js), which come back when the lock
- * goes. `lockId` names the StepForge that made the locks: only a file with the
- * same one can change them. That stops someone importing their own file over
- * the locks, not someone who edits StepForge's files on disk.
+ * goes. The latest file wins: its locks replace every earlier one, whoever made
+ * it, so nobody depends on one admin or computer to change them.
  */
 
-const { randomUUID } = require('node:crypto');
 const { deepClone } = require('./util');
 const { t } = require('./ui-text');
 const { LANGUAGES } = require('./i18n');
@@ -129,21 +127,19 @@ function normalizeLocks(stored) {
   if (!isObject(stored) || !isObject(stored.values)) return null;
   const values = Object.fromEntries(Object.entries(stored.values)
     .filter(([key, value]) => (key === API_KEY ? value === true : fieldFor(key)?.valid(value))));
-  return Object.keys(values).length ? { lockId: String(stored.lockId || ''), values } : null;
+  return Object.keys(values).length ? { values } : null;
 }
 
-const newLockId = () => randomUUID();
-
 /** The text of a settings file. `entries` are [key, value, locked]. */
-function writeSettingsFile({ entries, lockId }) {
+function writeSettingsFile(entries) {
   const lines = entries.map(([key, value, locked]) => {
     if (!fieldFor(key)?.valid(value)) throw new Error(t('“{setting}” has a value that can’t be exported. Change it in Settings, or leave it out.', { setting: key }));
     return `    ${JSON.stringify(key)}: ${JSON.stringify(locked ? { value, locked: true } : { value })}`;
   });
-  return `{\n  "stepforgeSettings": ${FORMAT},\n  "lockId": ${JSON.stringify(lockId)},\n  "settings": {\n${lines.join(',\n')}\n  }\n}\n`;
+  return `{\n  "stepforgeSettings": ${FORMAT},\n  "settings": {\n${lines.join(',\n')}\n  }\n}\n`;
 }
 
-/** Reads and checks a settings file: { lockId, entries: Map(key → { value, locked }), unknown }. */
+/** Reads and checks a settings file: { entries: Map(key → { value, locked }), unknown }. */
 function parseSettingsFile(source) {
   let file;
   try {
@@ -164,33 +160,26 @@ function parseSettingsFile(source) {
     }
     entries.set(key, { value: entry.value, locked: entry.locked === true || field.lockOnly === true });
   }
-  return { lockId: typeof file.lockId === 'string' ? file.lockId.slice(0, 200) : '', entries, unknown };
+  return { entries, unknown };
 }
 
 /**
  * What importing a parsed file does here: `apply` are the user's own settings
- * it changes, `locks` the locks afterwards, `skipped` the settings left alone
- * because they're locked by someone else, `unlocked` the locks it lifts.
+ * it changes, `locks` the locks afterwards, `unlocked` the ones it lifts.
  */
 function planImport(settings, parsed) {
-  const now = settings.locks;
-  const sameAuthor = !now || now.lockId === parsed.lockId;
-  const locking = [...parsed.entries].filter(([, entry]) => entry.locked);
-  if (!sameAuthor && locking.length) {
-    throw new Error(t('Settings on this computer are already locked by a different file. Ask whoever made that file for a new one.'));
-  }
-  const apply = [];
-  const skipped = [];
-  for (const [key, entry] of parsed.entries) {
-    if (entry.locked) continue;
-    if (!sameAuthor && settings.isLocked(key)) skipped.push(key);
-    else apply.push([key, entry.value]);
-  }
-  const locks = sameAuthor
-    ? normalizeLocks({ lockId: parsed.lockId, values: Object.fromEntries(locking.map(([key, { value }]) => [key, key === API_KEY ? true : value])) })
-    : now;
-  const unlocked = Object.keys(now?.values || {}).filter((key) => !Object.hasOwn(locks?.values || {}, key));
-  return { apply, locks, locked: locking.map(([key]) => key), skipped, unlocked, unknown: parsed.unknown };
+  const entries = [...parsed.entries];
+  const locked = entries.filter(([, entry]) => entry.locked);
+  const locks = normalizeLocks({ values: Object.fromEntries(locked.map(([key, { value }]) => [key, key === API_KEY ? true : value])) });
+  return {
+    apply: entries.filter(([, entry]) => !entry.locked).map(([key, { value }]) => [key, value]),
+    locks,
+    locked: locked.map(([key]) => key),
+    unlocked: Object.keys(settings.locks?.values || {}).filter((key) => !Object.hasOwn(locks?.values || {}, key)),
+    // A locked key belongs to the file that brought it, so it leaves with it.
+    removesKey: settings.isLocked(API_KEY) && !parsed.entries.has(API_KEY),
+    unknown: parsed.unknown,
+  };
 }
 
-module.exports = { API_KEY, PLACEHOLDERS, MAX_FILE_BYTES, FIELDS, readField, writeField, pathsOf, normalizeLocks, newLockId, writeSettingsFile, parseSettingsFile, planImport };
+module.exports = { API_KEY, PLACEHOLDERS, MAX_FILE_BYTES, FIELDS, readField, writeField, pathsOf, normalizeLocks, writeSettingsFile, parseSettingsFile, planImport };

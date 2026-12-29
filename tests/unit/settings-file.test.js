@@ -13,7 +13,7 @@ function computer(t) {
   t.after(() => rmrf(dir));
   return { dir, settings: new Settings(dir), reopen: () => new Settings(dir) };
 }
-const file = (entries, lockId = 'admin') => parseSettingsFile(writeSettingsFile({ entries, lockId }));
+const file = (entries) => parseSettingsFile(writeSettingsFile(entries));
 const load = (settings, parsed) => settings.importPlan(planImport(settings, parsed));
 
 test('every setting a file can hold survives export and import with its default value', (t) => {
@@ -29,7 +29,7 @@ test('a setting whose line was deleted keeps the user’s value', (t) => {
   const { settings, reopen } = computer(t);
   settings.set('appearance', 'dark');
   settings.set('capture.delayMs', 250);
-  const lines = writeSettingsFile({ entries: [['spellcheck', false, false], ['appearance', 'light', false], ['ai.temperature', null, false]], lockId: 'a' }).split('\n');
+  const lines = writeSettingsFile([['spellcheck', false, false], ['appearance', 'light', false], ['ai.temperature', null, false]]).split('\n');
   load(settings, parseSettingsFile(lines.filter((line) => !line.includes('"appearance"')).join('\n')));
   const now = reopen();
   assert.equal(now.get('appearance'), 'dark');
@@ -56,32 +56,33 @@ test('locked settings win over the user’s, survive a restart, and give theirs 
   assert.equal(reopen().get('images.format'), 'png');
 });
 
-test('only a file from the same author changes the locks', (t) => {
-  const { settings } = computer(t);
-  load(settings, file([['ai.enabled', false, true], ['appearance', 'dark', true]]));
-  const mine = planImport(settings, file([['ai.enabled', true, false], ['spellcheck', false, false]], 'me'));
-  assert.deepEqual(mine.skipped, ['ai.enabled']);
-  settings.importPlan(mine);
-  assert.equal(settings.get('ai.enabled'), false);
-  assert.equal(settings.get('spellcheck'), false);
-  assert.throws(() => planImport(settings, file([['ai.enabled', true, true]], 'me')), /already locked/);
-
-  const update = planImport(settings, file([['ai.enabled', true, true]]));
-  assert.deepEqual(update.unlocked, ['appearance']);
-  settings.importPlan(update);
-  assert.equal(settings.get('ai.enabled'), true);
-  assert.equal(settings.isLocked('appearance'), false);
+test('the latest file replaces every earlier lock, whoever made it', (t) => {
+  const { settings, reopen } = computer(t);
+  settings.set('appearance', 'dark');
+  load(settings, file([['appearance', 'light', true], ['ai.enabled', true, true], ['capture.delayMs', 100, true]]));
+  const next = planImport(settings, file([['ai.enabled', false, true], ['capture.delayMs', 300, false]]));
+  assert.deepEqual(next.unlocked, ['appearance', 'capture.delayMs']);
+  settings.importPlan(next);
+  const now = reopen();
+  assert.equal(now.get('ai.enabled'), false);
+  assert.equal(now.isLocked('ai.enabled'), true);
+  assert.equal(now.get('appearance'), 'dark');
+  assert.equal(now.isLocked('appearance'), false);
+  assert.equal(now.get('capture.delayMs'), 300);
+  load(now, file([['spellcheck', true, false]]));
+  assert.equal(reopen().locks, null);
 });
 
-test('only the computer that made the locks may remove them', (t) => {
-  const admin = computer(t).settings;
-  const user = computer(t).settings;
-  const parsed = file([['ai.enabled', false, true]], admin.saveExportChoices({}).lockId);
-  load(admin, parsed);
-  load(user, parsed);
-  user.saveExportChoices({});
-  assert.equal(admin.madeLocks(), true);
-  assert.equal(user.madeLocks(), false);
+test('a locked API key leaves with the file that brought it; the user’s own stays', (t) => {
+  const { settings } = computer(t);
+  const key = { server: 'https://ai.example/v1', key: 'sk-secret' };
+  const without = file([['spellcheck', true, false]]);
+  assert.equal(planImport(settings, without).removesKey, false);
+  load(settings, file([[API_KEY, key, false]]));
+  assert.equal(planImport(settings, without).removesKey, false);
+  load(settings, file([[API_KEY, key, true]]));
+  assert.equal(planImport(settings, without).removesKey, true);
+  assert.equal(planImport(settings, file([[API_KEY, key, false]])).removesKey, false);
 });
 
 test('blocking sync turns it off without forgetting the user’s choice', (t) => {

@@ -1186,13 +1186,9 @@ function showSettingsDialog({
       settingRow(t('Support StepForge'), t('It’s free and helps other people find StepForge.'),
         el('div.row', {}, support.review, support.star)));
     const supportNote = el('p.support-note', { role: 'status' });
-    // Import and export (settings-file.js). Only the computer that made a
-    // file's locks can remove them.
+    // Import and export (settings-file.js).
     const exportSettingsBtn = el('button', { type: 'button', disabled: true }, t('Export'));
     const importSettingsBtn = el('button', { type: 'button', disabled: true }, t('Import'));
-    const unlockSettingsBtn = el('button', { type: 'button' }, t('Remove locks'));
-    const unlockSettingsRow = settingRow(t('Locked settings'), t('These locks came from a file you exported on this computer. Removing them brings back your own settings.'), unlockSettingsBtn);
-    unlockSettingsRow.hidden = true;
     const sections = [
       { id: 'general', label: t('General'), description: t('Appearance, exports, where your guides and deleted guides are kept, and when guides are due for review.'), content: [
         settingsCard(t('Appearance'),
@@ -1215,8 +1211,7 @@ function showSettingsDialog({
             el('div.row', {}, language, languageBeta))),
         settingsCard(t('Import and export settings'),
           settingRow(t('Export settings'), t('Choose which settings to save in a file, and which ones people can’t change after importing it.'), exportSettingsBtn),
-          settingRow(t('Import settings'), t('See what a settings file changes before using it.'), importSettingsBtn),
-          unlockSettingsRow),
+          settingRow(t('Import settings'), t('See what a settings file changes before using it.'), importSettingsBtn)),
       ] },
       { id: 'branding', label: t('Branding'), description: t('Customize how exported guides appear.'), content: [brandingPanel.node] },
       { id: 'capture', label: t('Capture'), description: t('How StepForge records steps.'), content: [
@@ -1550,7 +1545,6 @@ function showSettingsDialog({
           placeholderRows.before(managedBadge());
         }
       }
-      unlockSettingsRow.hidden = !status.canUnlock;
       exportSettingsBtn.disabled = false;
       importSettingsBtn.disabled = false;
     }).catch((error) => showSaveError(error.message));
@@ -1569,17 +1563,6 @@ function showSettingsDialog({
         await readyToReload();
         sessionStorage.setItem('settings-notice', t('Settings imported.')); // The window reloads.
         await api.settingsFile.import();
-      } catch (error) {
-        sessionStorage.removeItem('settings-notice');
-        showSaveError(error.message);
-      }
-    });
-    unlockSettingsBtn.addEventListener('click', async () => {
-      if (!await confirmDialog(t('Remove the locks from this computer? Other computers that imported the file keep theirs.'), { okLabel: t('Remove locks') })) return;
-      try {
-        await readyToReload();
-        sessionStorage.setItem('settings-notice', t('Locks removed.')); // The window reloads.
-        await api.settingsFile.unlock();
       } catch (error) {
         sessionStorage.removeItem('settings-notice');
         showSaveError(error.message);

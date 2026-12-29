@@ -6,7 +6,7 @@ const { isDeepStrictEqual } = require('node:util');
 const { writeJsonSync, readJsonIfExists, deepClone } = require('./util');
 const { colors } = require('./annotation-properties');
 const { normalizeWidths } = require('./editor-layout');
-const { API_KEY, PLACEHOLDERS, writeField, pathsOf, normalizeLocks, newLockId } = require('./settings-file');
+const { API_KEY, PLACEHOLDERS, writeField, pathsOf, normalizeLocks } = require('./settings-file');
 const { t } = require('./ui-text');
 
 const DEFAULT_AI_TEMPERATURE = 0.2;
@@ -295,21 +295,13 @@ class Settings {
     this.applyLocks();
   }
 
-  /** What this StepForge puts in the files it exports: its lock id, and the last choice for each setting. */
-  exportState() {
-    const saved = readJsonIfExists(this.exportFile, {}) || {};
-    return { lockId: String(saved.lockId || ''), choices: saved.choices || {} };
+  /** The choice made for each setting in the last export. */
+  exportChoices() {
+    return readJsonIfExists(this.exportFile, {})?.choices || {};
   }
 
   saveExportChoices(choices) {
-    const state = { lockId: this.exportState().lockId || newLockId(), choices };
-    writeJsonSync(this.exportFile, state);
-    return state;
-  }
-
-  /** Whether the locks came from a file made on this computer, which may also remove them. */
-  madeLocks() {
-    return Boolean(this.locks?.lockId) && this.locks.lockId === this.exportState().lockId;
+    writeJsonSync(this.exportFile, { choices });
   }
 
   /** Applies planImport's result, except the API key (app/openai-compatible.js keeps that). */

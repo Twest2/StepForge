@@ -15,6 +15,9 @@ const SETTING_CHOICES = {
 };
 const SECRET_SETTING = 'ai.openai.apiKey';
 const SECRET_WAIT_SECONDS = 10;
+// What Recommended includes. It locks AI, and leaves out personal preferences,
+// the API key and the account blocks.
+const RECOMMENDED_SETTINGS = ['library.reviewAfterDays', 'language', 'redaction.onCapture', 'redaction.terms', 'wikijs', 'placeholders', 'updates.checkOnStart'];
 
 const CHOICE_ICONS = {
   check: 'M3.5 8.5l3 3 6-7',
@@ -166,12 +169,11 @@ function showExportSettingsDialog(api, { status, fields }) {
     }
     const setAll = (choice) => el('button', { type: 'button', onClick: () => { for (const [key, carousel] of carousels) if (key !== SECRET_SETTING) carousel.set(choice); } },
       choiceIcon(SETTING_CHOICES[choice].icon), SETTING_CHOICES[choice].label());
-    // People keep their own preferences, but not where AI sends their guides.
-    // Blocking accounts and including the key stay deliberate choices.
-    const lockOnly = new Set(status.fields.filter((f) => f.lockOnly).map((f) => f.key));
-    const recommended = el('button', { type: 'button', title: t('Locks the AI settings and includes the rest. The API key and the account blocks are left out.'),
+    const recommended = el('button', { type: 'button', title: t('Locks the AI settings, includes the ones a team usually shares, and leaves out personal preferences and the API key.'),
       onClick: () => {
-        for (const [key, carousel] of carousels) carousel.set(key === SECRET_SETTING || lockOnly.has(key) ? 'skip' : key.startsWith('ai.') ? 'lock' : 'include');
+        for (const [key, carousel] of carousels) {
+          carousel.set(RECOMMENDED_SETTINGS.includes(key) ? 'include' : key.startsWith('ai.') && key !== SECRET_SETTING ? 'lock' : 'skip');
+        }
       } }, t('Recommended'));
     const { close } = openModal({
       title: t('Export settings'),

@@ -1843,8 +1843,7 @@ function setupIpc() {
   }, { validate: (a) => c.settingsKeyPath(a.keyPath) });
   // Settings → General → Import and export (core/settings-file.js).
   const apiKeyServer = () => String(settings.get('ai.openai.baseUrl') || '');
-  // A locked key can be used but not read back out.
-  const canExportKey = () => textIntel.aiKeys.has(apiKeyServer()) && !settings.isLocked(settingsFile.API_KEY);
+  const canExportKey = () => textIntel.aiKeys.has(apiKeyServer());
   let pendingImport = null;
   // New values reach the theme, shortcuts, sync and the window, which reloads.
   const useChangedSettings = async (trashDays) => {

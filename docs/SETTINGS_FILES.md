@@ -32,7 +32,7 @@ StepForge reloads with the new settings.
 
 ## API key
 
-The AI API key is left out unless you include it. It's saved in the file as plain text, so anyone who can open the file can use it. Use a key with a spending limit that you can revoke, and delete the file when you're done. After importing, StepForge keeps the key encrypted.
+The AI API key is left out unless you include it. It's saved in the file as plain text, so anyone who can open the file can use it. Use a key with a spending limit that you can revoke, and delete the file when you're done. After importing, StepForge keeps the key encrypted. Anyone who imports it can export it again, even if it's locked.
 
 ## Change or remove locks
 

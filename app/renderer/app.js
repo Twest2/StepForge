@@ -325,6 +325,9 @@ class StepForgeApp {
       console.error(err);
       if (launchGuideId && !this.editor.guide) this.renderWelcome();
     }
+    // Importing settings reloaded the window (dialogs.js).
+    const notice = sessionStorage.getItem('settings-notice');
+    if (notice) { sessionStorage.removeItem('settings-notice'); toast(notice); }
     // Images an agent added while StepForge was closed.
     void ensurePendingBrandRasters(api);
     void this.checkForUpdatesOnStart();
@@ -1453,6 +1456,7 @@ class StepForgeApp {
    * then Publish to the web › with the rest (Settings → Accounts → Publishing).
    */
   async publishMenuItems(guideId, title) {
+    if (this.state.settings?.accounts?.blockPublishing) return [];
     const connected = (status) => Boolean(status?.connected);
     const targets = [
       { label: t('Publish to GitHub Pages'), status: () => api.github.status(), ready: (s) => connected(s) && Boolean(s.repo) && !s.needsSignIn,

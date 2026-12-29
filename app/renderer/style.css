@@ -2579,3 +2579,41 @@ button.cmp-fold:hover { background: var(--border); color: var(--text); }
   .export-options .setting-row { flex-direction: column; align-items: stretch; gap: 6px; }
   .export-options .setting-control { max-width: 100%; align-self: flex-start; }
 }
+
+/* Import and export settings (settings-file.js). */
+.setting-managed { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; font-weight: 500; color: var(--caution); }
+.setting-managed.hidden { display: none; }
+.setting-row.managed .setting-title { color: var(--muted); }
+.setting-row.managed .setting-control { opacity: 0.6; }
+.settings-managed-note { max-width: 760px; margin-bottom: 16px; padding: 9px 14px; border-radius: 10px; background: color-mix(in srgb, var(--caution) 10%, transparent); font-size: 13px; }
+.settings-managed-note[hidden] { display: none; }
+.choice-icon { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.choice-carousel { display: flex; align-items: center; width: 150px; border: 1px solid currentColor; border-radius: 999px; cursor: pointer; user-select: none; font-size: 13px; font-weight: 600; }
+.choice-carousel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.choice-carousel[data-choice="include"] { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.choice-carousel[data-choice="lock"] { color: var(--caution); background: color-mix(in srgb, var(--caution) 12%, transparent); }
+.choice-carousel[data-choice="skip"] { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.choice-arrow { flex: none; width: 26px; text-align: center; font-size: 17px; line-height: 28px; opacity: 0.65; }
+.choice-arrow:hover { opacity: 1; }
+.choice-face { flex: 1; min-width: 0; overflow: hidden; }
+.choice-slide { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.choice-slide.from-right { animation: choice-from-right 0.16s ease-out; }
+.choice-slide.from-left { animation: choice-from-left 0.16s ease-out; }
+@keyframes choice-from-right { from { transform: translateX(60%); opacity: 0; } }
+@keyframes choice-from-left { from { transform: translateX(-60%); opacity: 0; } }
+.export-settings { display: flex; flex-direction: column; gap: 14px; }
+.export-settings > p { margin: 0; }
+.export-settings-all { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.export-settings-all button { display: inline-flex; align-items: center; gap: 6px; }
+.export-setting-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.export-settings-foot { margin-right: auto; }
+.import-change { overflow-wrap: anywhere; }
+.import-ai { border-color: var(--caution); }
+.secret-warning ul { margin: 0 0 12px; padding-left: 20px; font-weight: 600; }
+.secret-warning li { overflow-wrap: anywhere; }
+.countdown-button { display: inline-flex; align-items: center; gap: 8px; }
+@property --countdown { syntax: '<angle>'; inherits: false; initial-value: 360deg; }
+.countdown { --countdown: 360deg; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: conic-gradient(currentColor var(--countdown), transparent 0); animation: countdown linear forwards; }
+.countdown-number { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--panel-solid); font-size: 11px; font-variant-numeric: tabular-nums; }
+@keyframes countdown { from { --countdown: 360deg; } to { --countdown: 0deg; } }
+@media (prefers-reduced-motion: reduce) { .choice-slide { animation: none !important; } }

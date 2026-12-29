@@ -853,9 +853,11 @@ class TextIntelService {
       const existingValues = this.placeholdersFor(guide).map((p) => p.value);
       const plan = planOrganize(raw, { steps, parentOf, existing: { names: existingNames, values: existingValues } });
 
-      // Global placeholders live in settings; guide ones on the guide.
-      const newGlobal = plan.placeholders.filter((p) => p.scope === 'global');
-      const newGuide = plan.placeholders.filter((p) => p.scope === 'guide');
+      // Global placeholders live in settings; guide ones on the guide, and
+      // every one goes there while an imported file locks the global list.
+      const globalsLocked = this.settings.isLocked('placeholders');
+      const newGlobal = plan.placeholders.filter((p) => p.scope === 'global' && !globalsLocked);
+      const newGuide = plan.placeholders.filter((p) => !newGlobal.includes(p));
       if (newGlobal.length) {
         const fresh = this.globalPlaceholders();
         for (const p of newGlobal) if (!(p.name in fresh)) fresh[p.name] = { format: 'markdown', text: p.value };

@@ -12,6 +12,7 @@ const {
 const { GuideStore } = require('../core/store');
 const { libraryLocationFor } = require('./data-dir');
 const { Settings } = require('../core/settings');
+const settingsFile = require('../core/settings-file');
 const { addWelcomeGuide, isNewLibrary } = require('../core/welcome-guide');
 const { saveGuideFromEditor, saveStepFromEditor, saveCropFromEditor, stepsNotIn } = require('../core/editor-save');
 const flowchartModel = require('../core/flowchart');
@@ -990,6 +991,15 @@ function setupIpc() {
       console.warn('[stepforge] could not count the export:', error?.message || error);
     }
   };
+  // Locks an imported settings file can set (core/settings-file.js). Signing
+  // out and unpublishing always work.
+  const PUBLISH_CHANNELS = new Set(['github:connect', 'github:selectRepository', 'github:setup', 'github:publish', 'github:extend',
+    'confluence:probe', 'confluence:connect', 'confluence:connectWithBrowser', 'confluence:publish',
+    'wikijs:probe', 'wikijs:connect', 'wikijs:signInAgain', 'wikijs:publish', 'publish:connect', 'publish:run', 'publish:extend']);
+  const blockedByOrganization = (channel) => {
+    if (channel.startsWith('cloud:') && !['cloud:status', 'cloud:cancel', 'cloud:disconnect'].includes(channel)) return settings.get('accounts.blockSync') === true;
+    return PUBLISH_CHANNELS.has(channel) && settings.get('accounts.blockPublishing') === true;
+  };
   const h = (channel, fn, opts = {}) => {
     const { maxChars = 2 * 1024 * 1024, validate = null } = opts;
     ipcMain.handle(channel, async (event, args = {}) => {
@@ -1003,6 +1013,7 @@ function setupIpc() {
       if (validate && !validate(a)) {
         throw new Error(`${channel}: rejected — arguments failed validation`);
       }
+      if (blockedByOrganization(channel)) throw new Error(t('Your organization turned this off.'));
       if (!SHARE_CHANNELS.has(channel)) return fn(a);
       const result = await fn(a);
       // afterExport: the Export dialog's "publish too", already counted by its export.
@@ -1813,23 +1824,122 @@ function setupIpc() {
   });
   h('storage:reset', () => storageStatus(libraryLocation.schedule(libraryLocation.defaultPath)));
   h('storage:cancelMove', () => storageStatus(libraryLocation.cancel()));
+  // Emptying the trash starts counting now for guides already in it.
+  const startTrashClock = (daysBefore) => {
+    if (!(daysBefore > 0) && settings.get('library.trashDays') > 0) settings.set('library.trashEmptyingSince', Date.now());
+  };
   h('settings:set', ({ keyPath, value }) => {
+    if (keyPath === 'accounts' || keyPath.startsWith('accounts.')) throw new Error('Only a settings file can change this.');
+    if (settings.isLocked(keyPath)) throw new Error(t('Your organization manages this setting.'));
     if (keyPath === 'cloud' || keyPath.startsWith('cloud.')) throw new Error('Use the cloud sync controls in Settings → Accounts.');
     if (keyPath === 'language') throw new Error('Use Settings → General → Language.');
-    const trashWasKept = !(settings.get('library.trashDays') > 0);
+    const trashDays = settings.get('library.trashDays');
     settings.set(keyPath, value);
-    // Turning emptying on starts the clock now for guides already in the trash.
-    if (keyPath.startsWith('library') && trashWasKept && settings.get('library.trashDays') > 0) {
-      settings.set('library.trashEmptyingSince', Date.now());
-    }
+    startTrashClock(trashDays);
     if (keyPath === 'appearance') applyTheme();
     if (keyPath === 'spellcheck') mainWindow?.webContents.session.setSpellCheckerEnabled(Boolean(value));
     if (keyPath === 'capture' || keyPath.startsWith('capture.hotkey')) registerHotkeys();
     return settings.data;
   }, { validate: (a) => c.settingsKeyPath(a.keyPath) });
+  // Settings → General → Import and export (core/settings-file.js).
+  const apiKeyServer = () => String(settings.get('ai.openai.baseUrl') || '');
+  // A key someone else locked here can be used but not read back out.
+  const canExportKey = () => textIntel.aiKeys.has(apiKeyServer()) && (!settings.isLocked(settingsFile.API_KEY) || settings.madeLocks());
+  let pendingImport = null;
+  // New values reach the theme, shortcuts, sync and the window, which reloads.
+  const useChangedSettings = async (trashDays) => {
+    startTrashClock(trashDays);
+    applyTheme();
+    mainWindow?.webContents.session.setSpellCheckerEnabled(Boolean(settings.get('spellcheck')));
+    registerHotkeys();
+    if (settings.get('cloud.enabled') === true) cloudSync.start();
+    else { cloudSync.stop(); await cloudSync.running; cloudSync.publish('off', t('{service} sharing is off.', { service: activeCloud().label })); }
+    // After this call has answered.
+    setImmediate(() => { void loadMainPage(); });
+  };
+  h('settingsFile:status', () => ({
+    locked: Object.keys(settings.locks?.values || {}),
+    canUnlock: settings.madeLocks(),
+    apiKeyServer: canExportKey() ? apiKeyServer() : '',
+    choices: settings.exportState().choices,
+    fields: Object.entries(settingsFile.FIELDS).map(([key, field]) => ({ key, lockOnly: Boolean(field.lockOnly) })),
+    values: Object.fromEntries(Object.keys(settingsFile.FIELDS).filter((key) => key !== settingsFile.API_KEY)
+      .map((key) => [key, key === settingsFile.PLACEHOLDERS ? settings.getGlobalPlaceholders() : settingsFile.readField(settings.data, key)])),
+  }));
+  h('settingsFile:export', async ({ choices }) => {
+    const { lockId } = settings.saveExportChoices(Object.fromEntries(Object.entries(choices).filter(([key]) => key !== settingsFile.API_KEY)));
+    const entries = [];
+    for (const [key, field] of Object.entries(settingsFile.FIELDS)) {
+      if (choices[key] !== 'include' && choices[key] !== 'lock') continue;
+      let value = field.lockOnly ? true : settingsFile.readField(settings.data, key);
+      if (key === settingsFile.PLACEHOLDERS) value = settings.getGlobalPlaceholders();
+      if (key === settingsFile.API_KEY) {
+        if (!canExportKey()) throw new Error(t('No API key is saved for this server.'));
+        value = { server: apiKeyServer(), key: textIntel.aiKeys.get(apiKeyServer()) };
+      }
+      entries.push([key, value, field.lockOnly || choices[key] === 'lock']);
+    }
+    const text = settingsFile.writeSettingsFile({ entries, lockId });
+    const res = await dialog.showSaveDialog(mainWindow, {
+      title: t('Export settings'),
+      defaultPath: 'stepforge-settings.json',
+      filters: [{ name: t('StepForge settings'), extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false };
+    atomicWriteFileSync(res.filePath, text);
+    return { ok: true, path: res.filePath };
+  }, { validate: (a) => security.isPlainArgs(a.choices) && Object.entries(a.choices).every(([key, choice]) => Object.hasOwn(settingsFile.FIELDS, key) && c.oneOf(choice, ['include', 'lock', 'skip'])) });
+  // Reads a file and says what importing it would do. The file's contents stay
+  // here, so what the user confirms is what gets imported.
+  h('settingsFile:choose', async () => {
+    pendingImport = null;
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: t('Import settings'),
+      filters: [{ name: t('StepForge settings'), extensions: ['json'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false };
+    if (fs.statSync(res.filePaths[0]).size > settingsFile.MAX_FILE_BYTES) throw new Error(t('This isn’t a StepForge settings file.'));
+    const parsed = settingsFile.parseSettingsFile(fs.readFileSync(res.filePaths[0], 'utf8'));
+    const plan = settingsFile.planImport(settings, parsed);
+    pendingImport = parsed;
+    const wanted = new Set([...plan.apply.map(([key]) => key), ...plan.locked]);
+    return {
+      ok: true,
+      name: path.basename(res.filePaths[0]),
+      entries: [...wanted].map((key) => {
+        const { value, locked } = parsed.entries.get(key);
+        // The key itself never reaches the window.
+        return { key, locked, value: key === settingsFile.API_KEY ? value.server : value };
+      }),
+      skipped: plan.skipped, unlocked: plan.unlocked, unknown: plan.unknown,
+    };
+  });
+  h('settingsFile:import', async () => {
+    if (!pendingImport) throw new Error(t('Choose the settings file again.'));
+    const parsed = pendingImport;
+    pendingImport = null;
+    const plan = settingsFile.planImport(settings, parsed);
+    const trashDays = settings.get('library.trashDays');
+    const key = plan.skipped.includes(settingsFile.API_KEY) ? null : parsed.entries.get(settingsFile.API_KEY)?.value;
+    // First: it fails when the system keyring is locked, before anything else changes.
+    if (key) textIntel.aiKeys.set(key.server, key.key);
+    settings.importPlan(plan);
+    await useChangedSettings(trashDays);
+    return { ok: true };
+  });
+  // Only on the computer that made the locks.
+  h('settingsFile:unlock', async () => {
+    if (!settings.madeLocks()) throw new Error(t('Your organization manages this setting.'));
+    const trashDays = settings.get('library.trashDays');
+    settings.setLocks(null);
+    await useChangedSettings(trashDays);
+    return { ok: true };
+  });
   // The OpenAI-compatible server's API key: saved encrypted for one server URL
   // (app/openai-compatible.js). The window can only learn whether one is saved.
   h('ai:setKey', ({ baseUrl, apiKey }) => {
+    if (settings.isLocked(settingsFile.API_KEY)) throw new Error(t('Your organization manages this setting.'));
     textIntel.aiKeys.set(baseUrl, apiKey);
     return { ok: true, saved: Boolean(apiKey) };
   }, { validate: (a) => typeof a.baseUrl === 'string' && a.baseUrl.length <= 4096 && typeof a.apiKey === 'string' && a.apiKey.length <= 16384 });
@@ -2380,7 +2490,8 @@ function setupIpc() {
   // language changes, reloads the window in it. The renderer saves open
   // edits first.
   h('app:setLanguage', ({ language }) => {
-    settings.set('language', language);
+    if (settings.isLocked('language') && language !== settings.get('language')) throw new Error(t('Your organization manages this setting.'));
+    if (!settings.isLocked('language')) settings.set('language', language);
     if (uiLanguage() === mainText.language) return { ok: true, reloaded: false };
     void loadMainPage();
     return { ok: true, reloaded: true };

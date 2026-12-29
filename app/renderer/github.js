@@ -567,6 +567,17 @@ function makeAccountsSettings(api, { view = null, onPublishToWeb = null } = {}) 
   const tiles = el('div.account-groups', {}, ...Object.entries(groups).map(([key, group]) => el('button.account-group', { type: 'button', onClick: () => show(key) },
     el('span.account-group-icon', { 'aria-hidden': 'true' }, el('img', { src: `../assets/icons/${group.icon}`, alt: '' })),
     el('span.account-group-text', {}, el('strong', {}, group.title), el('span.muted', {}, group.description)))));
+  // A settings file can turn a whole group off. Its services stay listed, so
+  // people can still sign out or take down what they published.
+  const blockedNote = el('p.setting-managed.hidden', { role: 'note' }, t('Your organization turned this off. You can still sign out or remove what you published.'));
+  const blocked = { syncing: false, publishing: false };
+  void api.settings?.all?.().then((all) => {
+    if (disposed) return;
+    blocked.syncing = Boolean(all?.accounts?.blockSync);
+    blocked.publishing = Boolean(all?.accounts?.blockPublishing);
+    Object.keys(groups).forEach((key, i) => { if (blocked[key]) tiles.children[i].append(managedBadge(t('Turned off by your organization'))); });
+    show(current);
+  }).catch(() => {});
   const toTiles = el('button.account-back', { type: 'button', onClick: () => show(null) }, t('‹ All accounts'));
   const listTitle = el('h4.account-list-title', {}, '');
   const list = el('div.account-list.hidden', {}, toTiles, listTitle, ...Object.values(groups).flatMap((group) => group.rows));
@@ -583,6 +594,7 @@ function makeAccountsSettings(api, { view = null, onPublishToWeb = null } = {}) 
     tiles.classList.toggle('hidden', Boolean(id));
     list.classList.toggle('hidden', !id || Boolean(service));
     detail.classList.toggle('hidden', !service);
+    blockedNote.classList.toggle('hidden', !blocked[group]);
     if (group) {
       listTitle.textContent = groups[group].title;
       for (const [key, g] of Object.entries(groups)) for (const r of g.rows) r.classList.toggle('hidden', key !== group);
@@ -637,7 +649,7 @@ function makeAccountsSettings(api, { view = null, onPublishToWeb = null } = {}) 
   show([...Object.keys(groups), ...groups.syncing.ids, ...groups.publishing.ids].includes(view) ? view : null);
 
   return {
-    node: el('div.accounts', {}, tiles, list, detail),
+    node: el('div.accounts', {}, tiles, blockedNote, list, detail),
     show,
     dispose() {
       disposed = true;

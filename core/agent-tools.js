@@ -1005,6 +1005,7 @@ function createAgentTools({ store, agentSettings, onChange = () => {}, onBrandin
         const taken = (values) => Object.keys(values || {}).some((n) => n.toLowerCase() === clean.toLowerCase());
         if (taken(globals)) throw new AgentError(`A global placeholder [[${clean}]] already exists. Use it, or pick another name.`);
         if (scope === 'global') {
+          if (settings.isLocked('placeholders')) throw new AgentError('Global placeholders are managed by the user\'s organization. Use scope "guide".');
           settings.setGlobalPlaceholders({ ...globals, [clean]: { format: 'markdown', text: value } });
           return { content: [text(`Added the global placeholder [[${clean}]]. Write [[${clean}]] in any guide to use it.`)] };
         }

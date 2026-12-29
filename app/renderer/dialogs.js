@@ -977,10 +977,10 @@ function showSettingsDialog({
         if (!result.ok) {
           const diagnosis = result.diagnosis || null;
           const actions = [];
-          if (diagnosis?.kind === 'temperature' && temperatureMode.value !== 'default') {
+          if (diagnosis?.kind === 'temperature' && temperatureMode.value !== 'default' && !temperatureMode.disabled) {
             actions.push(fixButton(t('Use model default'), temperatureMode, 'default'));
           }
-          if (diagnosis?.suggestion) {
+          if (diagnosis?.suggestion && !openaiModel.disabled) {
             actions.push(fixButton(t('Use “{model}”', { model: diagnosis.suggestion }), openaiModel, diagnosis.suggestion));
           }
           // The fix to make next is the primary (blue) button: the model fix
@@ -1186,6 +1186,14 @@ function showSettingsDialog({
       settingRow(t('Support StepForge'), t('It’s free and helps other people find StepForge.'),
         el('div.row', {}, support.review, support.star)));
     const supportNote = el('p.support-note', { role: 'status' });
+    // Import and export (settings-file.js). `managedNote` shows while an
+    // imported file locks settings; only the computer that made it can unlock.
+    const exportSettingsBtn = el('button', { type: 'button', disabled: true }, t('Export…'));
+    const importSettingsBtn = el('button', { type: 'button', disabled: true }, t('Import…'));
+    const unlockSettingsBtn = el('button', { type: 'button' }, t('Remove locks'));
+    const unlockSettingsRow = settingRow(t('Locked settings'), t('These locks came from a file you exported on this computer. Removing them brings back your own settings.'), unlockSettingsBtn);
+    unlockSettingsRow.hidden = true;
+    const managedNote = el('div.settings-managed-note', { role: 'note', hidden: true }, t('Some settings are managed by your organization and can’t be changed here.'));
     const sections = [
       { id: 'general', label: t('General'), description: t('Appearance, exports, where your guides and deleted guides are kept, and when guides are due for review.'), content: [
         settingsCard(t('Appearance'),
@@ -1206,6 +1214,10 @@ function showSettingsDialog({
         settingsCard(t('Language'),
           settingRow(t('Language'), t('The language of StepForge’s menus, buttons and messages, the text it adds to exported guides, and AI writing.'),
             el('div.row', {}, language, languageBeta))),
+        settingsCard(t('Import and export settings'),
+          settingRow(t('Export settings'), t('Choose which settings to save in a file, and which ones people can’t change after importing it.'), exportSettingsBtn),
+          settingRow(t('Import settings'), t('See what a settings file changes before using it.'), importSettingsBtn),
+          unlockSettingsRow),
       ] },
       { id: 'branding', label: t('Branding'), description: t('Customize how exported guides appear.'), content: [brandingPanel.node] },
       { id: 'capture', label: t('Capture'), description: t('How StepForge records steps.'), content: [
@@ -1329,6 +1341,7 @@ function showSettingsDialog({
       panes.set(item.id, pane);
       content.append(pane);
     }
+    content.prepend(managedNote);
     form.append(el('div.settings-layout', {}, nav, content));
     showSection(navButtons.has(initialSection) ? initialSection : 'general');
 
@@ -1358,7 +1371,7 @@ function showSettingsDialog({
     const trimmed = (input) => input.value.trim();
     const checked = (input) => input.checked;
     const number = (input) => Number(input.value);
-    for (const [input, keyPath, read] of [
+    const bound = [
       [appearance, 'appearance', value],
       [spellcheck, 'spellcheck', checked],
       [checkOnStart, 'updates.checkOnStart', checked],
@@ -1397,22 +1410,22 @@ function showSettingsDialog({
       [temperatureValue, 'ai.temperature', temperatureChoice],
       [agentsScreenshots, 'ai.agents.screenshots', checked],
       [agentsBranding, 'ai.agents.branding', checked],
-    ]) bind(input, keyPath, read);
+    ];
+    for (const [input, keyPath, read] of bound) bind(input, keyPath, read);
 
     // Turning Hide cursor on also turns the click marker off; nothing else links them.
     hideCursor.addEventListener('change', () => {
-      if (!hideCursor.checked || !clickMarker.checked) return;
+      if (!hideCursor.checked || !clickMarker.checked || clickMarker.disabled) return;
       clickMarker.checked = false;
       clickMarker.dispatchEvent(new Event('change'));
     });
 
     imageCompression.addEventListener('change', () => {
       const choice = imageCompression.value;
-      void enqueueChange(() => writeSetting('images', {
-        ...currentSettings.images,
-        format: choice === 'off' ? 'png' : 'webp',
-        lossless: choice === 'off' ? currentSettings.images?.lossless !== false : choice !== 'lossy',
-      }));
+      void enqueueChange(async () => {
+        await writeSetting('images.format', choice === 'off' ? 'png' : 'webp');
+        if (choice !== 'off') await writeSetting('images.lossless', choice !== 'lossy');
+      });
     });
 
     agentsEnabled.addEventListener('change', () => {
@@ -1491,6 +1504,89 @@ function showSettingsDialog({
         api.cloud?.setSettingsOpen?.(false);
         done();
       },
+    });
+
+    // Every setting a file can hold: its section, name and how to show a value,
+    // taken from the controls above so the two can't drift apart.
+    const settingControls = new Map([
+      ...bound.filter(([input]) => input !== temperatureValue).map(([input, keyPath]) => [keyPath, input]),
+      ['images.compression', imageCompression], ['ai.agents.enabled', agentsEnabled], ['language', language], ['ai.openai.apiKey', openaiKey],
+    ]);
+    const settingFields = () => {
+      const onOff = (on) => (on ? t('On') : t('Off'));
+      const fields = new Map();
+      for (const [key, input] of settingControls) {
+        const pane = input.closest('.settings-pane');
+        const section = navButtons.get([...panes].find(([, node]) => node === pane)[0]).textContent;
+        const name = input.closest('.setting-row').querySelector('.setting-title').textContent;
+        const group = openaiFields.contains(input) ? t('OpenAI-compatible server') : ollamaFields.contains(input) ? t('Ollama') : '';
+        const format = (v) => {
+          if (key === 'ai.temperature') return v === null ? t('Model default') : String(v);
+          if (key === 'images.webpQuality') return `${Math.round(v * 100)}%`;
+          if (typeof v === 'boolean') return onOff(v);
+          if (Array.isArray(v)) return v.join(', ') || t('None');
+          const option = input.tagName === 'SELECT' && [...input.options].find((o) => o.value === String(v));
+          return option ? option.textContent : String(v ?? '') || t('None');
+        };
+        fields.set(key, { section, title: group ? `${group} · ${name}` : name, format });
+      }
+      const accounts = t('Accounts');
+      fields.set('accounts.blockSync', { section: accounts, title: t('Block cloud sync'), description: t('Turns off syncing with Google Drive, OneDrive, Dropbox and WebDAV.'), format: onOff });
+      fields.set('accounts.blockPublishing', { section: accounts, title: t('Block publishing'), description: t('Turns off publishing to GitHub Pages, Confluence, Wiki.js and every other site.'), format: onOff });
+      fields.set('wikijs', { section: accounts, title: t('Wiki.js publishing defaults'),
+        format: (v) => [v.published ? t('Published') : t('Not published'), v.tags.join(', '), v.locale].filter(Boolean).join(' · ') });
+      fields.set('placeholders', { section: t('Placeholders'), title: t('Placeholders'), format: (v) => Object.keys(v).join(', ') || t('None') });
+      return fields;
+    };
+    // Leaves Settings with nothing unsaved, for a change that reloads the window.
+    const readyToReload = async () => {
+      await pendingChanges;
+      if (flushEdits && !await flushEdits()) throw new Error(t('Save your guide first.'));
+      api.cloud?.setSettingsOpen?.(false);
+    };
+    void api.settingsFile?.status().then((status) => {
+      for (const key of status.locked) {
+        lockSettingRow(settingControls.get(key)?.closest('.setting-row'));
+        if (key === 'placeholders') {
+          for (const control of [addPlaceholderBtn, ...placeholderRows.querySelectorAll('textarea, button')]) control.disabled = true;
+          placeholderRows.before(managedBadge());
+        }
+      }
+      managedNote.hidden = !status.locked.length;
+      unlockSettingsRow.hidden = !status.canUnlock;
+      exportSettingsBtn.disabled = false;
+      importSettingsBtn.disabled = false;
+    }).catch((error) => showSaveError(error.message));
+    exportSettingsBtn.addEventListener('click', () => {
+      void enqueueChange(async () => {
+        void showExportSettingsDialog(api, { status: await api.settingsFile.status(), fields: settingFields() });
+      });
+    });
+    importSettingsBtn.addEventListener('click', async () => {
+      showSaveError('');
+      try {
+        await pendingChanges;
+        const plan = await api.settingsFile.choose();
+        if (!plan.ok) return;
+        if (!await confirmSettingsImport(plan, { status: await api.settingsFile.status(), fields: settingFields() })) return;
+        await readyToReload();
+        sessionStorage.setItem('settings-notice', t('Settings imported.')); // The window reloads.
+        await api.settingsFile.import();
+      } catch (error) {
+        sessionStorage.removeItem('settings-notice');
+        showSaveError(error.message);
+      }
+    });
+    unlockSettingsBtn.addEventListener('click', async () => {
+      if (!await confirmDialog(t('Remove the locks from this computer? Other computers that imported the file keep theirs.'), { okLabel: t('Remove locks') })) return;
+      try {
+        await readyToReload();
+        sessionStorage.setItem('settings-notice', t('Locks removed.')); // The window reloads.
+        await api.settingsFile.unlock();
+      } catch (error) {
+        sessionStorage.removeItem('settings-notice');
+        showSaveError(error.message);
+      }
     });
 
     if (highlightSupport) {

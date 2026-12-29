@@ -81,6 +81,13 @@ const api = {
     globalPlaceholders: invoke('placeholders:globals:get'),
     setGlobalPlaceholders: invoke('placeholders:globals:set'),
   },
+  settingsFile: {
+    status: invoke('settingsFile:status'),
+    export: invoke('settingsFile:export'),
+    choose: invoke('settingsFile:choose'),
+    import: invoke('settingsFile:import'),
+    unlock: invoke('settingsFile:unlock'),
+  },
   storage: {
     status: invoke('storage:status'),
     choose: invoke('storage:choose'),

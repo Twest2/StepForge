@@ -174,6 +174,7 @@ them up. The [privacy policy](docs/PRIVACY.md) lists what each one sends.
 | Publish to our wiki | [Confluence](docs/CONFLUENCE.md) · [Wiki.js](docs/WIKIJS.md) · [Notion, SharePoint, BookStack, GitLab, Zendesk](docs/PUBLISHING.md) |
 | Put our logo and colors on exports | [Branding](docs/BRANDING.md) |
 | Keep guides the same on two computers | [Sync](docs/CLOUD_ACCOUNTS.md) |
+| Give other computers my settings, or lock them | [Settings files](docs/SETTINGS_FILES.md) |
 | Let AI write the step text | [AI writing](docs/getting_started_with_ai.md) |
 | Fix screen sharing on Linux | [Linux screen sharing](docs/LINUX_PORTAL_TROUBLESHOOTING.md) |
 | Know what's stored and sent | [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md) |

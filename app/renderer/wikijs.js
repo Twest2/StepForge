@@ -242,6 +242,11 @@ function makeWikiJsSettings(api) {
     prefs = { ...prefs, ...all.wikijs };
     showPrefs();
   }).catch(() => {});
+  void api.settingsFile?.status().then(({ locked }) => {
+    if (disposed || !locked.includes('wikijs')) return;
+    for (const control of [publishDefault, defaultTags, defaultLocale]) control.disabled = true;
+    usage.append(managedBadge());
+  }).catch(() => {});
   const signedIn = el('div.cloud-stack.hidden', {}, account, again, usage);
 
   function update(status) {

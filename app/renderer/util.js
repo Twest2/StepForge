@@ -315,13 +315,15 @@ function unsavedChanges(read) {
  * Focus moves into the dialog, Tab is trapped there, and focus goes
  * back to what opened it when it closes. `initialFocus` picks the element
  * to focus on open (default: the first field, else the primary button).
+ * With `keepVisible`, dialogs opened from this one appear on top of it,
+ * instead of hiding it until they close.
  */
-function openModal({ title, body, footer, wide = false, compact = false, overlay = false, onClose, beforeDismiss = null, isDirty = null, initialFocus = null }) {
+function openModal({ title, body, footer, wide = false, compact = false, keepVisible = false, onClose, beforeDismiss = null, isDirty = null, initialFocus = null }) {
   activeContextMenu?.close();
   const root = document.getElementById('modal-root');
   const parent = modalStack.at(-1);
   const previousFocus = document.activeElement;
-  // An `overlay` dialog leaves the one under it on screen, dimmed.
+  const overlay = Boolean(parent?.keepVisible);
   if (parent) { parent.node.hidden = !overlay; parent.node.inert = true; }
   const titleId = `modal-title-${++modalCount}`;
   let closed = false;
@@ -387,7 +389,7 @@ function openModal({ title, body, footer, wide = false, compact = false, overlay
     bodyEl,
     footerEl,
   );
-  const entry = { node: modal, dismiss, requestDismiss, lastFocus: null };
+  const entry = { node: modal, dismiss, requestDismiss, lastFocus: null, keepVisible: keepVisible || overlay };
   modalStack.push(entry);
   root.append(modal);
   syncAppInert();

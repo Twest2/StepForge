@@ -254,3 +254,66 @@ jobs:
             build/artifacts/x86_64/*.rpm
             build/artifacts/x86_64/*.sha256
           if-no-files-found: error
+
+  # Only for the owner's release pull requests ("Release/v1.9.0" or
+  # "Release v1.9.0"; startsWith ignores case). The other packages are built
+  # for every pull request.
+  windows-package:
+    name: Windows test package
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (startsWith(github.event.pull_request.title, 'release/v') ||
+       startsWith(github.event.pull_request.title, 'release v'))
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the installer
+        run: npm run package:windows
+      - name: Build the portable .exe
+        run: npm run package:windows:portable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-package
+          path: releases/*.exe
+          if-no-files-found: error
+
+  # Has write access, so it must never check out or run the pull request's code.
+  release-downloads:
+    name: Link the test builds on the release pull request
+    needs: [windows-package, macos-app, ubuntu-package, fedora-package]
+    # A failed package must not hide the others.
+    if: ${{ !cancelled() && needs.windows-package.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - name: Comment with the download links
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # A rerun can list a package twice; keep the newest.
+          links=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '
+            [.artifacts[] | select(.name | test("^(windows-test-package|macos-app-|ubuntu-|fedora-)"))]
+            | group_by(.name) | map(max_by(.id)) | .[]
+            | "- [\(.name)](\(env.RUN_URL)/artifacts/\(.id))"')
+          {
+            echo "### Test builds for $SHA"
+            echo
+            echo "${links:-No packages were built.}"
+            echo
+            echo "Sign in to GitHub to download them. Each is a \`.zip\` with the installer inside. They're unsigned, show version 0.0.0, and can't sign in to Google Drive, OneDrive, Dropbox or GitHub. [Build log]($RUN_URL)"
+          } > comment.md
+          gh pr comment "$PR" --edit-last --create-if-none --body-file comment.md

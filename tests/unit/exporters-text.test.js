@@ -279,7 +279,8 @@ test('Wiki.js export: contents list, asset folder links and page metadata are op
   assert.ok(lines.includes('## Contents'));
   const tocAnchors = [...md.matchAll(/\]\(#(step-[^)]+)\)/g)].map((m) => m[1]);
   assert.ok(tocAnchors.length >= 3);
-  for (const anchor of tocAnchors) assert.ok(md.includes(`<a id="${anchor}"></a>`), `anchor ${anchor} exists`);
+  for (const anchor of tocAnchors) assert.match(md, new RegExp(`^##+ .* \\{#${anchor}\\}$`, 'm'), `heading ID ${anchor} exists`);
+  assert.ok(!md.includes('<a id='), 'no raw HTML');
   const imgRefs = [...md.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)].map((m) => m[1]);
   assert.equal(imgRefs.length, 2);
   for (const ref of imgRefs) assert.match(ref, /^\/guides\/images\/\d{3}-[a-z0-9-]+\.png$/);

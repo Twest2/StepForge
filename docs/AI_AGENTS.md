@@ -837,7 +837,7 @@ screen readers.
 | GitHub Pages | GitHub device code + StepForge GitHub App on one repo | Interactive HTML at `…/g/<random id>/` | Public. Expires after 1, 7 or 30 days via a workflow in the user's repo (runs ~every 6 h) or StepForge on start. Refuses repos with an existing Pages site or foreign `gh-pages`. Custom domain supported. |
 | GitLab Pages | Personal access token, `api` scope | Same model as GitHub Pages | Creates `stepforge-guides` project; hourly pipeline schedule removes expired guides; needs CI runners. |
 | Confluence (beta) | Cloud: email + API token. Data Center/Server: personal access token (7.9+) or browser sign-in (SSO, CAC/PIV) | Page with attached screenshots | Updates the same page; warns if edited in Confluence since. |
-| Wiki.js 2.x | Username/password (2FA supported) or admin API key | Markdown page, screenshots in assets | Not Wiki.js 3. Needs `write:pages` and `write:assets`. New pages default to Not published. |
+| Wiki.js 3 and 2 | Version 3: personal access token. Version 2: username/password (2FA supported) or admin API key | Markdown page, screenshots in assets | Needs `write:pages` and `write:assets`. New pages default to Not published. |
 | Notion | Internal integration secret | Subpage of a page shared with the integration | |
 | SharePoint | Work/school Microsoft account | Published site page; images in Site Assets | Org may need to approve the app. |
 | BookStack | API token ID + secret | Page in a book or chapter | Role needs "Access system API". |

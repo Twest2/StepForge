@@ -233,6 +233,7 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
   brandHtml = true, // show the brand's logo and banner with <img> tags
   imageSize = null, // how to cap an image's width: 'imsize' (=WIDTHx: Azure DevOps, Wiki.js), 'html' (<img width>), or null
   mdx = false, // escape text that MDX (Docusaurus) would read as code
+  headingIds = false, // write step anchors as heading IDs (## Title {#step-1}), which work with raw HTML off: Wiki.js
   headingLinks = false, // link steps by heading text ([[#2. Title|label]]), not <a id> anchors: Obsidian
 } = {}) {
   const tpl = { ...defaults, ...template };
@@ -303,9 +304,12 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
       const chart = images.get(flowchartImageKey(step.stepId));
       if (chart) lines.push(imageLine(flowchartAlt(step, ast), chart, chart.width / 2), '', ...chartLinkLine(step.flowchartImage, ast));
     };
-    if (!headingLinks && (accentBar || withToc || linkTargets.has(step.stepId))) lines.push(`<a id="${anchorFor(step)}"></a>`, '');
+    const anchored = !headingLinks && (accentBar || withToc || linkTargets.has(step.stepId));
+    // shortcut: blocks before the title need the anchor above them, so those steps keep raw HTML; use a callout's own ID if wikis without raw HTML need them.
+    const inHeading = headingIds && !beforeTitle.length;
+    if (anchored && !inHeading) lines.push(`<a id="${anchorFor(step)}"></a>`, '');
     for (const tb of beforeTitle) emit(tb);
-    lines.push(`${heading} ${stepHeading(step, t)}`, '');
+    lines.push(`${heading} ${stepHeading(step, t)}${anchored && inHeading ? ` {#${anchorFor(step)}}` : ''}`, '');
     for (const tb of afterTitle) emit(tb);
     for (const tb of beforeDescription) emit(tb);
     if (step.descriptionMarkdown) lines.push(markdownSource(step.descriptionMarkdown), '');

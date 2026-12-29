@@ -151,7 +151,7 @@ let githubPages;
 let confluence;
 let confluenceSession;
 let confluenceCertificates;
-// Publishing to Wiki.js 2 (GraphQL), with no cookies kept.
+// Publishing to Wiki.js 3 (REST) and 2 (GraphQL), with no cookies kept.
 let wikijs;
 // Settings → Accounts → Publishing: Notion, SharePoint, BookStack, GitLab Pages, Zendesk.
 let publishers = {};
@@ -1629,7 +1629,7 @@ function setupIpc() {
   h('wikijs:publish', async ({ guideId, path: pagePath, title, locale = 'en', replace = false, published = true, startDate = '', endDate = '', tags = [] }) => {
     if (!store.guideExists(guideId)) throw new Error(t('Guide not found.'));
     // A path, language or date Wiki.js would refuse is reported before any work starts.
-    const target = normalizePagePath(pagePath);
+    const target = normalizePagePath(pagePath, wikijs.version);
     const language = normalizeLocale(locale);
     const options = normalizeWikiPublishOptions({ published, startDate, endDate, tags });
     wikijs.requireSite();

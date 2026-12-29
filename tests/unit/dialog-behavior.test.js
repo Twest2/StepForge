@@ -336,6 +336,24 @@ test('a confirmation on top of Settings traps focus there, and closing it return
   assert.equal(u.doc.activeElement, remove, 'focus returns to the button in Settings that opened it');
 });
 
+test('dialogs opened from a keepVisible dialog stack on top of it, including nested ones', () => {
+  const u = loadUtil();
+  const settings = u.openModal({ title: 'Settings', body: u.el('input'), keepVisible: true });
+  const child = u.openModal({ title: 'Brand profile', body: u.el('input') });
+  const grandchild = u.openModal({ title: 'Delete?', body: u.el('button', {}, 'OK') });
+  for (const { node } of [settings, child]) {
+    assert.equal(node.hidden, false, 'still on screen');
+    assert.equal(node.inert, true, 'but not usable');
+  }
+  assert.ok(child.node.classList.contains('overlay') && grandchild.node.classList.contains('overlay'));
+  assert.ok(grandchild.node.contains(u.doc.activeElement));
+  grandchild.close();
+  assert.equal(child.node.inert, false);
+  assert.equal(settings.node.inert, true);
+  child.close();
+  assert.equal(settings.node.inert, false);
+});
+
 test('the app behind the dialogs is inert while any dialog is open, including nested ones', () => {
   const u = loadUtil();
   const behind = u.el('button', {}, 'Delete');

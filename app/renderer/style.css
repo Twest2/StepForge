@@ -1478,6 +1478,8 @@ fieldset legend {
 }
 .modal.wide { width: min(1020px, 96vw); }
 .modal.overlay { box-shadow: 0 0 0 100vmax rgba(10, 15, 20, 0.42); }
+/* Smaller than the dialog under it, so that one shows around the edges. :where lets export-modal and compare-modal keep their own size. */
+.modal.wide:where(.overlay) { width: min(920px, 86vw); max-height: 76vh; }
 .modal.compact { width: fit-content; min-width: min(320px, 92vw); max-width: min(520px, 92vw); }
 .modal.compact > header, .modal.compact .body { overflow-wrap: anywhere; }
 .modal.compact > footer { flex-wrap: wrap; }

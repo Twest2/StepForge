@@ -1475,6 +1475,7 @@ function showSettingsDialog({
       title: t('Settings'),
       body: form,
       wide: true,
+      keepVisible: true,
       footer: [
         saveError,
         el('button', { type: 'button', onClick: () => requestDismiss() }, t('Close')),

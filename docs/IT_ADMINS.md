@@ -3,7 +3,7 @@
 Set up StepForge for many people: deploy settings and branding with a file, lock settings, and keep guides on a network share. This works on Windows, macOS and Linux.
 
 > [!WARNING]
-> An API key in a settings file is plain text, so anyone who can open the file can use it. Use a key with a spending limit that you can revoke.
+> If you include an API key in a settings export file it is stored as plain text. Anyone who can open the file can use it. It is highly recommended that you do not include an API key in your settings export but you're allowed to do it if you wish.
 
 ## Deploy settings
 

@@ -40,13 +40,12 @@ Internal working storage is **folder-based**; sharing/backups use a
 <data root>/                      (~/.local/share/stepforge, %USERPROFILE%/StepForge,
   settings/                        or $STEPFORGE_DATA_DIR; older Windows versions
                                    used %APPDATA%/stepforge, see library-location.js)
-    app-settings.json             the user's own settings
-    settings-locks.json           locked values from an imported settings file
-                                  (core/settings-file.js); they win over the above
-    settings-managed.json         an administrator's settings, read at every start;
-                                  they win over both
-    settings-managed.sfbrand      an administrator's brand profile, imported when it changes
-    settings-export.json          the last choices in Export settings
+    app-settings.json             your own settings
+    settings-export.json          your last picks on the export screen
+    stepforge-settings.json       the name of the file you export and share (saved where you choose)
+    settings-managed.json         an exported file that an admin renamed and deployed
+    settings-managed.sfbrand      an exported brand that an admin renamed and deployed
+    settings-locks.json           locks from a file someone imported by hand
     placeholders.json             global placeholders
     templates/<format>/<name>.template.json
   library/

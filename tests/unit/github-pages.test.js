@@ -99,6 +99,7 @@ function fakeGitHub({ empty = true, allowWorkflows = true, allowPages = true, pr
       return notFound();
     }
     assert.equal(u.origin, 'https://api.github.com');
+    assert.equal(options.headers['X-GitHub-Api-Version'], '2026-03-10');
     if (gh.revoked || options.headers?.Authorization !== `Bearer ${gh.token}`) return json({ message: 'Bad credentials' }, 401);
     const body = bodyText ? JSON.parse(bodyText) : null;
     const p = u.pathname;

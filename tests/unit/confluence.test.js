@@ -297,6 +297,7 @@ test('the guide’s page stays where it is unless another parent page is chosen'
 test('Confluence Cloud signs in with an email and API token and publishes through the v2 pages API', async (t) => {
   const requests = [];
   const pages = new Map();
+  const attachments = new Map();
   const fetchImpl = async (url, init = {}) => {
     const u = new URL(url);
     requests.push(`${init.method || 'GET'} ${u.pathname}`);
@@ -304,15 +305,24 @@ test('Confluence Cloud signs in with an email and API token and publishes throug
     if (u.pathname === '/wiki/rest/api/user/current') return json({ accountId: 'a1', displayName: 'Casey', type: 'known' });
     if (u.pathname === '/wiki/api/v2/spaces') return json({ results: [{ id: 42, key: 'DOC', name: 'Docs' }], _links: {} });
     if (u.pathname === '/wiki/api/v2/pages' && (init.method || 'GET') === 'GET') return json({ results: [] });
-    if (u.pathname === '/wiki/api/v2/pages/900') return json({ id: '900', title: 'Reset a password', version: { number: 1 } });
+    if (u.pathname === '/wiki/api/v2/pages/900') return json({ id: '900', title: 'Reset a password', version: { number: init.method === 'PUT' ? 2 : 1 } });
     if (u.pathname === '/wiki/api/v2/pages') {
       const body = JSON.parse(init.body);
       assert.deepEqual([body.spaceId, body.status, body.body.representation], ['42', 'current', 'storage']);
       pages.set('900', body);
       return json({ id: '900', version: { number: 1 }, _links: { base: 'https://acme.atlassian.net/wiki', webui: '/spaces/DOC/pages/900' } });
     }
-    if (/\/child\/attachment/.test(u.pathname)) return json({ results: [] });
-    throw new Error(`unexpected ${url}`);
+    if (u.pathname === '/wiki/api/v2/pages/900/attachments') {
+      const id = attachments.get(u.searchParams.get('filename'));
+      return json({ results: id ? [{ id, title: u.searchParams.get('filename'), status: 'current', pageId: '900' }] : [], _links: {} });
+    }
+    if (u.pathname === '/wiki/rest/api/content/900/child/attachment' && init.method === 'POST') {
+      const name = /filename="([^"]+)"/.exec(Buffer.from(init.body).toString('latin1'))[1];
+      attachments.set(name, `att${attachments.size + 1}`);
+      return json({ results: [{ id: attachments.get(name), title: name }] });
+    }
+    if (/^\/wiki\/rest\/api\/content\/900\/child\/attachment\/att\d\/data$/.test(u.pathname) && init.method === 'POST') return json({});
+    throw new Error(`unexpected ${init.method || 'GET'} ${url}`);
   };
   const directory = makeTmpDir('confluence');
   t.after(() => rmrf(directory));
@@ -323,7 +333,12 @@ test('Confluence Cloud signs in with an email and API token and publishes throug
   const [space] = await confluence.spaces();
   const result = await confluence.publish({ guideId: 'g', space, page: page() });
   assert.equal(result.url, 'https://acme.atlassian.net/wiki/spaces/DOC/pages/900');
-  assert.ok(requests.includes('POST /wiki/rest/api/content/900/child/attachment'));
+  const uploads = () => requests.filter((r) => r.startsWith('POST') && r.includes('/child/attachment'));
+  assert.deepEqual(uploads(), Array(2).fill('POST /wiki/rest/api/content/900/child/attachment'));
+  // Publishing again finds the screenshots through v2 and updates them in place.
+  requests.length = 0;
+  assert.equal((await confluence.publish({ guideId: 'g', space, page: page() })).updated, true);
+  assert.deepEqual(uploads(), ['att1', 'att2'].map((id) => `POST /wiki/rest/api/content/900/child/attachment/${id}/data`));
 });
 
 test('on Confluence Cloud an edited page’s editor is looked up by account id', async (t) => {
@@ -345,7 +360,7 @@ test('on Confluence Cloud an edited page’s editor is looked up by account id',
       page900.version = { number: JSON.parse(init.body).version.number, authorId: 'a1', createdAt: '2026-10-03T10:00:00Z' };
       return json(page900);
     }
-    if (/\/child\/attachment/.test(u.pathname)) return json({ results: [] });
+    if (u.pathname === '/wiki/api/v2/pages/900/attachments' || /\/child\/attachment/.test(u.pathname)) return json({ results: [] });
     throw new Error(`unexpected ${method} ${url}`);
   };
   const directory = makeTmpDir('confluence');

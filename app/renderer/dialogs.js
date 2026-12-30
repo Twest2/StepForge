@@ -765,17 +765,10 @@ function showSettingsDialog({
     imageCompression.addEventListener('change', syncImageQuality);
     syncImageQuality();
     // Each language is listed in its own name, so anyone can find theirs.
-    // Translations are new, so every language but English is marked Beta.
     const language = makeSelect(settings.language || 'system', [
       { value: 'system', label: t('System default') },
-      ...StepForgeI18n.LANGUAGES.map((l) => ({ value: l.code, label: l.code === 'en' ? l.name : `${l.name} (${t('Beta')})` })),
+      ...StepForgeI18n.LANGUAGES.map((l) => ({ value: l.code, label: l.name })),
     ]);
-    const languageBeta = betaBadge();
-    const syncLanguageBeta = () => {
-      languageBeta.hidden = StepForgeI18n.resolveLanguage(language.value, navigator.languages) === 'en';
-    };
-    language.addEventListener('change', syncLanguageBeta);
-    syncLanguageBeta();
     const delayMs = makeInput(settings.capture?.delayMs ?? 0, 'number', { min: 0, step: 50 });
     const captureMode = makeSelect(['window', 'region'].includes(settings.capture?.mode) ? settings.capture.mode : 'fullscreen', [
       { value: 'fullscreen', label: t('Fullscreen') },
@@ -1207,8 +1200,7 @@ function showSettingsDialog({
         settingsCard(t('Guide reviews'),
           settingRow(t('Flag guides for review'), t('Guides that haven’t been saved or marked verified for this long show “May need review” in the library. Each guide can change this in Guide information.'), reviewDefault)),
         settingsCard(t('Language'),
-          settingRow(t('Language'), t('The language of StepForge’s menus, buttons and messages, the text it adds to exported guides, and AI writing.'),
-            el('div.row', {}, language, languageBeta))),
+          settingRow(t('Language'), t('The language of StepForge’s menus, buttons and messages, the text it adds to exported guides, and AI writing.'), language)),
         settingsCard(t('Import and export settings'),
           settingRow(t('Export settings'), t('Choose which settings to save in a file, and which ones people can’t change after importing it.'), exportSettingsBtn),
           settingRow(t('Import settings'), t('See what a settings file changes before using it.'), importSettingsBtn)),
@@ -1457,15 +1449,12 @@ function showSettingsDialog({
       void enqueueChange(async () => {
         try {
           if (flushEdits && !await flushEdits()) throw new Error(t('Save your guide before changing the language.'));
-          if (!await saveKey()) { language.value = currentSettings.language || 'system'; syncLanguageBeta(); return; }
+          if (!await saveKey()) { language.value = currentSettings.language || 'system'; return; }
           await api.app.setLanguage({ language: next });
           currentSettings = { ...currentSettings, language: next };
           onSettingsChanged?.(currentSettings);
         } catch (error) {
-          if (language.value === next) {
-            language.value = currentSettings.language || 'system';
-            syncLanguageBeta();
-          }
+          if (language.value === next) language.value = currentSettings.language || 'system';
           throw error;
         }
       });

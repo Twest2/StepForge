@@ -269,7 +269,7 @@ your monitor layout and scaling, the app you clicked in, and any error shown.
 ## Releases (maintainer only)
 
 1. Create a `release/<tag>` branch, such as `release/v1.9.0`, and point the release's pull requests at it.
-2. Open a pull request from that branch into `main`, with the release text under `## What's new` (use `###` inside it) and a `Closes #N` line for each issue. GitHub doesn't close issues from pull requests into other branches. If the owner opens it with a title starting `Release/v` or `Release v`, CI comments with links to test builds for Windows, macOS, Ubuntu and Fedora, and updates them on each push.
+2. Open a pull request from that branch into `main`, with the release text under `## What's new` (use `###` inside it) and a `Closes #N` line for each issue. GitHub doesn't close issues from pull requests into other branches.
 3. Merge it, then run **Actions → Release → Run workflow** with the same tag.
 
 Without a `## What's new` section, the release gets GitHub's generated notes.

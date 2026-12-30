@@ -12,8 +12,13 @@
  * apart from the user's own (core/settings.js), which come back when the lock
  * goes. The latest file wins: its locks replace every earlier one, whoever made
  * it, so nobody depends on one admin or computer to change them.
+ *
+ * settings-managed.json in the settings folder is the same kind of file, put
+ * there by an administrator and read at every start. All of it is enforced,
+ * `locked` or not, and importing another file doesn't replace it.
  */
 
+const fs = require('node:fs');
 const { deepClone } = require('./util');
 const { t } = require('./ui-text');
 const { LANGUAGES } = require('./i18n');
@@ -164,22 +169,43 @@ function parseSettingsFile(source) {
 }
 
 /**
+ * The administrator's settings-managed.json: its values as locks, and its API
+ * key, which is only ever used from the file. A file StepForge can't use is
+ * ignored whole, with the reason in `error`.
+ */
+function readManagedFile(file) {
+  const none = { locks: null, key: null, error: null };
+  try {
+    if (fs.statSync(file).size > MAX_FILE_BYTES) throw new Error(t('This isn’t a StepForge settings file.'));
+    const { entries } = parseSettingsFile(fs.readFileSync(file, 'utf8'));
+    const values = Object.fromEntries([...entries].map(([key, { value }]) => [key, key === API_KEY ? true : value]));
+    return { locks: normalizeLocks({ values }), key: entries.get(API_KEY)?.value || null, error: null };
+  } catch (error) {
+    return error.code === 'ENOENT' ? none : { ...none, error };
+  }
+}
+
+/**
  * What importing a parsed file does here: `apply` are the user's own settings
- * it changes, `locks` the locks afterwards, `unlocked` the ones it lifts.
+ * it changes, `locks` the locks afterwards, `unlocked` the ones it lifts, and
+ * `key` the API key to save. Settings the administrator manages are left out.
  */
 function planImport(settings, parsed) {
-  const entries = [...parsed.entries];
+  const managed = settings.managed.locks?.values || {};
+  const imported = settings.importedLocks?.values || {};
+  const entries = [...parsed.entries].filter(([key]) => !Object.hasOwn(managed, key));
   const locked = entries.filter(([, entry]) => entry.locked);
   const locks = normalizeLocks({ values: Object.fromEntries(locked.map(([key, { value }]) => [key, key === API_KEY ? true : value])) });
   return {
     apply: entries.filter(([, entry]) => !entry.locked).map(([key, { value }]) => [key, value]),
     locks,
     locked: locked.map(([key]) => key),
-    unlocked: Object.keys(settings.locks?.values || {}).filter((key) => !Object.hasOwn(locks?.values || {}, key)),
+    unlocked: Object.keys(imported).filter((key) => !Object.hasOwn(locks?.values || {}, key) && !Object.hasOwn(managed, key)),
+    key: entries.find(([key]) => key === API_KEY)?.[1].value || null,
     // A locked key belongs to the file that brought it, so it leaves with it.
-    removesKey: settings.isLocked(API_KEY) && !parsed.entries.has(API_KEY),
+    removesKey: Object.hasOwn(imported, API_KEY) && !entries.some(([key]) => key === API_KEY),
     unknown: parsed.unknown,
   };
 }
 
-module.exports = { API_KEY, PLACEHOLDERS, MAX_FILE_BYTES, FIELDS, readField, writeField, pathsOf, normalizeLocks, writeSettingsFile, parseSettingsFile, planImport };
+module.exports = { API_KEY, PLACEHOLDERS, MAX_FILE_BYTES, FIELDS, readField, writeField, pathsOf, normalizeLocks, writeSettingsFile, parseSettingsFile, readManagedFile, planImport };

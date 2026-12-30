@@ -12,7 +12,7 @@ const {
 } = require('../../core/branding');
 const { sanitizeSvg, svgSize } = require('../../core/svg-sanitize');
 const { buildSampleAst } = require('../../core/branding-sample');
-const { DEFAULT_SETTINGS } = require('../../core/settings');
+const { Settings, DEFAULT_SETTINGS } = require('../../core/settings');
 const { buildRenderAst } = require('../../core/renderast');
 const { runExport } = require('../../exporters');
 const { withBrand, fontKind, textOn } = require('../../exporters/branding');
@@ -303,6 +303,37 @@ test('branding: profiles round-trip through .sfbrand files, with every asset che
 
   fs.writeFileSync(file, zipSync([{ name: 'manifest.json', data: '{"format":"stepforge-template-archive"}' }]));
   assert.throws(() => to.importProfile(file), /isn’t a StepForge brand profile/);
+});
+
+test('branding: settings-managed.sfbrand becomes the active brand and updates in place', (t) => {
+  const dir = makeTmpDir();
+  t.after(() => rmrf(dir));
+  const admin = new BrandingStore(path.join(dir, 'admin'));
+  const settingsDir = path.join(dir, 'user');
+  const file = path.join(settingsDir, 'settings-managed.sfbrand');
+  const deploy = (raw) => { const saved = admin.save(raw); fs.mkdirSync(settingsDir, { recursive: true }); admin.exportProfile(saved.id, file); return saved; };
+  const start = () => {
+    const settings = new Settings(settingsDir);
+    const store = new BrandingStore(settingsDir);
+    store.importManagedProfile(settings);
+    return { settings, store, active: settings.get('branding.activeProfileId') };
+  };
+  assert.equal(start().active, '', 'no file, no change');
+  const first = deploy({ name: 'Acme' });
+  let now = start();
+  assert.equal(now.store.get(now.active).name, 'Acme');
+
+  now.settings.set('branding.activeProfileId', '');
+  assert.equal(start().active, '', 'an unchanged file leaves the user’s choice');
+
+  deploy({ ...first, colors: { ...first.colors, primary: '#123456' } });
+  now = start();
+  assert.deepEqual(now.store.list().map((p) => p.name), ['Acme'], 'no second copy');
+  assert.equal(now.store.get(now.active).colors.primary, '#123456');
+
+  fs.writeFileSync(file, 'not a brand');
+  assert.throws(start);
+  assert.equal(new BrandingStore(settingsDir).list().length, 1);
 });
 
 test('branding: SVGs keep their drawing and lose scripts, handlers and outside links', () => {

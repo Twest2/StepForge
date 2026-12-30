@@ -6,7 +6,7 @@ const { isDeepStrictEqual } = require('node:util');
 const { writeJsonSync, readJsonIfExists, deepClone } = require('./util');
 const { colors } = require('./annotation-properties');
 const { normalizeWidths } = require('./editor-layout');
-const { API_KEY, PLACEHOLDERS, writeField, pathsOf, normalizeLocks } = require('./settings-file');
+const { API_KEY, PLACEHOLDERS, writeField, pathsOf, normalizeLocks, readManagedFile } = require('./settings-file');
 const { t } = require('./ui-text');
 
 const DEFAULT_AI_TEMPERATURE = 0.2;
@@ -164,7 +164,7 @@ const DEFAULT_SETTINGS = {
   // unpublished, so only people who can edit it on the wiki can open it.
   // `tags` are added to the page; `locale` is the page's language.
   wikijs: { published: false, tags: [], locale: 'en' },
-  // Only an imported settings file turns these on, as locks (core/settings-file.js).
+  // Only a settings file turns these on, as locks (core/settings-file.js).
   accounts: { blockSync: false, blockPublishing: false },
 };
 
@@ -211,9 +211,11 @@ class Settings {
     this.locksFile = path.join(settingsDir, 'settings-locks.json');
     this.exportFile = path.join(settingsDir, 'settings-export.json');
     // `own` is what the user chose and what's saved. `data` is what StepForge
-    // uses: the same, with an imported file's locked settings on top.
+    // uses: the same, with an imported file's locked settings on top, and the
+    // administrator's settings-managed.json over both.
     this.own = this.load();
-    this.locks = normalizeLocks(readJsonIfExists(this.locksFile, null));
+    this.managed = readManagedFile(path.join(settingsDir, 'settings-managed.json'));
+    this.importedLocks = normalizeLocks(readJsonIfExists(this.locksFile, null));
     this.applyLocks();
     // Seed legacy values (including newly shared keys) before an unrelated
     // save changes the file's time. Existing per-value clocks stay intact.
@@ -273,6 +275,8 @@ class Settings {
   }
 
   applyLocks() {
+    const values = { ...this.importedLocks?.values, ...this.managed.locks?.values };
+    this.locks = Object.keys(values).length ? { values } : null;
     this.data = this.own;
     if (!this.locks) return;
     this.data = deepClone(this.own);
@@ -287,11 +291,11 @@ class Settings {
     return Object.keys(this.locks?.values || {}).some((key) => covers(key, keyPath) || pathsOf(key).some((p) => covers(p, keyPath)));
   }
 
-  /** Replaces every lock; null removes them. */
+  /** Replaces every imported lock; null removes them. The administrator's stay. */
   setLocks(locks) {
     if (locks) writeJsonSync(this.locksFile, locks);
     else fs.rmSync(this.locksFile, { force: true });
-    this.locks = locks;
+    this.importedLocks = locks;
     this.applyLocks();
   }
 

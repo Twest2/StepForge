@@ -100,7 +100,7 @@ class TextIntelService {
     this.translate = translate || undefined;
     this.getWindow = getWindow;
     this.dataDir = dataDir;
-    this.aiKeys = new openAI.AiKeyStore(store?.settingsDir || dataDir, safeStorage);
+    this.aiKeys = new openAI.AiKeyStore(store?.settingsDir || dataDir, safeStorage, settings?.managed?.key);
     this.fetch = fetchImpl;
     this.screen = screenApi;
     // OS-specific foreground-window/element detection is a platform adapter.

@@ -43,6 +43,9 @@ Internal working storage is **folder-based**; sharing/backups use a
     app-settings.json             the user's own settings
     settings-locks.json           locked values from an imported settings file
                                   (core/settings-file.js); they win over the above
+    settings-managed.json         an administrator's settings, read at every start;
+                                  they win over both
+    settings-managed.sfbrand      an administrator's brand profile, imported when it changes
     settings-export.json          the last choices in Export settings
     placeholders.json             global placeholders
     templates/<format>/<name>.template.json

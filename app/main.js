@@ -827,6 +827,16 @@ function convertOldSnapshots() {
 // emptying is turned on count from that moment, so none go without notice.
 const TRASH_CHECK_MS = 6 * 60 * 60 * 1000;
 
+/**
+ * Emptying the trash starts counting now if it was off before. The days in use
+ * are remembered because settings-managed.json can turn it on between starts.
+ */
+function startTrashClock(daysBefore) {
+  const days = settings.get('library.trashDays');
+  if (!(daysBefore > 0) && days > 0) settings.set('library.trashEmptyingSince', Date.now());
+  if (settings.get('library.trashDaysUsed') !== days) settings.set('library.trashDaysUsed', days);
+}
+
 function trashEmptyingStart() {
   const since = settings.get('library.trashEmptyingSince');
   if (Number.isFinite(since)) return since;
@@ -1824,10 +1834,6 @@ function setupIpc() {
   });
   h('storage:reset', () => storageStatus(libraryLocation.schedule(libraryLocation.defaultPath)));
   h('storage:cancelMove', () => storageStatus(libraryLocation.cancel()));
-  // Emptying the trash starts counting now for guides already in it.
-  const startTrashClock = (daysBefore) => {
-    if (!(daysBefore > 0) && settings.get('library.trashDays') > 0) settings.set('library.trashEmptyingSince', Date.now());
-  };
   h('settings:set', ({ keyPath, value }) => {
     if (keyPath === 'accounts' || keyPath.startsWith('accounts.')) throw new Error('Only a settings file can change this.');
     if (settings.isLocked(keyPath)) throw new Error(t('Your organization manages this setting.'));
@@ -1919,9 +1925,8 @@ function setupIpc() {
     pendingImport = null;
     const plan = settingsFile.planImport(settings, parsed);
     const trashDays = settings.get('library.trashDays');
-    const key = parsed.entries.get(settingsFile.API_KEY)?.value;
     // First: it fails when the system keyring is locked, before anything else changes.
-    if (key) textIntel.aiKeys.set(key.server, key.key);
+    if (plan.key) textIntel.aiKeys.set(plan.key.server, plan.key.key);
     else if (plan.removesKey) textIntel.aiKeys.clear();
     settings.importPlan(plan);
     await useChangedSettings(trashDays);
@@ -2558,6 +2563,8 @@ if (!gotLock) {
     settings = new Settings(store.settingsDir, {
       defaultOverrides: plasmaWayland ? { capture: require('./platform/linux/desktop').PLASMA_HOTKEYS } : {},
     });
+    if (settings.managed.error) console.error(`[stepforge] settings-managed.json was ignored: ${settings.managed.error.message}`);
+    startTrashClock(settings.get('library.trashDaysUsed') ?? settings.importedLocks?.values['library.trashDays'] ?? settings.getOwn('library.trashDays'));
     // Messages from the services below follow the interface language from the start.
     setUiLanguage(uiLanguage());
     // A portable library starts empty: it lasts one visit to someone's PC.
@@ -2566,6 +2573,8 @@ if (!gotLock) {
     imageCodec = createImageCodec();
     setImageCodec(imageCodec);
     branding = new BrandingStore(store.settingsDir);
+    try { branding.importManagedProfile(settings); }
+    catch (err) { console.error(`[stepforge] settings-managed.sfbrand was ignored: ${err && err.message}`); }
     // Dev builds keep their sign-in to their own data folder instead of
     // sharing (and possibly clearing) the release build's OS backup. The
     // portable build does too: that backup is in the registry, which it

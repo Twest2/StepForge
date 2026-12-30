@@ -137,3 +137,56 @@ test('files that are broken, unsafe or from a newer version are refused whole', 
   assert.equal(odd.entries.size, 0);
   assert.equal(odd.unknown.length, 3);
 });
+
+/** Puts an administrator's settings-managed.json in place, as text or entries. */
+const manage = (dir, content) => fs.writeFileSync(path.join(dir, 'settings-managed.json'), typeof content === 'string' ? content : writeSettingsFile(content));
+
+test('settings-managed.json is enforced whole, follows its file, and leaves the rest to the user', (t) => {
+  const { dir, settings, reopen } = computer(t);
+  settings.set('ai.ollama.model', 'mine');
+  settings.set('appearance', 'dark');
+  manage(dir, [['ai.ollama.model', 'company', false], ['placeholders', { Company: 'Acme' }, false]]);
+  let now = reopen();
+  assert.equal(now.get('ai.ollama.model'), 'company');
+  assert.equal(now.isLocked('ai.ollama.model'), true, 'also when it isn’t marked locked');
+  assert.deepEqual(now.getGlobalPlaceholders(), { Company: 'Acme' });
+  assert.equal(now.get('appearance'), 'dark');
+  assert.equal(now.isLocked('appearance'), false);
+  now.set('appearance', 'light');
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'app-settings.json'), 'utf8'), /company/);
+  manage(dir, [['ai.ollama.model', 'newer', false]]);
+  assert.equal(reopen().get('ai.ollama.model'), 'newer');
+  fs.rmSync(path.join(dir, 'settings-managed.json'));
+  now = reopen();
+  assert.equal(now.get('ai.ollama.model'), 'mine');
+  assert.equal(now.locks, null);
+});
+
+test('importing a file changes nothing the administrator manages', (t) => {
+  const { dir, settings, reopen } = computer(t);
+  const key = { server: 'https://ai.example/v1', key: 'sk-company' };
+  load(settings, file([['ai.enabled', false, true], ['spellcheck', false, true]]));
+  manage(dir, [['ai.enabled', true, false], [API_KEY, key, false]]);
+  const now = reopen();
+  assert.equal(now.get('ai.enabled'), true, 'wins over an imported lock');
+  assert.equal(now.get('spellcheck'), false, 'which otherwise stays');
+  const plan = planImport(now, file([['ai.enabled', false, true], [API_KEY, { ...key, key: 'sk-other' }, true], ['appearance', 'dark', false]]));
+  assert.deepEqual(plan.apply, [['appearance', 'dark']]);
+  assert.deepEqual([plan.locked, plan.unlocked, plan.key, plan.removesKey], [[], ['spellcheck'], null, false]);
+  now.importPlan(plan);
+  now.setLocks({ values: { [API_KEY]: true } });
+  assert.equal(planImport(now, file([[API_KEY, key, true]])).removesKey, true, 'the earlier file’s key still leaves with it');
+  assert.equal(reopen().get('ai.enabled'), true);
+  assert.equal(reopen().isLocked('ai.enabled'), true);
+});
+
+test('a managed file StepForge can’t use is ignored whole and says why', (t) => {
+  const { dir, reopen } = computer(t);
+  for (const bad of ['{"a":', '[]', JSON.stringify({ stepforgeSettings: 1, settings: { appearance: { value: 'dark' }, 'ai.enabled': { value: 'yes' } } })]) {
+    manage(dir, bad);
+    const now = reopen();
+    assert.ok(now.managed.error, bad);
+    assert.equal(now.locks, null);
+    assert.equal(now.get('appearance'), 'system');
+  }
+});

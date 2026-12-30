@@ -150,8 +150,7 @@ brew install --cask twest2/stepforge/stepforge
 
 
 The interface, exports and AI writing are available in English, German, French,
-Spanish, Brazilian Portuguese, Russian, Simplified Chinese and Japanese
-(translations are beta).
+Spanish, Brazilian Portuguese, Russian, Simplified Chinese and Japanese.
 
 ## Privacy
 

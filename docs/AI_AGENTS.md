@@ -885,7 +885,7 @@ This is separate from MCP agent access.
 ### 10.10 Interface languages
 
 English, German, French, Spanish, Brazilian Portuguese, Russian, Simplified
-Chinese, Japanese (all but English are beta). **Settings → General → Language**
+Chinese, Japanese. **Settings → General → Language**
 also sets the labels in exports and the language AI writes in.
 
 ---

@@ -419,7 +419,10 @@ class Confluence {
   async uploadAttachment(pageId, fileName, data) {
     if (data.length > MAX_ATTACHMENT_BYTES) throw new Error(t('The screenshot {file} is too large to upload.', { file: fileName }));
     const base = `/rest/api/content/${encodeURIComponent(pageId)}/child/attachment`;
-    const existing = await this.request(`${base}?filename=${encodeURIComponent(fileName)}`);
+    // Cloud looks attachments up through v2, which has no way to upload them;
+    // adding and updating stay on v1, which takes the ids v2 returns.
+    const lookup = this.requireSite().cloud ? `/api/v2/pages/${encodeURIComponent(pageId)}/attachments` : base;
+    const existing = await this.request(`${lookup}?filename=${encodeURIComponent(fileName)}`);
     const found = existing?.results?.find((a) => a.title === fileName);
     const { body, contentType } = multipart(fileName, data);
     return this.request(found ? `${base}/${encodeURIComponent(found.id)}/data` : base, { method: 'POST', body, contentType, timeout: 300000 });

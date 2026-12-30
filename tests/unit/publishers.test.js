@@ -170,7 +170,7 @@ test('Notion: screenshots go through file uploads, a new subpage gets the blocks
   const waits = [];
   notion.wait = async (ms) => { waits.push(ms); };
   assert.equal((await notion.connect({ token: 'ntn_secret' })).account, 'Team space');
-  assert.equal(site.calls[0].init.headers['Notion-Version'], '2022-06-28');
+  assert.equal(site.calls[0].init.headers['Notion-Version'], '2026-12-01');
   const first = await notion.publish({ guideId: 'g1', title: 'Backups', target: 'parent-1', page });
   assert.equal(first.url, 'https://www.notion.so/p1');
   const images = appended.filter((b) => b.type === 'image');

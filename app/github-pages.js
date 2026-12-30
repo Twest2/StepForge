@@ -23,6 +23,7 @@ const { t } = require('../core/ui-text');
 
 const LOCAL_APP_FILE = path.join(__dirname, '..', 'github-app.local.json');
 const API = 'https://api.github.com';
+const API_VERSION = '2026-03-10';
 const LOGIN = 'https://github.com/login';
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
@@ -340,7 +341,7 @@ class GitHubPages {
       }
       const next = this.storeTokens(tokens);
       const user = await this.request(`${API}/user`, {
-        headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${next.access_token}`, 'X-GitHub-Api-Version': '2022-11-28' },
+        headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${next.access_token}`, 'X-GitHub-Api-Version': API_VERSION },
         signal,
       });
       if (stopped()) throw new Error(SIGN_IN_CANCELLED);
@@ -409,7 +410,7 @@ class GitHubPages {
         headers: {
           Accept: accept,
           Authorization: `Bearer ${token}`,
-          'X-GitHub-Api-Version': '2022-11-28',
+          'X-GitHub-Api-Version': API_VERSION,
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
         body: payload,

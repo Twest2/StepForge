@@ -14,7 +14,7 @@ const { t } = require('../core/ui-text');
  */
 
 const API = 'https://api.notion.com/v1';
-const VERSION = '2022-06-28';
+const VERSION = '2026-12-01';
 // Notion takes at most 100 blocks in one list, and 1000 in one request
 // counting nested ones (a table's rows).
 const BATCH = 100;

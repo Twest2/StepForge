@@ -856,6 +856,33 @@ test('the Wiki.js panel asks for the site, then a username and password or an AP
   panel.dispose();
 });
 
+test('a Wiki.js 3 site asks for a personal access token only', async () => {
+  const u = ui();
+  const api = wikiApi();
+  api.wikijs.probe = async () => ({ version: 3, baseUrl: 'https://wiki.example.com', host: 'wiki.example.com', apiKeyUrl: 'https://wiki.example.com/_profile/tokens', strategies: [] });
+  const panel = u.context.makeWikiJsSettings(api);
+  await settle();
+  const field = (label) => u.all(panel.node).find((n) => n.tag === 'input' && n['aria-label'] === label);
+  field('Wiki.js site address').value = 'wiki.example.com';
+  await u.find(panel.node, 'Continue').listeners.click();
+  await settle();
+  assert.equal(u.visible(field('Password')), false);
+  assert.match(panel.node.textContent, /Use a personal access token/);
+  assert.doesNotMatch(panel.node.textContent, /only offers single sign-on/);
+  u.click(u.find(panel.node, 'Open Access Tokens on your wiki'));
+  assert.deepEqual(api.calls.at(-1), ['open', 'https://wiki.example.com/_profile/tokens']);
+  field('Access token').value = 'eyJ.token.sig';
+  await u.find(panel.node, 'Connect').listeners.click();
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(api.calls.at(-1))), ['connect', { address: 'wiki.example.com', method: 'token', apiKey: 'eyJ.token.sig' }]);
+  assert.match(panel.node.textContent, /signed in with an access token/);
+  const site = { host: 'wiki.example.com', version: 3, primaryLocale: 'pt-BR' };
+  assert.equal(u.context.wikiJsAddress(site, 'pt-br', 'guides/x'), 'wiki.example.com/guides/x');
+  assert.equal(u.context.wikiJsAddress(site, 'en', 'guides/x'), 'wiki.example.com/en/guides/x');
+  assert.equal(u.context.wikiJsAddress({ host: 'wiki.example.com', version: 2 }, 'en', 'guides/x'), 'wiki.example.com/en/guides/x');
+  panel.dispose();
+});
+
 test('“Sign in with” appears only for several sign-ins, and an SSO-only wiki points to API keys', async () => {
   const u = ui();
   const strategies = [{ key: 'ldap-1', name: 'Company LDAP', usernameType: 'username' }, { key: 'local', name: 'Local', usernameType: 'email' }];

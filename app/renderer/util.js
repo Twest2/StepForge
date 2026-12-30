@@ -315,13 +315,16 @@ function unsavedChanges(read) {
  * Focus moves into the dialog, Tab is trapped there, and focus goes
  * back to what opened it when it closes. `initialFocus` picks the element
  * to focus on open (default: the first field, else the primary button).
+ * With `keepVisible`, dialogs opened from this one appear on top of it,
+ * instead of hiding it until they close.
  */
-function openModal({ title, body, footer, wide = false, compact = false, onClose, beforeDismiss = null, isDirty = null, initialFocus = null }) {
+function openModal({ title, body, footer, wide = false, compact = false, keepVisible = false, onClose, beforeDismiss = null, isDirty = null, initialFocus = null }) {
   activeContextMenu?.close();
   const root = document.getElementById('modal-root');
   const parent = modalStack.at(-1);
   const previousFocus = document.activeElement;
-  if (parent) { parent.node.hidden = true; parent.node.inert = true; }
+  const overlay = Boolean(parent?.keepVisible);
+  if (parent) { parent.node.hidden = !overlay; parent.node.inert = true; }
   const titleId = `modal-title-${++modalCount}`;
   let closed = false;
   // `close` just tears down the modal. Buttons that already resolve the
@@ -381,12 +384,12 @@ function openModal({ title, body, footer, wide = false, compact = false, onClose
   const closeButton = el('button', {
     type: 'button', className: 'close', title: t('Close (Esc)'), 'aria-label': t('Close (Esc)'), onClick: requestDismiss,
   }, '✕');
-  const modal = el('div.modal', { className: `modal${wide ? ' wide' : ''}${compact ? ' compact' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
+  const modal = el('div.modal', { className: `modal${wide ? ' wide' : ''}${compact ? ' compact' : ''}${overlay ? ' overlay' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
     el('header', {}, el('h2.modal-title', { id: titleId }, title), closeButton),
     bodyEl,
     footerEl,
   );
-  const entry = { node: modal, dismiss, requestDismiss, lastFocus: null };
+  const entry = { node: modal, dismiss, requestDismiss, lastFocus: null, keepVisible: keepVisible || overlay };
   modalStack.push(entry);
   root.append(modal);
   syncAppInert();

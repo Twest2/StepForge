@@ -64,7 +64,8 @@ test('the label is part of the step heading, as in PDF and Word, not a line unde
   const ast = buildRenderAst(store, guideId);
   const lines = (format, options) => fs.readFileSync(runExport(format, ast, path.join(out, format + JSON.stringify(options).length), options).file, 'utf8').split('\n');
   for (const md of [lines('markdown', {}), lines('wikijs', {}), lines('markdown', { target: 'obsidian', toc: true })]) {
-    assert.ok(md.includes('## 1. Old way (skipped)'), md.join('\n'));
+    // Wiki.js headings can end with their ID.
+    assert.ok(md.some((line) => /^## 1\. Old way \(skipped\)( \{#step-1\})?$/.test(line)), md.join('\n'));
     assert.ok(md.includes('## 2. New way'));
     assert.ok(!md.some((line) => /^\*?\(?skipped\)?\*?$/i.test(line)), 'no label on its own line');
   }

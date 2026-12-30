@@ -386,11 +386,11 @@ class BrandingStore {
     return raw && typeof raw === 'object' ? normalizeProfile(raw, { id }) : null;
   }
 
-  /** Create (no id, or an unknown one) or update a profile. Asset references that don't exist are dropped. */
-  save(raw) {
+  /** Create (no id, or an unknown one) or update a profile; a new one can be given its `id`. Asset references that don't exist are dropped. */
+  save(raw, { id: idForNew = null } = {}) {
     // A theme can't change: saving one (Customize) makes a new profile.
     const existing = raw?.id && !isThemeId(raw.id) ? this.get(raw.id) : null;
-    const id = existing ? existing.id : newId('brand');
+    const id = existing ? existing.id : idForNew || newId('brand');
     const exists = (asset) => (asset && this.assetMeta(asset) ? asset : null);
     const profile = mapProfileAssets(normalizeProfile(raw, { id, createdAt: existing?.createdAt || nowIso(), updatedAt: nowIso() }), exists);
     writeJsonSync(this.profileFile(id), profile);
@@ -604,8 +604,8 @@ class BrandingStore {
     return destFile;
   }
 
-  /** Add the profile in a .sfbrand file. Every asset is checked again as if uploaded. Returns the new profile. */
-  importProfile(file) {
+  /** Add the profile in a .sfbrand file. Every asset is checked again as if uploaded. With an `id`, it replaces that profile if there is one. Returns the profile. */
+  importProfile(file, { id } = {}) {
     const entries = new Map(unzipSync(fs.readFileSync(file), {
       limits: { maxEntries: 64, maxTotalUncompressed: 96 * 1024 * 1024, maxEntryUncompressed: 16 * 1024 * 1024 },
     }).map((e) => [e.name, e.data]));
@@ -631,10 +631,24 @@ class BrandingStore {
       mapped.set(asset, added.id);
     }
     const remap = (asset) => (asset ? mapped.get(asset) || null : null);
-    const names = new Set(this.list().map((p) => p.name));
+    const names = new Set(this.list().filter((p) => p.id !== id).map((p) => p.name));
     let name = cleanText(raw.name, 80) || t('Imported brand');
     if (names.has(name)) name = `${name} (imported)`.slice(0, 80);
-    return this.save({ ...mapProfileAssets(normalizeProfile(raw), remap), id: undefined, name });
+    return this.save({ ...mapProfileAssets(normalizeProfile(raw), remap), id, name }, { id });
+  }
+
+  /**
+   * An administrator's settings-managed.sfbrand, beside settings-managed.json:
+   * when the file is new or has changed, updates one fixed profile from it and
+   * makes that the brand exports use.
+   */
+  importManagedProfile(settings) {
+    const file = path.join(path.dirname(this.dir), 'settings-managed.sfbrand');
+    if (!fs.existsSync(file)) return;
+    const managedHash = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    if (settings.getOwn('branding.managedHash') === managedHash) return;
+    const { id } = this.importProfile(file, { id: 'brand-managed' });
+    settings.change((own) => { own.branding = { ...own.branding, activeProfileId: id, managedHash }; });
   }
 }
 

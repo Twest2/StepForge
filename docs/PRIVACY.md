@@ -40,6 +40,17 @@ deletes it right after reading it, deletes the folder when recording stops
 and takes these screenshots only while recording is running, not while it's
 paused.
 
+### Settings files
+
+[Exporting your settings](IT_ADMINS.md) saves the ones you choose in a file
+wherever you pick. Nothing is uploaded. Your AI API key is left out unless you
+include it; it's then plain text in that file. Imported locks are kept in
+`settings/settings-locks.json`, without the key.
+
+An administrator can also put `settings-managed.json` in your `settings` folder.
+StepForge reads it at every start and uses its settings instead of yours. If it
+holds an API key, the key stays plain text in that file.
+
 ### The review and star popup
 
 After your first export or publish, StepForge asks once whether you'd like to
@@ -301,10 +312,10 @@ Confluence publishing is **off until you connect a site** ([how it works](CONFLU
 Wiki.js publishing is **off until you connect a wiki** ([how it works](WIKIJS.md)).
 
 - StepForge only talks to the Wiki.js site you enter. Requests never follow
-  redirects, so a password or API key can't be sent anywhere else, and no
+  redirects, so an access token, password or API key can't be sent anywhere else, and no
   cookies are kept.
-- Your password or API key is stored encrypted with your operating system's
-  credential storage. With a password, the short-lived sign-in token Wiki.js
+- Your access token, password or API key is stored encrypted with your
+  operating system's credential storage. With a password, the short-lived sign-in token Wiki.js
   sends back is only kept in memory, except with two-step verification: then
   the sign-in token is stored encrypted alongside the password, so you don't
   need a new code from your authenticator app each time. StepForge never
@@ -319,8 +330,8 @@ Wiki.js publishing is **off until you connect a wiki** ([how it works](WIKIJS.md
   the time Wiki.js last saved it on this computer. When you
   publish again, it asks the wiki who last edited the page; the name is
   shown, not saved.
-- **Sign out** removes the saved password or API key. Pages you published stay
-  on the wiki.
+- **Sign out** removes the saved access token, password or API key. Pages you
+  published stay on the wiki.
 
 ## Optional Notion, SharePoint, BookStack, GitLab Pages and Zendesk publishing
 
@@ -357,6 +368,7 @@ computer.
 | System | Location |
 | --- | --- |
 | Windows | `%USERPROFILE%\StepForge` (`C:\Users\<you>\StepForge`) |
+| macOS | `~/StepForge` |
 | Linux | `~/.local/share/stepforge` (or `$XDG_DATA_HOME/stepforge`) |
 
 You can move your library under **Settings → General → Guide storage**, or

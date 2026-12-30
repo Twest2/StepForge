@@ -115,6 +115,17 @@ test('Test connection sends a real chat request, with or without a key', async (
   assert.equal(server.requests[1].key, 'Bearer test-token');
 });
 
+test('a key from settings-managed.json is used for its server only, without a keyring, and never saved', (t) => {
+  const dir = makeTmpDir('managed-key');
+  t.after(() => rmrf(dir));
+  const keys = new AiKeyStore(dir, null, { server: 'https://ai.example/v1/', key: 'sk-company' });
+  assert.equal(keys.has('https://ai.example/v1'), true);
+  assert.equal(keys.get('https://ai.example/v1'), 'sk-company');
+  assert.equal(keys.has('https://other.example/v1'), false);
+  assert.equal(keys.get('https://other.example/v1'), '');
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
 test('the saved key is sent to its server, and writing a step goes through the provider', async (t) => {
   const server = await chatServer(t);
   const url = `${server.url}/v1`;

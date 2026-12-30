@@ -40,7 +40,12 @@ Internal working storage is **folder-based**; sharing/backups use a
 <data root>/                      (~/.local/share/stepforge, %USERPROFILE%/StepForge,
   settings/                        or $STEPFORGE_DATA_DIR; older Windows versions
                                    used %APPDATA%/stepforge, see library-location.js)
-    app-settings.json
+    app-settings.json             your own settings
+    settings-export.json          your last picks on the export screen
+    stepforge-settings.json       the name of the file you export and share (saved where you choose)
+    settings-managed.json         an exported file that an admin renamed and deployed
+    settings-managed.sfbrand      an exported brand that an admin renamed and deployed
+    settings-locks.json           locks from a file someone imported by hand
     placeholders.json             global placeholders
     templates/<format>/<name>.template.json
   library/
@@ -112,7 +117,7 @@ guide.json + step.json + settings
         ▼                     hidden steps, focused-view geometry)
    Render AST  ──► exporters/json.js        .json + steps-<title>/ images
                ──► exporters/markdown.js    .md  + steps-<title>/ images
-               ──► exporters/wikijs.js      Wiki.js 2 .md + steps-<title>/ images
+               ──► exporters/wikijs.js      Wiki.js .md + steps-<title>/ images
                ──► exporters/html.js        self-contained .html (simple, or
                                             rich: sidebar, done toggles, zoom)
                ──► exporters/confluence.js  <title>-confluence/: .docx for the

@@ -34,10 +34,12 @@ function baseUrl(value) {
  * The API key for one server, encrypted with the operating system's keyring
  * (Electron safeStorage). It is never sent to the window, and it is only
  * used for the server URL it was saved for, so changing the URL can't send
- * it somewhere else.
+ * it somewhere else. `managed` is the administrator's { server, key } from
+ * settings-managed.json: used for its server before any saved key, never saved.
  */
 class AiKeyStore {
-  constructor(directory, safeStorage) {
+  constructor(directory, safeStorage, managed = null) {
+    this.managed = managed;
     this.file = path.join(directory, 'openai-api-key.credentials');
     this.storage = safeStorage;
   }
@@ -56,8 +58,17 @@ class AiKeyStore {
     }
   }
 
-  /** True when a key is saved for this server URL. Doesn't decrypt it. */
+  managedKey(url) {
+    try {
+      return this.managed && baseUrl(this.managed.server) === baseUrl(url) ? this.managed.key : '';
+    } catch {
+      return '';
+    }
+  }
+
+  /** True when there is a key for this server URL. Doesn't decrypt it. */
   has(url) {
+    if (this.managedKey(url)) return true;
     try {
       return this.saved()?.endpoint === baseUrl(url);
     } catch {
@@ -70,15 +81,21 @@ class AiKeyStore {
     const endpoint = baseUrl(url);
     if (typeof key !== 'string' || /[\r\n]/.test(key)) throw new Error(t('Enter the API key on one line.'));
     if (!key) {
-      fs.rmSync(this.file, { force: true });
+      this.clear();
       return;
     }
     if (!this.available()) throw new Error(t('StepForge can’t encrypt the key because the system keyring is locked or missing. Unlock it and try again.'));
     atomicWriteFileSync(this.file, JSON.stringify({ endpoint, secret: this.storage.encryptString(key).toString('base64') }));
   }
 
-  /** The key saved for this server URL, or '' when there is none. */
+  clear() {
+    fs.rmSync(this.file, { force: true });
+  }
+
+  /** The key for this server URL, or '' when there is none. */
   get(url) {
+    const managed = this.managedKey(url);
+    if (managed) return managed;
     const saved = this.saved();
     if (!saved || saved.endpoint !== baseUrl(url)) return '';
     if (!this.available()) throw new Error(t('Unlock the system keyring so StepForge can use the saved API key.'));

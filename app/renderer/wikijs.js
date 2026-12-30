@@ -2,7 +2,7 @@
 
 /*
  * Wiki.js: Settings → Accounts → Wiki.js, and "Publish to Wiki.js" for one
- * guide. The API key and password stay in the main process (app/wikijs.js);
+ * guide. The access token, API key and password stay in the main process (app/wikijs.js);
  * this only sends what the user types to sign in.
  */
 
@@ -17,7 +17,7 @@ function wikiJsTags(text) {
   return [...new Set(String(text || '').split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
 }
 
-/** A language code Wiki.js 2 accepts in page addresses, such as en, de or pt-br. */
+/** A language code Wiki.js accepts in page addresses, such as en, de or pt-br. */
 function wikiJsLocaleValid(locale) {
   return /^[a-z]{2}(-[a-z]{2})?$/i.test(String(locale || '').trim());
 }
@@ -56,7 +56,7 @@ function makeWikiJsSettings(api) {
     }
   };
 
-  /* Signed out: the site address, then a username and password or an API key. */
+  /* Signed out: the site address, then an access token (Wiki.js 3), or a username and password or an API key (Wiki.js 2). */
   const address = el('input', { type: 'url', placeholder: 'wiki.example.com', spellcheck: false, 'aria-label': t('Wiki.js site address') });
   const next = el('button.primary', { type: 'button' }, t('Continue'));
 
@@ -81,17 +81,19 @@ function makeWikiJsSettings(api) {
   const connect = el('button', { type: 'button' }, t('Connect'));
   const keyLink = el('button.link', { type: 'button', onClick: () => wikiJsOpen(api, site?.apiKeyUrl) }, t('Open API Access on your wiki'));
   const keyOr = el('p.confluence-or', {}, t('Or use an API key'));
+  const keyLabel = el('span', {}, t('API key'));
+  const keyNote = el('p.muted', {}, '');
   const keyOption = el('div.wikijs-method', {},
     keyOr,
-    el('label.cloud-field', {}, el('span', {}, t('API key')), apiKey),
+    el('label.cloud-field', {}, keyLabel, apiKey),
     el('div.row', {}, connect, keyLink),
-    el('p.muted', {}, t('An administrator creates API keys under Administration → API Access, after turning API access on.')));
+    keyNote);
   const method = el('div.confluence-method.hidden', {}, passwordOption, noPasswordNote, keyOption);
   const signedOut = el('div.cloud-hero', {},
     el('div.cloud-hero-icon', { 'aria-hidden': 'true' }, el('img', { src: WIKIJS_ICON, alt: '' })),
     el('div.cloud-hero-text', {},
       el('strong', {}, t('Publish guides as Wiki.js pages')),
-      el('p.muted', {}, t('For Wiki.js 2 sites. StepForge creates or updates one page per guide, with its screenshots in the wiki’s assets.')),
+      el('p.muted', {}, t('For Wiki.js 3 and Wiki.js 2 sites. StepForge creates or updates one page per guide, with its screenshots in the wiki’s assets.')),
       el('label.cloud-field', {}, el('span', {}, t('Site address')), address),
       el('div.row', {}, next),
       method));
@@ -115,10 +117,17 @@ function makeWikiJsSettings(api) {
     strategySelect.replaceChildren(...strategies.map((s) => el('option', { value: s.key }, s.name)));
     strategyField.classList.toggle('hidden', strategies.length < 2);
     passwordOption.classList.toggle('hidden', !strategies.length);
-    noPasswordNote.textContent = strategies.length ? ''
+    const token = found.version === 3;
+    keyLabel.textContent = token ? t('Access token') : t('API key');
+    apiKey.setAttribute('aria-label', keyLabel.textContent);
+    keyLink.textContent = token ? t('Open Access Tokens on your wiki') : t('Open API Access on your wiki');
+    keyNote.textContent = token
+      ? t('Create a token in your Wiki.js profile, under Access Tokens, that can write pages and assets. An administrator has to turn API access on first.')
+      : t('An administrator creates API keys under Administration → API Access, after turning API access on.');
+    noPasswordNote.textContent = strategies.length || token ? ''
       : t('This wiki only offers single sign-on, so StepForge can’t sign in with a username and password. Use an API key instead.');
-    noPasswordNote.classList.toggle('hidden', Boolean(strategies.length));
-    keyOr.textContent = strategies.length ? t('Or use an API key') : t('Use an API key');
+    noPasswordNote.classList.toggle('hidden', Boolean(strategies.length) || token);
+    keyOr.textContent = token ? t('Use a personal access token') : strategies.length ? t('Or use an API key') : t('Use an API key');
     refreshUsername();
     (strategies.length ? username : apiKey).focus?.();
   };
@@ -141,7 +150,9 @@ function makeWikiJsSettings(api) {
     password.value = '';
     apiKey.value = '';
     askForCode(false);
-    say(status.user ? t('Signed in as {user}.', { user: status.user }) : t('Connected to {host} with an API key.', { host: status.host }), 'success');
+    say(status.user ? t('Signed in as {user}.', { user: status.user })
+      : status.method === 'token' ? t('Connected to {host} with an access token.', { host: status.host })
+        : t('Connected to {host} with an API key.', { host: status.host }), 'success');
     update(status);
   };
   signIn.addEventListener('click', async () => {
@@ -163,7 +174,7 @@ function makeWikiJsSettings(api) {
   code.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); signIn.click(); } });
   password.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); signIn.click(); } });
   connect.addEventListener('click', () => run(connect, t('Connecting…'), async () => {
-    connected(await api.wikijs.connect({ address: address.value.trim(), method: 'apikey', apiKey: apiKey.value }));
+    connected(await api.wikijs.connect({ address: address.value.trim(), method: site?.version === 3 ? 'token' : 'apikey', apiKey: apiKey.value }));
   }));
   apiKey.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); connect.click(); } });
 
@@ -242,6 +253,11 @@ function makeWikiJsSettings(api) {
     prefs = { ...prefs, ...all.wikijs };
     showPrefs();
   }).catch(() => {});
+  void api.settingsFile?.status().then(({ locked }) => {
+    if (disposed || !locked.includes('wikijs')) return;
+    for (const control of [publishDefault, defaultTags, defaultLocale]) control.disabled = true;
+    usage.append(managedBadge());
+  }).catch(() => {});
   const signedIn = el('div.cloud-stack.hidden', {}, account, again, usage);
 
   function update(status) {
@@ -250,8 +266,8 @@ function makeWikiJsSettings(api) {
     signedIn.classList.toggle('hidden', !current.connected);
     if (current.error && !current.connected) say(current.error, 'error');
     if (!current.connected) return;
-    who.textContent = current.user || t('API key');
-    const how = current.method === 'apikey' ? t('signed in with an API key')
+    who.textContent = current.user || (current.method === 'token' ? t('Access token') : t('API key'));
+    const how = current.method === 'token' ? t('signed in with an access token') : current.method === 'apikey' ? t('signed in with an API key')
       : current.twoStep ? t('signed in with {method} and two-step verification', { method: current.strategy || t('a password') })
         : t('signed in with {method}', { method: current.strategy || t('a password') });
     siteLine.textContent = `${current.host} · Wiki.js · ${how}`;
@@ -352,10 +368,12 @@ function askWikiJsCode(api) {
   });
 }
 
-/** Where a page will be: the site, language and path, as Wiki.js shows them. */
-function wikiJsAddress(site, locale, path) {
+/** Where a page will be: the site, language and path, as Wiki.js shows them. Wiki.js 3 leaves out its main language. */
+function wikiJsAddress({ host: site, version, primaryLocale }, locale, path) {
   const clean = String(path || '').trim().replace(/^\/+|\/+$/g, '');
-  return `${String(site || '').replace(/^https?:\/\//, '')}/${(locale || 'en').trim() || 'en'}/${clean}`;
+  const language = (locale || 'en').trim() || 'en';
+  const main = version === 3 && language.toLowerCase() === String(primaryLocale || 'en').toLowerCase();
+  return [String(site || '').replace(/^https?:\/\//, ''), ...(main ? [] : [language]), clean].join('/');
 }
 
 /**
@@ -426,7 +444,7 @@ async function showPublishToWikiJsDialog({ api, guideId, guideTitle, onOpenAccou
     const refresh = () => {
       publishBtn.disabled = !canPublish();
       addressNote.textContent = pathInput.value.trim()
-        ? t('The page will be at {address}, with its screenshots in the asset folder of the same name.', { address: wikiJsAddress(status.host, localeInput.value, pathInput.value) }) : '';
+        ? t('The page will be at {address}, with its screenshots in the asset folder of the same name.', { address: wikiJsAddress(status, localeInput.value, pathInput.value) }) : '';
     };
     for (const input of [pathInput, titleInput, localeInput]) input.addEventListener('input', refresh);
 

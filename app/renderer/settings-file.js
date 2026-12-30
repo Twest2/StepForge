@@ -4,8 +4,8 @@
  * Settings → General → Import and export: the screen that picks what goes in
  * a settings file, the warning before a file with an API key, and the summary
  * before an import. The file itself is core/settings-file.js, in the main
- * process. `fields` is a Map(key → { section, title, format }) in the order
- * Settings shows them, built by showSettingsDialog.
+ * process. `fields` is a Map(key → { section, card, title, description, format })
+ * in the order Settings shows them, built by showSettingsDialog.
  */
 
 const SETTING_CHOICES = {
@@ -148,7 +148,7 @@ function showExportSettingsDialog(api, { status, fields }) {
       }
     } }, t('Export'));
 
-    const bySection = new Map();
+    const bySection = new Map(); // section → Map(card title → rows), the same boxes as in Settings
     for (const { key, lockOnly } of status.fields) {
       const field = fields.get(key);
       if (!field) continue;
@@ -162,12 +162,17 @@ function showExportSettingsDialog(api, { status, fields }) {
       const title = secret ? secretName : field.title;
       const carousel = makeChoiceCarousel(title, offered, start, (choice) => { choices[key] = choice; update(); });
       carousels.set(key, carousel);
-      const description = secret ? t('Saved in the file as plain text.') : lockOnly ? field.description : field.format(status.values[key]);
+      const description = secret ? t('Saved in the file as plain text.') : field.description;
+      const value = secret || lockOnly ? null : field.format(status.values[key]);
       const row = el('div.setting-row', {},
-        el('div.setting-text', {}, el('div.setting-title', {}, title), el('div.setting-desc.export-setting-value', { title: description }, description)),
-        el('div.setting-control', {}, carousel.node));
-      if (!bySection.has(field.section)) bySection.set(field.section, []);
-      bySection.get(field.section).push(row);
+        el('div.setting-text', {},
+          el('div.setting-title', {}, title),
+          description ? el('div.setting-desc', {}, description) : null),
+        el('div.setting-control', {}, value ? el('span.export-setting-value', { title: value }, value) : null, carousel.node));
+      if (!bySection.has(field.section)) bySection.set(field.section, new Map());
+      const cards = bySection.get(field.section);
+      if (!cards.has(field.card)) cards.set(field.card, []);
+      cards.get(field.card).push(row);
     }
     const setAll = (choice) => el('button', { type: 'button', onClick: () => { for (const [key, carousel] of carousels) if (key !== SECRET_SETTING) carousel.set(choice); } },
       choiceIcon(SETTING_CHOICES[choice].icon), SETTING_CHOICES[choice].label());
@@ -181,7 +186,9 @@ function showExportSettingsDialog(api, { status, fields }) {
       body: el('div.export-settings', {},
         el('p.setting-desc', {}, t('Choose what goes in the file. Included settings are applied when someone imports it, and they can change them later. Locked settings can’t be changed after importing. Settings left out aren’t touched.')),
         el('div.export-settings-all', {}, el('span', {}, t('Set all to')), recommended, setAll('include'), setAll('lock'), setAll('skip')),
-        ...[...bySection].map(([section, rows]) => settingsCard(section, ...rows))),
+        ...[...bySection].map(([section, cards]) => el('section.export-settings-section', {},
+          el('h3', {}, section),
+          ...[...cards].map(([card, rows]) => settingsCard(card, ...rows))))),
       footer: [el('div.export-settings-foot', {}, summary, error), el('button', { type: 'button', onClick: () => { close(); done(); } }, t('Cancel')), exportBtn],
       onClose: done,
     });

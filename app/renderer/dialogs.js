@@ -1511,8 +1511,14 @@ function showSettingsDialog({
       const fields = new Map();
       for (const [key, input] of settingControls) {
         const pane = input.closest('.settings-pane');
-        const section = navButtons.get([...panes].find(([, node]) => node === pane)[0]).textContent;
-        const name = input.closest('.setting-row').querySelector('.setting-title').textContent;
+        const section = sections.find(({ id }) => panes.get(id) === pane).label;
+        const card = input.closest('.settings-card').querySelector('.settings-card-title')?.textContent;
+        const row = input.closest('.setting-row');
+        const name = row.querySelector('.setting-title').textContent;
+        // The row's own words, without its links.
+        const help = row.querySelector('.setting-desc')?.cloneNode(true);
+        help?.querySelectorAll('a').forEach((link) => link.remove());
+        const description = help?.textContent.replace(/[\s·]+$/, '');
         const group = openaiFields.contains(input) ? t('OpenAI-compatible server') : ollamaFields.contains(input) ? t('Ollama') : '';
         const format = (v) => {
           if (key === 'ai.temperature') return v === null ? t('Model default') : String(v);
@@ -1522,14 +1528,14 @@ function showSettingsDialog({
           const option = input.tagName === 'SELECT' && [...input.options].find((o) => o.value === String(v));
           return option ? option.textContent : String(v ?? '') || t('None');
         };
-        fields.set(key, { section, title: group ? `${group} · ${name}` : name, format });
+        fields.set(key, { section, card, title: group ? `${group} · ${name}` : name, description, format });
       }
       const accounts = t('Accounts');
       fields.set('accounts.blockSync', { section: accounts, title: t('Block cloud sync'), description: t('Turns off syncing with Google Drive, OneDrive, Dropbox and WebDAV.'), format: onOff });
       fields.set('accounts.blockPublishing', { section: accounts, title: t('Block publishing'), description: t('Turns off publishing to GitHub Pages, Confluence, Wiki.js and every other site.'), format: onOff });
       fields.set('wikijs', { section: accounts, title: t('Wiki.js publishing defaults'),
         format: (v) => [v.published ? t('Published') : t('Not published'), v.tags.join(', '), v.locale].filter(Boolean).join(' · ') });
-      fields.set('placeholders', { section: t('Placeholders'), title: t('Placeholders'), format: (v) => Object.keys(v).join(', ') || t('None') });
+      fields.set('placeholders', { section: t('Placeholders'), title: t('Placeholders'), description: t('Reusable text for every guide. Type [[name]] in a guide to insert it.'), format: (v) => Object.keys(v).join(', ') || t('None') });
       return fields;
     };
     // Leaves Settings with nothing unsaved, for a change that reloads the window.

@@ -1466,6 +1466,7 @@ fieldset legend {
 }
 .modal {
   grid-area: 1 / 1; /* An overlay dialog sits on top of the one under it. */
+  isolation: isolate; /* Its switches and faded buttons stay under the dialog on top. */
   width: min(720px, 92vw);
   max-height: 88vh;
   display: flex;
@@ -2607,7 +2608,10 @@ button.cmp-fold:hover { background: var(--border); color: var(--text); }
 .export-settings > p { margin: 0; }
 .export-settings-all { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .export-settings-all button { display: inline-flex; align-items: center; gap: 6px; }
-.export-setting-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.export-settings-section { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
+.export-settings-section > h3 { margin: 0; font-size: 17px; }
+.export-settings .setting-control { align-items: center; gap: 14px; }
+.export-setting-value { max-width: 170px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .export-settings-foot { margin-right: auto; }
 .import-change { overflow-wrap: anywhere; }
 .import-ai { border-color: var(--caution); }

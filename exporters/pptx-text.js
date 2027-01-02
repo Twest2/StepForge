@@ -23,7 +23,8 @@ function normalizeRuns(runs) {
   let prevSpace = true;
   for (const run of runs) {
     let text = '';
-    for (const ch of run.text.replace(/\s/g, ' ')) {
+    // Non-breaking spaces are code's indentation and alignment (richParagraphs).
+    for (const ch of run.text.replace(/[^\S\u00a0]/g, ' ')) {
       if (ch === ' ' && prevSpace) continue;
       text += ch;
       prevSpace = ch === ' ';
@@ -79,7 +80,10 @@ function richParagraphs(html) {
     if (block.type === 'hr') continue;
     const isList = block.type === 'li' || block.type === 'oli';
     splitLines(block.runs).forEach((lineRuns, i) => {
-      const runs = normalizeRuns(lineRuns);
+      const runs = normalizeRuns(lineRuns.map((r) => ({ ...r, text: block.pre
+        ? r.text.replace(/\t/g, '    ').replace(/^ +| {2,}/g, (s) => '\u00a0'.repeat(s.length))
+        : r.text.replace(/\u00a0/g, ' ') })));
+      if (!runs.length && block.pre) runs.push({ text: '\u00a0', code: true }); // a blank line of code
       if (!runs.length) return;
       const continued = block.cont || i > 0;
       out.push({
@@ -102,4 +106,4 @@ function markedText(para) {
   return `${indent}${para.list.ordered ? `${para.list.n}.` : '•'} ${para.text}`;
 }
 
-module.exports = { richParagraphs, sliceRuns, joinRuns, normalizeRuns, markedText };
+module.exports = { richParagraphs, sliceRuns, joinRuns, normalizeRuns, splitLines, markedText };

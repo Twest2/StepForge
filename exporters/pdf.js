@@ -8,6 +8,7 @@ const { fitColumns, tableBlockHtml, guideSlug, renderAllImages, calloutLabel, st
 const { exportText } = require('../core/export-text');
 const { htmlToText } = require('../core/util');
 const { htmlToBlocks } = require('../core/htmlblocks');
+const { splitLines } = require('./pptx-text');
 const { highlightCode } = require('../core/code-highlight');
 const { guideMetaLines } = require('./document-layout');
 const { withBrand, brandRaster, fitSize, fontKind, textOn, hexToRgb, coverLogo, screenshotOptions } = require('./branding');
@@ -99,7 +100,7 @@ function fontForRun(run, fonts = FONT_FAMILIES.sans) {
 }
 
 /** Split formatted runs into words (font/link tagged) and greedily wrap to maxWidth. */
-function wrapRuns(pdf, runs, size, maxWidth, fonts) {
+function wrapRuns(pdf, runs, size, maxWidth, fonts, { keepIndent = false } = {}) {
   const words = [];
   for (const run of runs) {
     const font = fontForRun(run, fonts);
@@ -121,7 +122,7 @@ function wrapRuns(pdf, runs, size, maxWidth, fonts) {
       line = [];
       w = 0;
     }
-    if (isSpace && !line.length) continue;
+    if (isSpace && !line.length && !keepIndent) continue;
     line.push(word);
     w += ww;
   }
@@ -196,7 +197,10 @@ function layoutDescription(pdf, html, maxWidth, baseSize, fonts = FONT_FAMILIES.
       indent += QUOTE_INDENT;
       muted = true;
     }
-    const lines = wrapRuns(pdf, runs, size, maxWidth - indent, fonts);
+    // A code block keeps its own lines, blank ones and indentation included.
+    const lines = block.pre
+      ? splitLines(runs).flatMap((line) => { const rows = wrapRuns(pdf, line, size, maxWidth - indent, fonts, { keepIndent: true }); return rows.length ? rows : [[]]; })
+      : wrapRuns(pdf, runs, size, maxWidth - indent, fonts);
     const lineHeight = size * 1.35;
     items.push({ kind: 'text', lines, size, lineHeight, indent, prefix, muted, space });
     height += space + lines.length * lineHeight + 4;

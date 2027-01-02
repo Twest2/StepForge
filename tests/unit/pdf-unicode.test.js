@@ -222,3 +222,10 @@ test('PDF export with this computer\'s fonts draws whatever it has fonts for', (
   pdf.text(sample, 72, 72);
   assert.equal(extractText(pdf.build()), sample);
 });
+
+test('fallback fonts: Linux asks for a font with symbols (☑) before the long list of script fonts', () => {
+  const run = (cmd, args) => (args.at(-1).includes('charset=2611') ? '/symbols.ttf\t0\tTrueType\n'
+    : Array.from({ length: 60 }, (_, i) => `/script${i}.ttf\t0\tTrueType`).join('\n'));
+  const files = systemFontCandidates({ platform: 'linux', run }).map((pair) => pair.regular?.file);
+  assert.equal(files.indexOf('/symbols.ttf'), 4);
+});

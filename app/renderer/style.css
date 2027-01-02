@@ -1209,6 +1209,8 @@ body.platform-linux #capture-status button {
   flex-direction: column;
   gap: 8px;
 }
+/* Scrolling to the options keeps the annotation above them in view. */
+.annotation-editor { scroll-margin-top: 56px; }
 .annotation-editor .form-row > label:first-child {
   width: 118px;
 }

@@ -105,7 +105,8 @@ function setup(annotations, { brandColors = null } = {}) {
   const panelRoot = dom.el('div');
   panelRoot.root = true;
   const annotationEditor = dom.el('div');
-  panelRoot.append(annotationEditor);
+  const annotationList = dom.el('div');
+  panelRoot.append(annotationList);
   Object.assign(editor, {
     guideId: 'g1',
     guide: { guideId: 'g1' },
@@ -114,7 +115,7 @@ function setup(annotations, { brandColors = null } = {}) {
     steps,
     stepMap: new Map(steps.map((s) => [s.stepId, s])),
     brandColors,
-    dom: { annotationList: dom.el('div'), annotationEditor },
+    dom: { annotationList, annotationEditor },
     canvas: { annotations: canvasAnnotations, selected: () => canvasAnnotations[0], render() {} },
     pushCanvasHistory: (record) => history.push(typeof record === 'string' ? { label: record, fill: steps[0].annotations[0].style.fill } : record),
     saveStepDebounced() {},

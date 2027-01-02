@@ -166,7 +166,7 @@ test('Markdown export: GitHub mode writes GitHub alerts instead of styled HTML',
   assert.ok(!md.includes('<div'), 'no styled HTML');
   const alert = lines.indexOf('> [!WARNING]');
   assert.ok(alert > 0, 'warning alert present');
-  assert.equal(lines[alert + 1], '> **Access**');
+  assert.equal(lines[alert + 1], '> **Access**  ', 'a hard break, or GitHub joins the title and the text');
   assert.equal(lines[alert + 2], '> Admins only.');
 });
 
@@ -616,7 +616,7 @@ test('screenshot alt text: one string in the render AST, escaped by the Markdown
   assert.equal(buildRenderAst(store, guide.guideId).steps[0].altText, 'Screenshot for step 1: Open AcmeSync settings');
 
   const md = fs.readFileSync(exportMarkdown(ast, path.join(root, 'md')).file, 'utf8');
-  assert.ok(md.includes('![Screenshot for step 1: Save & exit \\<now\\> "quoted" it\'s done]('));
+  assert.ok(md.includes('![Screenshot for step 1: Save & exit &lt;now> "quoted" it\'s done]('));
   assert.ok(md.includes('![Screenshot for step 2]('));
   const html = fs.readFileSync(exportHtmlSimple(ast, path.join(root, 'html')).file, 'utf8');
   assert.ok(html.includes('alt="Screenshot for step 1: Save &amp; exit &lt;now&gt; &quot;quoted&quot; it\'s done"'));

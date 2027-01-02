@@ -240,3 +240,32 @@ test('the details pane shows a selected shape\'s style, keeps its place on autos
   await selectStepByNumber(app, 3);
   await eventually(async () => (await paneScroll()) === 0, 'a newly selected step starts at the top of the pane');
 }));
+
+test('the style options open right under the selected annotation', () => withApp('editor-annotation-options', {}, async (app) => {
+  await openSample(app);
+  const canvas = await app.waitForVisible('canvas[aria-label="Screenshot editor"]');
+  await app.click('[data-tool="rect"]');
+  await app.drag({ x: canvas.x + 120, y: canvas.y + 60 }, { x: canvas.x + 220, y: canvas.y + 140 });
+  // The item just above the options, and whether it is the selected one and on screen with them.
+  const above = () => app.evaluate(`(() => {
+    const pane = document.querySelector('.pane-props').getBoundingClientRect();
+    const item = document.querySelector('.annotation-editor').previousElementSibling;
+    const type = document.querySelector('.annotation-editor select').getBoundingClientRect();
+    return {
+      index: [...document.querySelectorAll('.annotation-select')].indexOf(item),
+      pressed: item.getAttribute('aria-pressed'),
+      visible: item.getBoundingClientRect().top >= pane.top && type.bottom <= pane.bottom,
+    };
+  })()`);
+  // The sample step has two annotations; the new one is the third.
+  await eventually(async () => (await above()).index === 2, 'the options are under the new annotation');
+  for (const index of [0, 2, 1]) {
+    await app.click(`.annotation-list > :nth-child(${index + 1 + ((await above()).index < index ? 1 : 0)})`);
+    assert.deepEqual(await above(), { index, pressed: 'true', visible: true });
+  }
+  // Picked on the screenshot with the pane scrolled past it, the item comes back into view too.
+  await app.wheel('.pane-props', 5000);
+  await eventually(async () => !(await above()).visible, 'the pane scrolled past the annotations');
+  await app.drag({ x: canvas.x + 120, y: canvas.y + 100 }, { x: canvas.x + 120, y: canvas.y + 100 });
+  await eventually(async () => { const now = await above(); return now.index === 2 && now.visible; }, 'the picked annotation and its options in view');
+}));

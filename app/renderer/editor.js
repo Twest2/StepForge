@@ -985,8 +985,9 @@ class GuideEditor {
         ),
         this.dom.annotationsSection = el('section', {},
           el('h3', {}, t('Annotations')),
-          this.dom.annotationList = el('div', { className: 'annotation-list' }),
-          this.dom.annotationEditor = el('div', { className: 'annotation-editor' }),
+          this.dom.annotationList = el('div', { className: 'annotation-list' },
+            this.dom.annotationEditor = el('div', { className: 'annotation-editor' }),
+          ),
         ),
         el('section', {},
           el('h3', {}, t('Blocks')),
@@ -1401,9 +1402,7 @@ class GuideEditor {
     this.dom.annotationList.addEventListener('click', (e) => {
       const item = e.target.closest('[data-ann-id]');
       if (!item) return;
-      this.selectingFromAnnotationList = true;
       this.canvas.select(item.dataset.annId);
-      this.selectingFromAnnotationList = false;
       [...this.dom.annotationList.querySelectorAll('[data-ann-id]')].find(button => button.dataset.annId === item.dataset.annId)?.focus();
     });
 
@@ -2999,6 +2998,7 @@ class GuideEditor {
       this.dom.annotationList.append(el('div.muted', {}, t('No step selected.')));
       clearNode(this.dom.annotationEditor);
       this.dom.annotationEditor.append(el('div.muted', {}, t('Select a step to edit annotations.')));
+      this.dom.annotationList.append(this.dom.annotationEditor);
       return;
     }
 
@@ -3016,10 +3016,13 @@ class GuideEditor {
         el('span.row', {}, el('strong', {}, ANNOTATION_TYPE_LABELS[ann.type] || ann.type),
           // Blurs StepForge added for a private detail say what they hide.
           el('span.muted', {}, ann.redact ? t('Private detail: {kind}', { kind: PRIVATE_DETAIL_LABELS[ann.redact.kind] || t('added by StepForge') }) : ann.text || ann.value || ''))));
+        if (selected) this.dom.annotationList.append(this.dom.annotationEditor);
       }
     }
 
     const selected = this.canvas.selected();
+    // Nothing selected, or a just-drawn annotation that isn't in the step yet.
+    if (!this.dom.annotationList.contains(this.dom.annotationEditor)) this.dom.annotationList.append(this.dom.annotationEditor);
     clearNode(this.dom.annotationEditor);
     if (!selected) {
       this.dom.annotationEditor.append(el('div.muted', {}, t('Select an annotation to edit its style.')));
@@ -5211,8 +5214,8 @@ class GuideEditor {
   onCanvasSelect(ann) {
     this.selectedAnnotationId = ann ? ann.id : null;
     this.renderAnnotationPanel();
-    // Bring the style controls into view; a pick from the pane's own list is already visible.
-    if (ann && !this.selectingFromAnnotationList) this.dom.annotationEditor.scrollIntoView({ block: 'nearest' });
+    // Bring the style controls into view.
+    if (ann) this.dom.annotationEditor.scrollIntoView({ block: 'nearest' });
     this.emitMeta();
   }
 

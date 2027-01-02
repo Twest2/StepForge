@@ -199,3 +199,23 @@ test('PowerPoint splits long unbroken text onto "(continued)" slides without rep
     if (m[2].includes('粗')) assert.ok(m[1].includes('b="1"') && !m[2].includes('文'), 'bold text stays bold and apart from plain text');
   }
 });
+
+test('rich-text blocks: loose lists keep their markers, code its lines, quotes their paragraphs, and source line breaks add nothing', () => {
+  const { htmlToBlocks } = require('../../core/htmlblocks');
+  const { richParagraphs } = require('../../exporters/pptx-text');
+  const { render } = require('../../core/markdown-description');
+  const shape = (source) => htmlToBlocks(render(source)).map((b) => [
+    b.type + (b.n || ''), b.cont ? 'cont' : '', b.runs.map((r) => r.text).join('')]);
+  assert.deepEqual(shape('1. first\n\n   more\n\n2. second\n   ```\n   a\n\n     b\n   ```\n3. third'), [
+    ['oli1', '', 'first'], ['oli1', 'cont', 'more'], ['oli2', '', 'second'], ['oli2', 'cont', 'a\n\n  b'], ['oli3', '', 'third'],
+  ]);
+  assert.deepEqual(shape('- a\n  - b\n\nline one\nline two\n\n> q1\n>\n> q2\n\n##### small'), [
+    ['li', '', 'a'], ['li', '', 'b'], ['p', '', 'line one'], ['p', '', 'line two'],
+    ['blockquote', '', 'q1'], ['blockquote', '', 'q2'], ['h4', '', 'small'],
+  ]);
+  assert.deepEqual(richParagraphs('<pre><code>a\n\n  b</code></pre>').map((p) => p.text), ['a', '\u00a0', '\u00a0\u00a0b']);
+  assert.deepEqual(shape('- a\n- ##### b\n- c'), [['li', '', 'a'], ['li', '', 'b'], ['li', '', 'c']]);
+  assert.equal(richParagraphs('<pre>a  b</pre>')[0].text, 'a\u00a0\u00a0b');
+  const [row, ...rest] = htmlToBlocks('<table><tr><td>A<pre>x</pre></td><td><p>B</p></td></tr></table>');
+  assert.deepEqual([row.cells, rest], [['Ax', 'B'], []]);
+});

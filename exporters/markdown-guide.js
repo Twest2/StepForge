@@ -6,7 +6,9 @@ const { escapeHtml } = require('../core/util');
 const { guideSlug, imagesDirName, writeStepImages, LEVEL_LABEL, levelLabel, stepContentGroups, codeBlockText, flowchartImageKey, flowchartAlt, stepLinkText, goToParts } = require('./common');
 const { exportText, stepHeading } = require('../core/export-text');
 const { markdownFenceLanguage } = require('../core/code-highlight');
-const { htmlToMarkdown, codeFence, collapseBlankLines } = require('./htmlmd');
+const { exportMarkdownText, indentFences, codeFence, collapseBlankLines } = require('./htmlmd');
+const markdownDescription = require('../core/markdown-description');
+const { sanitizeHtml } = require('../core/sanitize');
 const { tocEntries, guideMetaLines, guideSummary } = require('./document-layout');
 const { scaledPng } = require('./branding');
 
@@ -37,7 +39,7 @@ const HTML_CALLOUT_THEME = {
 
 /** Alt text inside ![…]: backslash-escape what would end it early or read as markup. */
 function markdownAlt(text) {
-  return String(text || '').replace(/[\\[\]<>]/g, '\\$&');
+  return String(text || '').replace(/[\\[\]]/g, '\\$&').replace(/</g, '&lt;');
 }
 
 /**
@@ -76,6 +78,32 @@ function markdownSource(source) {
 }
 
 /**
+ * A description written in Markdown, for MkDocs: rewritten, because
+ * Python-Markdown misreads GitHub's (lists right under text, two-space
+ * nesting, ~~strikethrough~~). \u0001 carries what the sanitizer would
+ * drop: code's language, and links to other pages (../setup.md).
+ */
+function pythonMarkdownSource(source) {
+  // "./" keeps [text](setup.md) a file: StepForge would link a bare "setup.md" to https://setup.md.
+  const files = source.replace(/\]\((?=(?:[\w-]+\/)*[\w.-]+\.(?:md|html?|pdf|png|jpe?g|gif|svg|webp)[#\s)])/gi, '](./');
+  const html = sanitizeHtml(markdownDescription.render(files)
+    .replace(/<pre><code class="language-([\w+#.-]+)">/g, '<pre><code>\u0001$1\n')
+    .replace(/(<a href=")(?![a-z][a-z0-9+.-]*:|#)/gi, '$1#\u0001'));
+  return exportMarkdownText(html, { pythonMarkdown: true })
+    .replaceAll('](#\u0001', '](')
+    .replace(/^(`{3,})\n\u0001(\S+)$/gm, '$1$2')
+    .replace(/^[> \t]*\u0001.*\n/gm, '');
+}
+
+/**
+ * A title as typed, except that a tag-like "<Default>", which a page would
+ * hide, is written as text. Code spans show it already.
+ */
+function titleText(title) {
+  return title.split(/(`+[^`]*`+)/).map((part, i) => (i % 2 ? part : part.replace(/<(?=[a-z/!?])/gi, '&lt;'))).join('');
+}
+
+/**
  * Under a flowchart picture: its shapes' step links, which a picture can't
  * hold in Markdown ("Go to: [Step 3](#step-…) · [Step 5](#step-…)").
  */
@@ -83,7 +111,7 @@ function chartLinkLine(chart, ast) {
   const seen = new Set();
   const links = (chart?.links || []).filter((link) => !seen.has(link.stepId) && seen.add(link.stepId)).map((link) => {
     const target = ast.steps.find((s) => s.stepId === link.stepId);
-    return target ? `[${escapeUnmatchedBrackets(stepLinkText(target, ast))}](#step-${target.stepId})` : '';
+    return target ? `[${titleText(escapeUnmatchedBrackets(stepLinkText(target, ast)))}](#step-${target.stepId})` : '';
   }).filter(Boolean);
   const { before, after } = goToParts(ast);
   return links.length ? [`${before}${links.join(' · ')}${after}`, ''] : [];
@@ -91,7 +119,8 @@ function chartLinkLine(chart, ast) {
 
 function emitBlock(lines, tb, { alertStyle = 'gfm', ast = null } = {}) {
   const { t } = exportText(ast);
-  const body = htmlToMarkdown(tb.descriptionHtml);
+  const body = exportMarkdownText(tb.descriptionHtml, { pythonMarkdown: alertStyle === 'mkdocs' });
+  const blockTitle = titleText(tb.title || '');
   if (alertStyle === 'html') {
     const level = HTML_CALLOUT_THEME[tb.level] ? tb.level : 'info';
     const theme = HTML_CALLOUT_THEME[level];
@@ -102,27 +131,34 @@ function emitBlock(lines, tb, { alertStyle = 'gfm', ast = null } = {}) {
       `<div class="sf-callout sf-callout-${theme.kind}" style="${style}">`,
       `<div style="font-weight: 700; color: ${theme.fg}; margin-bottom: ${body ? '6px' : '0'};">${escapeHtml(title)}</div>`,
     );
-    if (body) lines.push(`<div style="color: inherit;">${tb.descriptionHtml || ''}</div>`);
+    if (body) {
+      // Step links become Markdown's (#step-…) form, and a blank line, which would end the HTML block, an entity.
+      const html = tb.descriptionHtml.replace(/<a\b[^>]*\bhref="step:([^"]+)"[^>]*>/gi, (link, id) => {
+        const target = ast?.steps.find((step) => step.stepId === id);
+        return target ? `<a href="#${anchorFor(target)}">` : '<a>';
+      }).replace(/(?<=\n[ \t]*)\n/g, '&#10;');
+      lines.push(`<div style="color: inherit;">${html}</div>`);
+    }
     lines.push('</div>', '');
     return;
   }
   if (alertStyle === 'mkdocs') {
     // !!! note "Title", then the body indented four spaces.
-    const title = (tb.title || levelLabel(tb.level, ast)).replace(/\s+/g, ' ');
+    const title = (blockTitle || levelLabel(tb.level, ast)).replace(/\s+/g, ' ');
     lines.push(`!!! ${MKDOCS_KIND[tb.level] || 'note'} "${title}"`);
-    if (body) lines.push(...body.split('\n').map((line) => (line ? `    ${line}` : '')));
+    if (body) lines.push(...indentFences(body).split('\n').map((line) => (line ? `    ${line}` : '')));
     lines.push('');
     return;
   }
   if (alertStyle === 'docusaurus') {
-    const title = (tb.title || levelLabel(tb.level, ast)).replace(/\s+/g, ' ').replace(/[[\]\\]/g, '\\$&');
+    const title = (blockTitle || levelLabel(tb.level, ast)).replace(/\s+/g, ' ').replace(/[[\]\\]/g, '\\$&');
     lines.push(`:::${DOCUSAURUS_KIND[tb.level] || 'info'}[${title}]`, '');
     if (body) lines.push(body, '');
     lines.push(':::', '');
     return;
   }
   if (alertStyle === 'wikijs') {
-    const label = tb.title || levelLabel(tb.level, ast);
+    const label = blockTitle || levelLabel(tb.level, ast);
     const className = WIKIJS_CALLOUT_CLASS[tb.level] || 'is-info';
     lines.push(`> **${label}**`);
     if (body) lines.push(`> ${quoteBody(body)}`);
@@ -135,7 +171,8 @@ function emitBlock(lines, tb, { alertStyle = 'gfm', ast = null } = {}) {
   const label = LEVEL_LABEL[tb.level] || 'Note';
   if (alertStyle === 'obsidian' && tb.level === 'error') lines.push(`> [!example] ${levelLabel('error', ast)}`);
   else lines.push(`> [!${label.toUpperCase()}]`);
-  if (tb.title) lines.push(`> **${tb.title}**`);
+  // GitHub joins lines in a file; two spaces keep the title on its own.
+  if (tb.title) lines.push(`> **${blockTitle}**${body && alertStyle === 'gfm' ? '  ' : ''}`);
   if (body) lines.push(`> ${quoteBody(body)}`);
   lines.push('');
 }
@@ -199,9 +236,11 @@ function mdxSafe(markdown) {
     }
     if (marker) { fence = marker[1]; return line; }
     if (/^<a id="[\w-]+"><\/a>$/.test(line)) return line;
-    // Odd parts are inline code, which MDX leaves alone.
-    return line.split(/(`+[^`]*`+)/).map((part, i) => (i % 2 ? part
-      : part.replace(/\\?[{}<]/g, (m) => (m.length === 2 ? m : `\\${m}`)))).join('');
+    // Odd parts are inline code and tags that are safe as JSX, which stay as they are.
+    // MDX reads a line starting with import or export as JavaScript.
+    return line.replace(/^(im|ex)(?=port\b)/, (m) => `&#${m.charCodeAt(0)};${m[1]}`)
+      .split(/((?<!\\)`+[^`]*`+|<br\s*\/?>|<(?:sub|sup|kbd)>[^<>{}]*<\/(?:sub|sup|kbd)>)/).map((part, i) => (i % 2 ? part.replace(/^<br.*/, '<br />')
+      : part.replace(/\\*[{}<]/g, (m) => (m.length % 2 ? `${m.slice(0, -1)}\\${m.at(-1)}` : m)))).join('');
   }).join('\n');
 }
 
@@ -210,7 +249,7 @@ function mdxSafe(markdown) {
  * [label](#step-2) becomes [[#2. Title|label]].
  */
 function obsidianHeadingLinks(text, ast, t) {
-  const headings = new Map(ast.steps.map((step) => [anchorFor(step), stepHeading(step, t)]));
+  const headings = new Map(ast.steps.map((step) => [anchorFor(step), titleText(stepHeading(step, t))]));
   // Obsidian can't link to these characters in a heading, and skips them when matching.
   const linkable = (heading) => heading.replace(/[#|^:%[\]\\]/g, ' ').replace(/\s+/g, ' ').trim();
   return text.replace(/\[((?:\\.|[^\]\\])*)\]\(#(step-[\w-]+)\)/g, (link, label, anchor) => {
@@ -254,20 +293,21 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
   };
 
   lines.push(...brandImageLines(ast, outDir, { html: brandHtml, imageUrl }));
-  if (titleHeading) lines.push(`# ${ast.guide.title}`, '');
+  if (titleHeading) lines.push(`# ${titleText(ast.guide.title)}`, '');
   const accent = ast.branding ? ast.branding.colors.primary.toLowerCase() : '#2563eb';
   if (accentBar) lines.push(`<div style="height:4px;background:${accent};border-radius:999px;margin:12px 0 18px;"></div>`, '');
   const metaLines = guideMetaLines(ast);
   if (metaLines.length) lines.push(metaLines.join(' · '), '');
   lines.push(`*${guideSummary(ast)}*`, '');
-  if (ast.guide.descriptionHtml) lines.push(htmlToMarkdown(ast.guide.descriptionHtml), '');
+  const pythonMarkdown = alertStyle === 'mkdocs';
+  if (ast.guide.descriptionHtml) lines.push(exportMarkdownText(ast.guide.descriptionHtml, { pythonMarkdown }), '');
 
   if (withToc) {
     lines.push(`## ${tocTitle || tc('Table of contents', 'Contents')}`, '');
     for (const entry of tocEntries(ast)) {
-      const indent = '  '.repeat(entry.depth);
+      const indent = (pythonMarkdown ? '    ' : '  ').repeat(entry.depth);
       // Obsidian escapes it all, so a [ ] in a title can't hide the entry from obsidianHeadingLinks.
-      const title = headingLinks ? markdownText(entry.title) : escapeUnmatchedBrackets(entry.title);
+      const title = headingLinks ? markdownText(entry.title) : titleText(escapeUnmatchedBrackets(entry.title));
       lines.push(`${indent}- [${entry.number}. ${title}](#${entry.anchor})`);
     }
     lines.push('');
@@ -309,11 +349,11 @@ function renderMarkdownGuide(ast, outDir, template = {}, {
     const inHeading = headingIds && !beforeTitle.length;
     if (anchored && !inHeading) lines.push(`<a id="${anchorFor(step)}"></a>`, '');
     for (const tb of beforeTitle) emit(tb);
-    lines.push(`${heading} ${stepHeading(step, t)}${anchored && inHeading ? ` {#${anchorFor(step)}}` : ''}`, '');
+    lines.push(`${heading} ${titleText(stepHeading(step, t))}${anchored && inHeading ? ` {#${anchorFor(step)}}` : ''}`, '');
     for (const tb of afterTitle) emit(tb);
     for (const tb of beforeDescription) emit(tb);
-    if (step.descriptionMarkdown) lines.push(markdownSource(step.descriptionMarkdown), '');
-    else if (step.descriptionHtml) lines.push(htmlToMarkdown(step.descriptionHtml), '');
+    if (step.descriptionMarkdown) lines.push((pythonMarkdown ? pythonMarkdownSource : markdownSource)(step.descriptionMarkdown), '');
+    else if (step.descriptionHtml) lines.push(exportMarkdownText(step.descriptionHtml, { pythonMarkdown }), '');
     for (const tb of afterDescription) emit(tb);
 
     for (const tb of beforeImage) emit(tb);

@@ -12,6 +12,8 @@ const { buildRenderAst } = require('../../core/renderast');
 const { exportWikiJs } = require('../../exporters/wikijs');
 const { exportMarkdown, OPTION_INFO, markdownTarget } = require('../../exporters/markdown');
 const { mdxSafe } = require('../../exporters/markdown-guide');
+const markdownDescription = require('../../core/markdown-description');
+const { sanitizeHtml } = require('../../core/sanitize');
 const { TemplateManager } = require('../../core/templates');
 const { buildFixtureGuide } = require('./fixture-guide');
 const { makeTmpDir, rmrf } = require('./helpers');
@@ -47,7 +49,7 @@ test('GitHub writes alerts, also for options saved as githubAlerts', (t) => {
   for (const options of [{ target: 'github' }, { githubAlerts: true }]) {
     const { md } = exportAs(t, options);
     assert.ok(!md.includes('<div'), 'no styled HTML');
-    assert.ok(md.includes('> [!WARNING]\n> **Access**\n> Admins only.'));
+    assert.ok(md.includes('> [!WARNING]\n> **Access**  \n> Admins only.'));
   }
 });
 
@@ -92,19 +94,19 @@ test('Obsidian links steps by heading text, with no <a id> anchors', (t) => {
   assert.ok(md.includes('See [[#2. Save all done|Step 3]] and [docs](#other).'), 'description link, other links untouched');
 });
 
-test('Other targets write contents entries with the step title as typed', (t) => {
+test('Other targets write contents entries with the step title as typed, except a tag, which a page would hide', (t) => {
   const root = makeTmpDir('mdcontents');
   t.after(() => rmrf(root));
   const { store, guide } = buildFixtureGuide(path.join(root, 'data'));
   const ast = buildRenderAst(store, guide.guideId);
   const title = 'Run `npm` in my_dir <here> | #1';
   ast.steps[0].title = title;
-  const entry = `- [1. ${title}](#step-1)`;
+  const entry = `- [1. ${title.replace('<', '&lt;')}](#step-1)`;
   for (const target of ['standard', 'github', 'azure', 'mkdocs', 'docusaurus']) {
     const { file } = exportMarkdown(ast, path.join(root, target), { target });
-    // MDX still needs its own escape for <.
-    const expected = target === 'docusaurus' ? mdxSafe(entry) : entry;
-    assert.ok(fs.readFileSync(file, 'utf8').includes(expected), target);
+    const md = fs.readFileSync(file, 'utf8');
+    assert.ok(md.includes(entry), target);
+    assert.ok(md.includes(`## 1. ${title.replace('<', '&lt;')}`), `${target} heading`);
   }
   const wiki = exportWikiJs(ast, path.join(root, 'wiki'), { toc: true });
   assert.ok(fs.readFileSync(wiki.file, 'utf8').includes(entry), 'wikijs');
@@ -196,6 +198,80 @@ test('mdxSafe escapes { } < outside code and keeps anchors, fences and inline co
     '```',
     '> quote',
   ].join('\n'));
+});
+
+const TARGETS = OPTION_INFO.target.choices.map((c) => c.value);
+
+/** The fixture guide with its first step's fields replaced, exported for every target: { target: markdown }. */
+function exportStep(t, fields) {
+  const root = makeTmpDir('mdstep');
+  t.after(() => rmrf(root));
+  const { store, guide, s1 } = buildFixtureGuide(path.join(root, 'data'));
+  store.saveStep(guide.guideId, { ...store.getStep(guide.guideId, s1.stepId), ...fields });
+  const ast = buildRenderAst(store, guide.guideId);
+  return Object.fromEntries(TARGETS.map((target) => [target,
+    fs.readFileSync(exportMarkdown(ast, path.join(root, target), { target }).file, 'utf8')]));
+}
+
+test('literal text in a description stays text, and line breaks stay, in every target', (t) => {
+  const MarkdownIt = require('markdown-it');
+  const typed = ['5 * 3 * 2 and *.log', '__init__ in snake_case', 'Enter <name> & &copy;', '# not a heading', '- not a list', '1. not a number',
+    '> not a quote', '`tick` [x](y', 'C:\\dir\\*', 'C:\\<user>\\$x\\', '<script>alert(1)</script>', '===', '~~kept~~'];
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const out = exportStep(t, { descriptionHtml: `${typed.map((s) => `<p>${esc(s)}</p>`).join('')}<p>one<br>two</p>` });
+  for (const target of TARGETS) {
+    const html = new MarkdownIt({ html: true }).render(out[target]);
+    for (const s of typed) assert.ok(html.includes(`<p>${esc(s)}</p>`), `${target}: ${s}`);
+    assert.match(html, /<p>one<br>\ntwo<\/p>/, target);
+  }
+  const { docusaurus } = exportStep(t, { descriptionHtml: '<p>Type `{` or \\{</p>' });
+  assert.ok(docusaurus.includes('Type \\`\\{\\` or \\\\\\{\n'), 'every { is escaped, or the Docusaurus build fails');
+  assert.match(out.github, /snake_case/, 'no escape where none is needed');
+});
+
+test('MkDocs: nested lists indent by four, lists next to each other stay apart, code is indented in lists and callouts', (t) => {
+  const code = '<pre><code>a\n\n  b</code></pre>';
+  const { mkdocs, github } = exportStep(t, {
+    descriptionHtml: `<ol><li>One<ul><li>Sub</li></ul></li><li>Two${code}</li><li>Three</li></ol><ul><li>Other</li></ul><p><s>old</s></p>`,
+    textBlocks: [{ position: 'after-description', level: 'info', title: 'T', descriptionHtml: `<ul><li>x</li></ul>${code}` }],
+  });
+  assert.ok(mkdocs.includes('1. One\n    - Sub\n2. Two\n\n        a\n\n          b\n\n3. Three\n\n<!-- -->\n\n- Other'), mkdocs);
+  assert.ok(mkdocs.includes('!!! note "T"\n    - x\n\n    <!-- -->\n\n        a\n\n          b\n'), mkdocs);
+  assert.ok(mkdocs.includes('<del>old</del>'));
+  const two = exportStep(t, { textBlocks: [{ level: 'info', title: 'T', descriptionHtml: '<pre>x</pre><p>text</p><pre>y</pre>' }] }).mkdocs;
+  assert.match(two, /!!! note "T"\n\n? {8}x\n\n {4}text\n\n {8}y\n/);
+  assert.match(mkdocs, /\n {4}- \[1\.1\. /, 'contents');
+  assert.ok(github.includes('1. One\n   - Sub\n2. Two\n   ```\n   a\n\n     b\n   ```\n3. Three'), github);
+});
+
+test('MkDocs rewrites a Markdown description for Python-Markdown; other targets keep the source', (t) => {
+  const source = 'Steps:\n- one\n  - sub\n\n```js\nlet a;\n```\n\n~~old~~';
+  const descriptionHtml = sanitizeHtml(markdownDescription.render(source));
+  const { mkdocs, github } = exportStep(t, { descriptionMarkdown: source, descriptionHtml });
+  assert.ok(mkdocs.includes('Steps:\n\n- one\n    - sub\n\n```js\nlet a;\n```\n\n<del>old</del>'), mkdocs);
+  assert.ok(github.includes(source));
+  const more = '[Setup](../setup.md), [next](next.md#a) and [site](example.com)\n\n> ```js\n> let b;\n> ```\n\n![shot](a.png)';
+  const out = exportStep(t, { descriptionMarkdown: more, descriptionHtml: sanitizeHtml(markdownDescription.render(more)) }).mkdocs;
+  assert.ok(out.includes('[Setup](../setup.md), [next](./next.md#a) and [site](https://example.com)\n\n>     let b;\n\n[shot](./a.png)'), out);
+  assert.ok(!out.includes('\u0001'));
+});
+
+test('Standard Markdown callouts: step links work and code keeps its blank lines', (t) => {
+  const root = makeTmpDir('mdcallout');
+  t.after(() => rmrf(root));
+  const { store, guide, s1, s2 } = buildFixtureGuide(path.join(root, 'data'));
+  const step = store.getStep(guide.guideId, s1.stepId);
+  step.textBlocks = [{ level: 'info', title: '', descriptionHtml: `<p><a href="step:${s2.stepId}" data-step-id="${s2.stepId}">Step 2</a></p><pre><code>a\n\n  b</code></pre>` }];
+  store.saveStep(guide.guideId, step);
+  const md = fs.readFileSync(exportMarkdown(buildRenderAst(store, guide.guideId), path.join(root, 'out')).file, 'utf8');
+  assert.ok(md.includes('<a href="#step-2">Step 2</a>'));
+  assert.ok(!md.includes('step:'));
+  assert.ok(md.includes('<pre><code>a\n&#10;  b</code></pre>'), 'no blank line, which would end the HTML block');
+});
+
+test('mdxSafe keeps simple tags MDX can read, and lines starting with import or export', () => {
+  assert.equal(mdxSafe('a<br>b H<sub>2</sub>O <kbd>x `<br>`'), 'a<br />b H<sub>2</sub>O \\<kbd>x `<br>`');
+  assert.equal(mdxSafe('import the file\nexport it\nimportant'), '&#105;mport the file\n&#101;xport it\nimportant');
 });
 
 test('templates saved with the old switches load as the matching choice', (t) => {

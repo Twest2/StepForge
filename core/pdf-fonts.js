@@ -100,10 +100,12 @@ function linuxCandidates(prefer, run, cff) {
   // East Asian language. fc-match -s lists every installed font, so keep the
   // first few dozen: past that a font rarely adds coverage.
   const seen = new Set();
+  // ☐ ☑ → ✓ and other symbols: of a full Noto install, the first few dozen have none.
+  const symbols = (weight) => fcMatch(`sans-serif${weight}:charset=2611`, run, cff).slice(0, 2);
   const unique = (list) => list.filter(({ file, index }) => !seen.has(`${file}#${index}`) && seen.add(`${file}#${index}`));
-  const regular = unique([...fcMatch('sans-serif', run, cff).slice(0, 4), ...fcMatch(`sans-serif:lang=${FC_LANG[prefer]}`, run, cff)]).slice(0, 40);
+  const regular = unique([...fcMatch('sans-serif', run, cff).slice(0, 4), ...symbols(''), ...fcMatch(`sans-serif:lang=${FC_LANG[prefer]}`, run, cff)]).slice(0, 40);
   seen.clear();
-  const bold = unique([...fcMatch('sans-serif:weight=bold', run, cff).slice(0, 4), ...fcMatch(`sans-serif:weight=bold:lang=${FC_LANG[prefer]}`, run, cff)]).slice(0, 40);
+  const bold = unique([...fcMatch('sans-serif:weight=bold', run, cff).slice(0, 4), ...symbols(':weight=bold'), ...fcMatch(`sans-serif:weight=bold:lang=${FC_LANG[prefer]}`, run, cff)]).slice(0, 40);
   return [...regular.map((face) => ({ regular: face, bold: null })), ...bold.map((face) => ({ regular: null, bold: face }))];
 }
 
